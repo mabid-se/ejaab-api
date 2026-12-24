@@ -1,0 +1,21 @@
+# The API contract: the single source of truth for every endpoint (DEC-144).
+# Add a new endpoint here FIRST, then write the code.
+openapi: 3.0.3
+info:
+  title: Ejaab API
+  version: 0.1.0
+servers:
+  - url: http://localhost:8080
+paths:
+  /health:
+    get:
+      operationId: getHealth
+      summary: Check that the server is alive
+      responses:
+        "200":
+          description: The server is running
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: ok
