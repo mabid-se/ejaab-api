@@ -12,12 +12,25 @@ The Go API for Ejaab, a privacy-first Muslim matrimonial platform launching in P
 - Ask before adding a dependency.
 - No personal data, tokens or message content in logs. Use fake data only.
 
+## Mandatory skills
+
+Load the matching skill **before** starting that work, every time. Skipping one is not allowed. If a skill disagrees with this file or the owner, they win over the skill.
+
+| Skill | Load it before |
+|---|---|
+| `write-spec` | Starting a slice, or changing agreed behaviour |
+| `tdd` | Writing or changing any behaviour |
+| `new-endpoint` | Changing `openapi.yaml` or an HTTP handler |
+| `new-migration` | Changing a table, column or index |
+| `diagnosing-bugs` | Fixing anything broken, failing, flaky or slow |
+| `finish-slice` | Saying anything is done |
+
 ## Workflow
 
 1. Take the next slice from `docs/PROGRESS.md`; the full list is in `docs/PLAN.md`.
-2. Write `docs/specs/<slice-id>-<slug>.spec.md` from `docs/specs/_TEMPLATE.spec.md`, then stop until the owner approves it. Ask open questions one at a time.
-3. Write a failing test, see it fail, write the minimum code, then tidy up.
-4. Run every check, update `docs/PROGRESS.md`, summarise in about 5 lines, and give the commit message.
+2. Write its spec (`write-spec`), then stop until the owner approves it.
+3. Build it test-first (`tdd`).
+4. Check it and hand it over (`finish-slice`).
 
 ## You own the API contract
 
@@ -41,7 +54,7 @@ The other apps are built in parallel from `openapi.yaml`, so:
 | `gofmt -l .` | List badly formatted files (should print nothing) |
 | `go vet ./...` | Find common mistakes |
 | `go test ./...` | Run every test |
-| `goose create <name> sql` | New migration file |
+| `goose -dir migrations -s create <name> sql` | New migration file |
 | `goose up` | **Owner only**: loads `.env` and changes Neon |
 
 ## Where things are
@@ -54,4 +67,4 @@ The other apps are built in parallel from `openapi.yaml`, so:
 | `docs/requirements/` | What the product must do. Read only the files a slice needs |
 | `docs/requirements/OPEN_QUESTIONS_AND_DECISIONS.md` | The meaning of every DEC-xxx. Search it for the number; don't read it all |
 
-`docs/PLAN.md`, `docs/STANDARDS.md`, `docs/requirements/` and the spec template are **generated copies: do not edit them**. The masters are in the owner's `ejaab-requirements` folder; propose changes to the owner. Some documents mention files that exist only there.
+`docs/PLAN.md`, `docs/STANDARDS.md`, `docs/requirements/`, the spec template and `.claude/skills/` are **generated copies: do not edit them**. The masters are in the owner's `ejaab-requirements` folder; propose changes to the owner. Some documents mention files that exist only there.
