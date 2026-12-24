@@ -1,0 +1,9 @@
+# Which containers to run. Start with: docker compose up -d
+# The image-moderation container is added in milestone M3.
+services:
+  api:
+    build: .
+    env_file: .env
+    ports:
+      - "8080:8080" # your computer's port : the container's port
+    restart: unless-stopped

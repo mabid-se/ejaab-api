@@ -1,0 +1,21 @@
+# Runs on every push. A green tick on GitHub means everything passed.
+name: test
+on: [push]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+      - name: Check for common mistakes
+        run: go vet ./...
+      - name: Run tests
+        run: go test ./...
