@@ -3,7 +3,7 @@
 # Open Questions & Decisions Log
 
 **Project:** Ejaab (ejaab.app): Global Muslim Matrimonial Platform
-**Last updated:** 2026-12-25 · after requirements review (DEC-173 to DEC-191)
+**Last updated:** 2026-12-25 · after requirements review (DEC-173 to DEC-192)
 
 Legend:
 - **Confirmed**: approved by the product owner. Changes require explicit discussion.
@@ -183,6 +183,7 @@ The Dependencies column records links at the time of each decision; some questio
 | DEC-186 | Database backups | Not needed during development. Before the first real user: nightly encrypted copy to a private R2 bucket, kept 7 days, with one tested restore. Built in M8 (approves REC-038) | No cost early; user data cannot be recreated | NFR-011 | Review 2026-12-25 |
 | DEC-190 | Engineering standards | Turaco rules reused with three fixes: (1) absolute `@/` imports only, enforced by ESLint; (2) web and admin call the Go API through tRPC routes on the Next.js server, as in the owner's CaseInvestigation project; (3) the simplest implementation in every repository, reusable without added complexity. See `ENGINEERING_STANDARDS.md` | Owner findings from Turaco | DEC-138, DEC-157, DEC-161 | Review 2026-12-25 |
 | DEC-191 | Neon projects | Two separate projects in Frankfurt: `ejaab-dev` now (fake data only; branches for staging and tests) and `ejaab-prod` just before launch (real users) | Development mistakes cannot reach real users' data | DEC-146, NFR-062 | Review 2026-12-25 |
+| DEC-192 | Mandatory skills | Every project has mandatory Claude skills: `write-spec`, `tdd`, `diagnosing-bugs` and `finish-slice`, plus project ones (`new-endpoint` and `new-migration` for the API; `call-api` and `build-screen` for the apps). `tdd` and `diagnosing-bugs` are adapted from mattpocock/skills (MIT). Masters are in `ejaab-requirements/skills` | Same way of working in every parallel session | DEC-157, DEC-190 | Review 2026-12-25 |
 
 ---
 
