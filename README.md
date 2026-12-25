@@ -53,6 +53,8 @@ docker compose down                 # stop
 | `internal/config/` | Reads the settings from environment variables |
 | `internal/httpx/` | The error format, request log and crash handling for every endpoint |
 | `internal/health/` | `GET /health/ready` |
+| `internal/settings/` | Platform settings read from the database, e.g. the open markets |
+| `internal/testdb/` | Connects tests to the local test database, never Neon |
 | `internal/db/` | Written by sqlc; don't edit by hand |
 | `sqlc.yaml` | Settings for sqlc |
 | `openapi.yaml` | The API contract; update it before writing an endpoint |

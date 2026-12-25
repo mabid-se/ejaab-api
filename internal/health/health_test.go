@@ -4,44 +4,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mabid-se/ejaab-api/internal/testdb"
 )
-
-// isLocal says whether every server in the address is this computer.
-func isLocal(cfg *pgxpool.Config) bool {
-	hosts := []string{cfg.ConnConfig.Host}
-	for _, other := range cfg.ConnConfig.Fallbacks {
-		hosts = append(hosts, other.Host)
-	}
-	for _, host := range hosts {
-		if host != "localhost" && host != "127.0.0.1" && host != "::1" {
-			return false
-		}
-	}
-	return true
-}
-
-// openPool prepares database connections. It doesn't connect yet.
-func openPool(t *testing.T, address string) *pgxpool.Pool {
-	cfg, err := pgxpool.ParseConfig(address)
-	if err != nil {
-		t.Fatal("the database address is not valid") // err could show the password
-	}
-	if !isLocal(cfg) {
-		t.Fatal("tests may only use a database on this computer, never Neon")
-	}
-	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(pool.Close)
-	return pool
-}
 
 func getReady(pool *pgxpool.Pool) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()
@@ -49,29 +19,8 @@ func getReady(pool *pgxpool.Pool) *httptest.ResponseRecorder {
 	return rec
 }
 
-func TestTestsRefuseADatabaseOnAnotherComputer(t *testing.T) {
-	for address, want := range map[string]bool{
-		"postgresql://u:p@localhost:5432/ejaab_test":                 true,
-		"postgresql://u:p@ep-example.neon.tech/ejaab":                false,
-		"postgresql://u:p@localhost:5432,ep-example.neon.tech/ejaab": false,
-	} {
-		cfg, err := pgxpool.ParseConfig(address)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := isLocal(cfg); got != want {
-			t.Errorf("isLocal(%s): expected %v, got %v", address, want, got)
-		}
-	}
-}
-
 func TestReadyWhenTheDatabaseWorks(t *testing.T) {
-	address := os.Getenv("TEST_DATABASE_URL")
-	if address == "" {
-		t.Fatal("TEST_DATABASE_URL is missing: see .env.example")
-	}
-
-	rec := getReady(openPool(t, address))
+	rec := getReady(testdb.Open(t, testdb.Address(t)))
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("expected status 200, got %d", rec.Code)
@@ -94,7 +43,7 @@ func TestNotReadyWhenTheDatabaseIsDown(t *testing.T) {
 		"never answers":          silent.Addr().String(),
 	} {
 		t.Run(name, func(t *testing.T) {
-			pool := openPool(t, "postgresql://ejaab_owner:dummyPassword123@"+host+"/ejaab?sslmode=disable")
+			pool := testdb.Open(t, "postgresql://ejaab_owner:dummyPassword123@"+host+"/ejaab?sslmode=disable")
 
 			start := time.Now()
 			rec := getReady(pool)
