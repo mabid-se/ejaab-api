@@ -49,8 +49,8 @@ func newApp(t *testing.T) *app {
 			return
 		}
 		var body struct {
-			To          []struct{ Email string }
-			TextContent string
+			To   []string
+			Text string
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil || len(body.To) != 1 {
 			t.Errorf("wrong email request: %v", err)
@@ -58,12 +58,12 @@ func newApp(t *testing.T) *app {
 		}
 		a.mu.Lock()
 		defer a.mu.Unlock()
-		a.emails = append(a.emails, email{body.To[0].Email, sixDigits.FindString(body.TextContent)})
-		w.WriteHeader(http.StatusCreated)
+		a.emails = append(a.emails, email{body.To[0], sixDigits.FindString(body.Text)})
+		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(server.Close)
 
-	service := Service{Pool: a.pool, Email: notify.Brevo{URL: server.URL}, Secret: []byte(testSecret)}
+	service := Service{Pool: a.pool, Email: notify.Resend{URL: server.URL}, Secret: []byte(testSecret)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+codeURL, service.RequestCode)
 	mux.HandleFunc("POST "+verifyURL, service.VerifyCode)
@@ -453,7 +453,7 @@ func TestAFailedEmailCanBeRetriedAtOnce(t *testing.T) {
 
 	expectError(t, res, 503, "", "We could not send the email. Please try again.")
 	if !strings.Contains(logs.String(), "500") {
-		t.Errorf("expected Brevo's status in the log, got %q", logs.String())
+		t.Errorf("expected Resend's status in the log, got %q", logs.String())
 	}
 	a.down = false
 	code := a.requestCode(t, "hafsa@example.com")

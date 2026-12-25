@@ -61,7 +61,7 @@ func main() {
 
 	login := auth.Service{
 		Pool:   pool,
-		Email:  notify.Brevo{URL: notify.BrevoURL, APIKey: cfg.BrevoAPIKey, From: cfg.EmailFrom},
+		Email:  notify.Resend{URL: notify.ResendURL, APIKey: cfg.ResendAPIKey, From: cfg.EmailFrom},
 		Secret: cfg.JWTSecret,
 	}
 

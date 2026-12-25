@@ -13,11 +13,11 @@ import (
 // Go idea: a struct is a group of named values. A name that starts with a
 // capital letter can be used by other packages.
 type Config struct {
-	Port        string
-	Database    *pgxpool.Config
-	JWTSecret   []byte
-	BrevoAPIKey string
-	EmailFrom   string
+	Port         string
+	Database     *pgxpool.Config
+	JWTSecret    []byte
+	ResendAPIKey string
+	EmailFrom    string
 }
 
 // Load reads the settings and checks them.
@@ -46,9 +46,9 @@ func Load() (Config, error) {
 	if len(jwtSecret) < 32 {
 		return Config{}, errors.New("JWT_SECRET is missing or shorter than 32 characters: see .env.example")
 	}
-	brevoAPIKey := os.Getenv("BREVO_API_KEY")
-	if brevoAPIKey == "" {
-		return Config{}, errors.New("BREVO_API_KEY is missing: see .env.example")
+	resendAPIKey := os.Getenv("RESEND_API_KEY")
+	if resendAPIKey == "" {
+		return Config{}, errors.New("RESEND_API_KEY is missing: see .env.example")
 	}
 	emailFrom := os.Getenv("EMAIL_FROM")
 	if emailFrom == "" {
@@ -56,10 +56,10 @@ func Load() (Config, error) {
 	}
 
 	return Config{
-		Port:        port,
-		Database:    database,
-		JWTSecret:   []byte(jwtSecret),
-		BrevoAPIKey: brevoAPIKey,
-		EmailFrom:   emailFrom,
+		Port:         port,
+		Database:     database,
+		JWTSecret:    []byte(jwtSecret),
+		ResendAPIKey: resendAPIKey,
+		EmailFrom:    emailFrom,
 	}, nil
 }

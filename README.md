@@ -54,11 +54,12 @@ docker compose down                 # stop
 | `internal/httpx/` | The error format, request log and crash handling for every endpoint |
 | `internal/health/` | `GET /health/ready` |
 | `internal/auth/` | Sign-up and login with an emailed code |
-| `internal/notify/` | Sends emails through Brevo |
+| `internal/notify/` | Sends emails through Resend |
 | `internal/settings/` | Platform settings read from the database, e.g. the open markets |
 | `internal/testdb/` | Gives each test its own temporary local database, never Neon |
 | `internal/db/` | Written by sqlc; don't edit by hand |
 | `sqlc.yaml` | Settings for sqlc |
 | `openapi.yaml` | The API contract; update it before writing an endpoint |
+| `docs/RESEND_SETUP.md` | How to set up Resend, which sends the login emails |
 | `migrations/` | Numbered SQL files that build the database |
 | `.github/workflows/test.yml` | Runs the tests on GitHub on every push |

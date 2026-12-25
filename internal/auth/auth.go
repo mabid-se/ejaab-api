@@ -44,7 +44,7 @@ var errBadCode = errors.New("wrong or expired login code")
 // Service holds what the login endpoints need.
 type Service struct {
 	Pool   *pgxpool.Pool
-	Email  notify.Brevo
+	Email  notify.Resend
 	Secret []byte // signs access tokens and scrambles login codes
 }
 

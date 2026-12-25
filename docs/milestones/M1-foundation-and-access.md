@@ -51,7 +51,7 @@ AC-ADM-005, AC-PRF-016, plus the 18+ rule (FR-PRF-005).
 
 ## Owner needs to provide
 
-- Brevo account and key: S1.2.1
+- Resend account and key: S1.2.1
 - Google and Apple developer setup: S1.2.2, S1.2.3
 
 ## Open points

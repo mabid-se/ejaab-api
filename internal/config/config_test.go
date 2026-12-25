@@ -38,7 +38,7 @@ func TestServerDoesNotStartWithoutAUsableDatabaseURL(t *testing.T) {
 func setGoodSettings(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgresql://ejaab_owner:dummyPassword123@localhost:5432/ejaab")
 	t.Setenv("JWT_SECRET", "fake-secret-that-is-32-characters")
-	t.Setenv("BREVO_API_KEY", "fake-key")
+	t.Setenv("RESEND_API_KEY", "fake-key")
 	t.Setenv("EMAIL_FROM", "login@example.com")
 }
 
@@ -46,7 +46,7 @@ func TestServerDoesNotStartWithoutTheLoginSettings(t *testing.T) {
 	cases := []struct{ name, setting, value string }{
 		{"no secret", "JWT_SECRET", ""},
 		{"secret too short", "JWT_SECRET", "only-31-characters-long-secret!"},
-		{"no email key", "BREVO_API_KEY", ""},
+		{"no email key", "RESEND_API_KEY", ""},
 		{"no sender", "EMAIL_FROM", ""},
 	}
 	for _, c := range cases {
@@ -81,7 +81,7 @@ func TestGoodSettingsAreAccepted(t *testing.T) {
 	if cfg.Port != "8080" {
 		t.Errorf("expected the default port 8080, got %q", cfg.Port)
 	}
-	if string(cfg.JWTSecret) != "fake-secret-that-is-32-characters" || cfg.BrevoAPIKey != "fake-key" || cfg.EmailFrom != "login@example.com" {
+	if string(cfg.JWTSecret) != "fake-secret-that-is-32-characters" || cfg.ResendAPIKey != "fake-key" || cfg.EmailFrom != "login@example.com" {
 		t.Error("the login settings were not read")
 	}
 }
