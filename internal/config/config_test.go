@@ -34,8 +34,40 @@ func TestServerDoesNotStartWithoutAUsableDatabaseURL(t *testing.T) {
 	}
 }
 
-func TestGoodDatabaseURLIsAccepted(t *testing.T) {
+// setGoodSettings gives every required setting a usable, made-up value.
+func setGoodSettings(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgresql://ejaab_owner:dummyPassword123@localhost:5432/ejaab")
+	t.Setenv("JWT_SECRET", "fake-secret-that-is-32-characters")
+	t.Setenv("RESEND_API_KEY", "fake-key")
+	t.Setenv("EMAIL_FROM", "login@example.com")
+}
+
+func TestServerDoesNotStartWithoutTheLoginSettings(t *testing.T) {
+	cases := []struct{ name, setting, value string }{
+		{"no secret", "JWT_SECRET", ""},
+		{"secret too short", "JWT_SECRET", "only-31-characters-long-secret!"},
+		{"no email key", "RESEND_API_KEY", ""},
+		{"no sender", "EMAIL_FROM", ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			setGoodSettings(t)
+			t.Setenv(c.setting, c.value)
+
+			_, err := Load()
+
+			if err == nil || !strings.Contains(err.Error(), c.setting) {
+				t.Fatalf("expected an error that names %s, got %v", c.setting, err)
+			}
+			if c.value != "" && strings.Contains(err.Error(), c.value) {
+				t.Errorf("the message shows the value: %q", err)
+			}
+		})
+	}
+}
+
+func TestGoodSettingsAreAccepted(t *testing.T) {
+	setGoodSettings(t)
 	t.Setenv("PORT", "")
 
 	cfg, err := Load()
@@ -48,5 +80,8 @@ func TestGoodDatabaseURLIsAccepted(t *testing.T) {
 	}
 	if cfg.Port != "8080" {
 		t.Errorf("expected the default port 8080, got %q", cfg.Port)
+	}
+	if string(cfg.JWTSecret) != "fake-secret-that-is-32-characters" || cfg.ResendAPIKey != "fake-key" || cfg.EmailFrom != "login@example.com" {
+		t.Error("the login settings were not read")
 	}
 }

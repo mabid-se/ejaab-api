@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mabid-se/ejaab-api/internal/auth"
 )
 
 // downDatabase gives a database that can't be reached: nothing listens on port 1.
@@ -25,7 +27,7 @@ func TestHealthWorksWhenTheDatabaseIsDown(t *testing.T) {
 	req := httptest.NewRequest("GET", "/health", nil) // a fake request
 	rec := httptest.NewRecorder()                     // records the response
 
-	router := newRouter(downDatabase(t))
+	router := newRouter(downDatabase(t), auth.Service{})
 
 	// Going through newRouter also proves the URL is connected to the handler.
 	router.ServeHTTP(rec, req)
@@ -59,7 +61,7 @@ func TestWrongAddressOrMethodGivesTheErrorFormat(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 
-			newRouter(downDatabase(t)).ServeHTTP(rec, httptest.NewRequest(c.method, c.address, nil))
+			newRouter(downDatabase(t), auth.Service{}).ServeHTTP(rec, httptest.NewRequest(c.method, c.address, nil))
 
 			if rec.Code != c.status {
 				t.Errorf("expected status %d, got %d", c.status, rec.Code)
@@ -71,5 +73,17 @@ func TestWrongAddressOrMethodGivesTheErrorFormat(t *testing.T) {
 				t.Errorf("expected JSON, got %q", got)
 			}
 		})
+	}
+}
+
+func TestLoginAddressesAreConnected(t *testing.T) {
+	for _, address := range []string{"/api/v1/auth/email-code", "/api/v1/auth/email-code/verify"} {
+		rec := httptest.NewRecorder()
+
+		newRouter(downDatabase(t), auth.Service{}).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
+
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("expected %s to refuse an empty request with 400, got %d", address, rec.Code)
+		}
 	}
 }

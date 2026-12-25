@@ -13,8 +13,11 @@ import (
 // Go idea: a struct is a group of named values. A name that starts with a
 // capital letter can be used by other packages.
 type Config struct {
-	Port     string
-	Database *pgxpool.Config
+	Port         string
+	Database     *pgxpool.Config
+	JWTSecret    []byte
+	ResendAPIKey string
+	EmailFrom    string
 }
 
 // Load reads the settings and checks them.
@@ -39,5 +42,24 @@ func Load() (Config, error) {
 		return Config{}, errors.New("DATABASE_URL is not a valid database address: see .env.example")
 	}
 
-	return Config{Port: port, Database: database}, nil
+	jwtSecret := os.Getenv("JWT_SECRET")
+	if len(jwtSecret) < 32 {
+		return Config{}, errors.New("JWT_SECRET is missing or shorter than 32 characters: see .env.example")
+	}
+	resendAPIKey := os.Getenv("RESEND_API_KEY")
+	if resendAPIKey == "" {
+		return Config{}, errors.New("RESEND_API_KEY is missing: see .env.example")
+	}
+	emailFrom := os.Getenv("EMAIL_FROM")
+	if emailFrom == "" {
+		return Config{}, errors.New("EMAIL_FROM is missing: see .env.example")
+	}
+
+	return Config{
+		Port:         port,
+		Database:     database,
+		JWTSecret:    []byte(jwtSecret),
+		ResendAPIKey: resendAPIKey,
+		EmailFrom:    emailFrom,
+	}, nil
 }
