@@ -4,11 +4,16 @@ The Go API for Ejaab. The mobile, web and admin apps all use it.
 
 ## Run it
 
+First set up `.env` (step 1 under Database): the server reads it and stops if `DATABASE_URL` is missing.
+
 ```bash
-go run .                            # start the server (Ctrl+C to stop)
-curl http://localhost:8080/health   # in another terminal; prints: ok
-go test ./...                       # run every test
+go run .                                  # start the server (Ctrl+C to stop)
+curl http://localhost:8080/health         # in another terminal; prints: ok
+curl http://localhost:8080/health/ready   # also checks the database
+go test ./...                             # run every test
 ```
+
+The tests need a local Postgres and `TEST_DATABASE_URL` (see `.env.example`). They refuse to use any other computer's database.
 
 ## Database
 
@@ -24,6 +29,13 @@ goose create add_something sql      # make a new migration file
 
 Never edit a migration that has already run. Create a new one instead.
 
+Queries are written as SQL in each feature folder, and sqlc turns them into Go functions in `internal/db`. After changing any SQL:
+
+```bash
+go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0   # once
+sqlc generate
+```
+
 ## Docker (needed only near launch)
 
 ```bash
@@ -38,6 +50,11 @@ docker compose down                 # stop
 |---|---|
 | `main.go` | Starts the server and connects URLs to functions |
 | `main_test.go` | Tests for `main.go` |
+| `internal/config/` | Reads the settings from environment variables |
+| `internal/httpx/` | The error format, request log and crash handling for every endpoint |
+| `internal/health/` | `GET /health/ready` |
+| `internal/db/` | Written by sqlc; don't edit by hand |
+| `sqlc.yaml` | Settings for sqlc |
 | `openapi.yaml` | The API contract; update it before writing an endpoint |
 | `migrations/` | Numbered SQL files that build the database |
 | `.github/workflows/test.yml` | Runs the tests on GitHub on every push |

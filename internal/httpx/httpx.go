@@ -1,0 +1,116 @@
+// Package httpx holds what every endpoint shares: the JSON error format, the
+// request log and crash handling.
+package httpx
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+	"strings"
+	"time"
+)
+
+// WriteJSON sends body as JSON.
+//
+// Go idea: "any" means a value of any type.
+func WriteJSON(w http.ResponseWriter, status int, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	json.NewEncoder(w).Encode(body)
+}
+
+// WriteError sends an error in the one format that every endpoint uses.
+func WriteError(w http.ResponseWriter, status int, message string) {
+	WriteJSON(w, status, map[string]any{
+		"statusCode": status,
+		"message":    message,
+		"errors":     []any{}, // an empty list, so the apps never receive null
+	})
+}
+
+// statusWriter remembers the status that was sent, so it can be logged.
+//
+// Go idea: naming a type inside a struct without a field name is "embedding".
+// statusWriter gets every method of ResponseWriter, and we replace two.
+type statusWriter struct {
+	http.ResponseWriter
+	status int // 0 until the response starts
+}
+
+func (w *statusWriter) WriteHeader(status int) {
+	if w.status == 0 { // only the first status is really sent
+		w.status = status
+	}
+	w.ResponseWriter.WriteHeader(status)
+}
+
+func (w *statusWriter) Write(body []byte) (int, error) {
+	if w.status == 0 { // Go sends 200 when a handler doesn't choose a status
+		w.status = http.StatusOK
+	}
+	return w.ResponseWriter.Write(body)
+}
+
+// Wrap adds the request log and crash handling to every endpoint in the mux.
+func Wrap(mux *http.ServeMux) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		sw := &statusWriter{ResponseWriter: w}
+
+		serve(mux, sw, r)
+
+		status := sw.status
+		if status == 0 { // the handler wrote nothing, so Go sends 200
+			status = http.StatusOK
+		}
+		// r.Pattern is what the mux matched, e.g. "GET /profiles/{id}". The real
+		// address is never logged, because it can hold personal data.
+		_, route, _ := strings.Cut(r.Pattern, " ")
+		if route == "" {
+			route = "unknown"
+		}
+		slog.Info("request", "method", r.Method, "route", route, "status", status, "duration", time.Since(start))
+	})
+}
+
+// serve runs the handler. If it crashes, the user gets a general error and the
+// server keeps running.
+func serve(mux *http.ServeMux, w *statusWriter, r *http.Request) {
+	// Go idea: defer runs a function when the current one ends, even after a
+	// crash. A crash is called a "panic", and recover catches it.
+	defer func() {
+		if cause := recover(); cause != nil {
+			slog.Error("handler crashed", "cause", cause, "stack", string(debug.Stack()))
+			if w.status == 0 { // too late if a response has already started
+				WriteError(w, http.StatusInternalServerError, "Something went wrong. Please try again.")
+			}
+		}
+	}()
+
+	// An empty pattern means that no endpoint matches. The mux would answer in
+	// plain text, so errorWriter turns its answer into our error format.
+	if handler, pattern := mux.Handler(r); pattern == "" {
+		handler.ServeHTTP(errorWriter{w}, r)
+		return
+	}
+	mux.ServeHTTP(w, r)
+}
+
+// errorWriter keeps the status the mux chose (404 or 405) and replaces its
+// plain text with JSON.
+type errorWriter struct {
+	http.ResponseWriter
+}
+
+func (w errorWriter) WriteHeader(status int) {
+	if status == http.StatusMethodNotAllowed {
+		WriteError(w.ResponseWriter, status, "Method not allowed.")
+		return
+	}
+	WriteError(w.ResponseWriter, http.StatusNotFound, "Not found.")
+}
+
+func (w errorWriter) Write(body []byte) (int, error) {
+	return len(body), nil // drop the plain text
+}

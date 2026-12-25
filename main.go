@@ -2,9 +2,18 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/joho/godotenv"
+
+	"github.com/mabid-se/ejaab-api/internal/config"
+	"github.com/mabid-se/ejaab-api/internal/health"
+	"github.com/mabid-se/ejaab-api/internal/httpx"
 )
 
 // healthHandler answers "ok" so we can check the server is alive.
@@ -19,22 +28,36 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 //
 // Go idea: this router is called a "mux". The HTTP method is part of the
 // pattern, so "GET /health" does not answer POST requests.
-func newRouter() *http.ServeMux {
+func newRouter(pool *pgxpool.Pool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
-	return mux
+	mux.HandleFunc("GET /health/ready", health.Ready(pool))
+	return httpx.Wrap(mux)
 }
 
 func main() {
-	// Settings come from environment variables. PORT is optional.
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8080"
+	// On your computer the settings are in .env. On a server there is no .env,
+	// and the settings are already environment variables.
+	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
+		// err is left out on purpose: it can repeat a secret from the file.
+		log.Fatal(".env could not be read: compare it with .env.example")
 	}
 
-	log.Printf("API running on http://localhost:%s", port)
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatal(err) // prints the message and stops the program
+	}
+
+	// This only prepares the pool. It connects when the first query runs, so the
+	// server also starts while the database is down.
+	pool, err := pgxpool.NewWithConfig(context.Background(), cfg.Database)
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	log.Printf("API running on http://localhost:%s", cfg.Port)
 
 	// ListenAndServe keeps running until something goes wrong. It then returns
 	// the error, and log.Fatal prints it and stops the program.
-	log.Fatal(http.ListenAndServe(":"+port, newRouter()))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool)))
 }

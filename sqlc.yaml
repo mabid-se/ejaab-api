@@ -1,0 +1,12 @@
+# sqlc reads the SQL in each feature folder and writes matching Go functions to
+# internal/db. After changing any SQL, run: sqlc generate
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/*/*.sql
+    gen:
+      go:
+        package: db
+        out: internal/db
+        sql_package: pgx/v5
