@@ -15,6 +15,32 @@ type Account struct {
 	DeletedAt pgtype.Timestamptz
 }
 
+type AdminLogin struct {
+	ID         pgtype.UUID
+	AdminID    pgtype.UUID
+	TokenHash  []byte
+	NewTotpKey []byte
+	WrongTries int32
+	CreatedAt  pgtype.Timestamptz
+}
+
+type AdminSession struct {
+	ID        pgtype.UUID
+	AdminID   pgtype.UUID
+	TokenHash []byte
+	CreatedAt pgtype.Timestamptz
+	ExpiresAt pgtype.Timestamptz
+}
+
+type AdminUser struct {
+	ID           pgtype.UUID
+	Email        string
+	TotpKey      []byte
+	TotpLastStep int64
+	CreatedAt    pgtype.Timestamptz
+	DeletedAt    pgtype.Timestamptz
+}
+
 type LoginCode struct {
 	ID         pgtype.UUID
 	Email      string
@@ -23,6 +49,7 @@ type LoginCode struct {
 	Ip         string
 	CreatedAt  pgtype.Timestamptz
 	UsedAt     pgtype.Timestamptz
+	ForAdmin   bool
 }
 
 type Session struct {

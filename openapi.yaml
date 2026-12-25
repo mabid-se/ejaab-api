@@ -143,6 +143,147 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/admin/auth/email-code:
+    post:
+      operationId: requestAdminEmailCode
+      summary: Admin login, step 1. Email a 6-digit login code
+      description: >-
+        Public. The answer is the same whether or not the email belongs to an
+        admin, but only an admin gets an email. A new code replaces the older one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                  example: sana@example.com
+      responses:
+        "204":
+          description: If the email belongs to an admin, the code was sent. It works for 10 minutes
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/EmailNotSent"
+  /api/v1/admin/auth/email-code/verify:
+    post:
+      operationId: verifyAdminEmailCode
+      summary: Admin login, step 1. Enter the emailed code
+      description: >-
+        Public. Gives no access yet: the login token only opens step 2, and works
+        for 10 minutes. After 5 wrong codes the admin must ask for a new code.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, code]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+                  example: sana@example.com
+                code:
+                  description: Text, not a number, because it can start with 0
+                  type: string
+                  pattern: "^[0-9]{6}$"
+                  example: "012345"
+      responses:
+        "200":
+          description: The code is right. Continue with the authenticator app
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [loginToken, setup]
+                properties:
+                  loginToken:
+                    description: Send this with the code from the authenticator app
+                    type: string
+                  setup:
+                    description: >-
+                      Null when the authenticator app is already set up. Otherwise
+                      show it, so the admin can add Ejaab to their app
+                    type: object
+                    nullable: true
+                    required: [key, url]
+                    properties:
+                      key:
+                        description: For typing into the app by hand
+                        type: string
+                        example: JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+                      url:
+                        description: Show this as a QR code
+                        type: string
+                        example: otpauth://totp/Ejaab%20Admin:sana@example.com?issuer=Ejaab%20Admin&secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/auth/authenticator/verify:
+    post:
+      operationId: verifyAdminAuthenticator
+      summary: Admin login, step 2. Enter the code from the authenticator app
+      description: >-
+        Public, but needs the login token from step 1. The first right code also
+        saves the setup. After 5 wrong codes the admin must start again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [loginToken, code]
+              properties:
+                loginToken:
+                  type: string
+                code:
+                  description: Text, not a number, because it can start with 0
+                  type: string
+                  pattern: "^[0-9]{6}$"
+                  example: "012345"
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, expiresAt]
+                properties:
+                  token:
+                    description: The admin token. It lasts 12 hours and is not renewed
+                    type: string
+                  expiresAt:
+                    type: string
+                    format: date-time
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: >-
+            The login token is unknown, already used or over 10 minutes old, or
+            had 5 wrong codes. Go back to step 1
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 401
+                message: Your login has expired. Please start again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
 components:
   responses:
     BadRequest:
@@ -168,6 +309,33 @@ components:
           example:
             statusCode: 500
             message: Something went wrong. Please try again.
+            errors: []
+    TooManyRequests:
+      description: Too many codes requested. No email was sent
+      headers:
+        Retry-After:
+          description: How many seconds to wait before trying again
+          required: true
+          schema:
+            type: integer
+            example: 42
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 429
+            message: Too many requests. Please wait and try again.
+            errors: []
+    EmailNotSent:
+      description: The email could not be sent. The user can retry at once
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 503
+            message: We could not send the email. Please try again.
             errors: []
   schemas:
     # Every error from every endpoint looks like this.

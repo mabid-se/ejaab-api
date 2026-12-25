@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 
+	"github.com/mabid-se/ejaab-api/internal/admin"
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/config"
 	"github.com/mabid-se/ejaab-api/internal/health"
@@ -36,6 +37,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service) http.Handler {
 	mux.HandleFunc("GET /health/ready", health.Ready(pool))
 	mux.HandleFunc("POST /api/v1/auth/email-code", login.RequestCode)
 	mux.HandleFunc("POST /api/v1/auth/email-code/verify", login.VerifyCode)
+	admin.AddRoutes(mux, login)
 	return httpx.Wrap(mux)
 }
 

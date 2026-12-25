@@ -46,6 +46,10 @@ type Service struct {
 	Pool   *pgxpool.Pool
 	Email  notify.Resend
 	Secret []byte // signs access tokens and scrambles login codes
+
+	// ForAdmin is true for the admin login: only admins are emailed, and its
+	// codes and limits are separate from those of the app.
+	ForAdmin bool
 }
 
 // RequestCode answers POST /api/v1/auth/email-code.
@@ -86,25 +90,16 @@ func (s Service) RequestCode(w http.ResponseWriter, r *http.Request) {
 
 // VerifyCode answers POST /api/v1/auth/email-code/verify.
 func (s Service) VerifyCode(w http.ResponseWriter, r *http.Request) {
-	var body struct{ Email, Code string }
-	if !httpx.ReadJSON(w, r, &body) {
-		return
-	}
-	email, ok := cleanEmail(body.Email)
+	email, code, ok := ReadCode(w, r)
 	if !ok {
-		httpx.WriteFieldError(w, "email", badEmail)
-		return
-	}
-	if !codeFormat.MatchString(body.Code) {
-		httpx.WriteFieldError(w, "code", "Please enter the 6 digits from the email.")
 		return
 	}
 
-	access, refresh, err := s.login(r.Context(), email, body.Code)
+	access, refresh, err := s.login(r.Context(), email, code)
 	// Go idea: errors.Is checks for one known error, also when it is wrapped
 	// inside another one.
 	if errors.Is(err, errBadCode) {
-		httpx.WriteFieldError(w, "code", "This code is wrong or has expired. Please ask for a new one.")
+		WriteBadCode(w)
 		return
 	}
 	if err != nil {
@@ -113,6 +108,35 @@ func (s Service) VerifyCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"accessToken": access, "refreshToken": refresh})
+}
+
+// ReadCode reads an email and its code from the request. If they are badly
+// written, it sends the error and returns false, and the handler should stop.
+func ReadCode(w http.ResponseWriter, r *http.Request) (email, code string, ok bool) {
+	var body struct{ Email, Code string }
+	if !httpx.ReadJSON(w, r, &body) {
+		return "", "", false
+	}
+	email, ok = cleanEmail(body.Email)
+	if !ok {
+		httpx.WriteFieldError(w, "email", badEmail)
+		return "", "", false
+	}
+	if !IsSixDigits(body.Code) {
+		httpx.WriteFieldError(w, "code", "Please enter the 6 digits from the email.")
+		return "", "", false
+	}
+	return email, body.Code, true
+}
+
+// WriteBadCode refuses an emailed code without saying why.
+func WriteBadCode(w http.ResponseWriter) {
+	httpx.WriteFieldError(w, "code", "This code is wrong or has expired. Please ask for a new one.")
+}
+
+// IsSixDigits says whether a code is well written.
+func IsSixDigits(code string) bool {
+	return codeFormat.MatchString(code)
 }
 
 const badEmail = "Please enter a valid email address."
@@ -151,20 +175,36 @@ func (s Service) sendCode(ctx context.Context, email, ip string) (int, error) {
 		if err := q.DeleteOldLoginCodes(ctx); err != nil {
 			return err
 		}
-		recent, err := q.ListRecentLoginCodes(ctx, db.ListRecentLoginCodesParams{Email: email, Ip: ip})
+		recent, err := q.ListRecentLoginCodes(ctx, db.ListRecentLoginCodesParams{
+			Email: email, Ip: ip, ForAdmin: s.ForAdmin,
+		})
 		if err != nil {
 			return err
 		}
-		if wait = secondsToWait(recent, email, ip); wait > 0 {
+		limitedIP := ip
+		if s.ForAdmin {
+			// All admins reach the API through the admin app's server, so they
+			// share one address. A stranger could use up a limit for all of them.
+			limitedIP = ""
+		}
+		if wait = secondsToWait(recent, email, limitedIP); wait > 0 {
 			return nil
 		}
 		id, err = q.CreateLoginCode(ctx, db.CreateLoginCodeParams{
-			Email: email, CodeHash: s.hashCode(email, code), Ip: ip,
+			Email: email, CodeHash: s.hashCode(email, code), Ip: ip, ForAdmin: s.ForAdmin,
 		})
 		return err
 	})
 	if err != nil || wait > 0 {
 		return wait, err
+	}
+
+	if s.ForAdmin {
+		// The code was saved for everyone, so the limits don't show who is an
+		// admin. Only an admin gets the email.
+		if isAdmin, err := db.New(s.Pool).IsAdmin(ctx, email); err != nil || !isAdmin {
+			return 0, err
+		}
 	}
 
 	// The email is sent after the transaction, so a slow email service doesn't
@@ -217,25 +257,9 @@ func (s Service) login(ctx context.Context, email, code string) (access, refresh
 	codeOK := false
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		saved, err := q.GetNewestLoginCode(ctx, email)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		if saved.Expired || saved.UsedAt.Valid || saved.WrongTries >= maxWrongTries {
-			return nil
-		}
-		// hmac.Equal always takes the same time, so timing gives no hints.
-		if !hmac.Equal(saved.CodeHash, s.hashCode(email, code)) {
-			// No error here: that would undo counting the wrong try.
-			return q.AddWrongTry(ctx, saved.ID)
-		}
-		codeOK = true
-
-		if err := q.MarkLoginCodeUsed(ctx, saved.ID); err != nil {
-			return err
+		var err error
+		if codeOK, err = s.UseCode(ctx, q, email, code); err != nil || !codeOK {
+			return err // nil for a wrong code: an error would undo counting it
 		}
 		if err := q.CreateAccount(ctx, email); err != nil {
 			return err
@@ -260,6 +284,27 @@ func (s Service) login(ctx context.Context, email, code string) (access, refresh
 		return "", "", errBadCode
 	}
 	return access, refresh, nil
+}
+
+// UseCode checks an emailed code and marks it as used. It returns false for a
+// code that must be refused, and counts wrong ones. q must be in a transaction
+// that is saved in both cases.
+func (s Service) UseCode(ctx context.Context, q *db.Queries, email, code string) (bool, error) {
+	saved, err := q.GetNewestLoginCode(ctx, db.GetNewestLoginCodeParams{Email: email, ForAdmin: s.ForAdmin})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if saved.Expired || saved.UsedAt.Valid || saved.WrongTries >= maxWrongTries {
+		return false, nil
+	}
+	// hmac.Equal always takes the same time, so timing gives no hints.
+	if !hmac.Equal(saved.CodeHash, s.hashCode(email, code)) {
+		return false, q.AddWrongTry(ctx, saved.ID)
+	}
+	return true, q.MarkLoginCodeUsed(ctx, saved.ID)
 }
 
 // accessToken creates a JWT: a small text that says who the user is, signed
