@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Phase | C. Meeting and talking |
+| Phase | P1: Mobile MVP, marketing site and admin |
 | Previous milestone | M3 |
 | Also needed by | `ejaab-mobile` |
 | Read | In `docs/requirements/`: `MATCHMAKING_REQUIREMENTS`, `AI_REQUIREMENTS`, `PRIVACY_AND_VISIBILITY` |
@@ -29,8 +29,11 @@
 
 **4. Recommendations**
 - S4.4.1 Daily job producing 5–10 recommendations per user. [F4.4: DEC-100]
-- S4.4.2 Recommendations screen with explanations; "Not interested" (DEC-059). _(also in `ejaab-mobile`)_ [F4.4: DEC-100]
+- S4.4.2 Recommendations screen with explanations; "Not interested", which can be undone in settings (DEC-059). _(also in `ejaab-mobile`)_ [F4.4: DEC-100]
 - S4.4.3 Close matches section (DEC-185). _(also in `ejaab-mobile`)_ [F4.4: DEC-100]
+
+**5. Shortlist**
+- S4.5.1 Candidates, Full managers and Assistants can shortlist profiles. _(also in `ejaab-mobile`)_ [F4.5: DEC-046]
 
 ## Main rules
 
@@ -48,5 +51,4 @@ AC-MAT-001 and 007 are finished in M5, when invitations exist.
 
 ## Open points
 
-- **Shortlist:** Assistants may shortlist (DEC-046), but no slice builds it.
 - **S4.1.2** needs the `relationship_events` table before M5 fills it. Suggestion: create the table here and test with fake rows.

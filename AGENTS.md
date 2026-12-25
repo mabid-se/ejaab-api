@@ -62,9 +62,10 @@ The other apps are built in parallel from `openapi.yaml`, so:
 | File | Use |
 |---|---|
 | `docs/PROGRESS.md` | What is done and what is next. Read this first |
-| `docs/milestones/` | This project's slices, one file per milestone: build order, main rules, acceptance criteria. Read only the current one |
+| `docs/milestones/` | The plan: phases and milestones in `README.md`, slices in one file per milestone. Read only the current one |
+| `docs/prompts/README.md` | The owner's prompts: A writes a spec, B builds it, C fixes errors and findings |
 | `docs/STANDARDS.md` | Full engineering rules |
 | `docs/requirements/` | What the product must do. Read only the files a slice needs |
 | `docs/requirements/OPEN_QUESTIONS_AND_DECISIONS.md` | The meaning of every DEC-xxx. Search it for the number; don't read it all |
 
-`docs/STANDARDS.md`, `docs/requirements/`, the spec template and `.claude/skills/` are **generated copies: do not edit them**. The masters are in the owner's `ejaab-requirements` folder; propose changes to the owner. Some documents mention files that exist only there.
+`docs/STANDARDS.md`, `docs/requirements/`, `docs/prompts/`, the spec template and `.claude/skills/` are **generated copies: do not edit them**. The masters are in the owner's `ejaab-requirements` folder; propose changes to the owner. Some documents mention files that exist only there.

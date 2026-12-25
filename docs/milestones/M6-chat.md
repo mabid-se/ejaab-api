@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Phase | C. Meeting and talking |
+| Phase | P1: Mobile MVP, marketing site and admin |
 | Previous milestone | M5 |
 | Also needed by | `ejaab-mobile`, `ejaab-admin` (S6.2.1) |
 | Read | In `docs/requirements/`: `CHAT_AND_MODERATION`, `USER_ROLES_AND_PERMISSIONS`; `TECHNICAL_DESIGN` §9 |
@@ -16,6 +16,7 @@
 - S6.1.4 Sender labels for representatives (DEC-046). _(also in `ejaab-mobile`)_ [F6.1: DEC-064, DEC-077]
 - S6.1.2 Delivered and read receipts with the reciprocal setting (DEC-063). _(also in `ejaab-mobile`)_ [F6.1: DEC-064, DEC-077]
 - S6.1.3 Typing, online and last seen, visible only to connections and switchable (DEC-063, DEC-064). _(also in `ejaab-mobile`)_ [F6.1: DEC-064, DEC-077]
+- S6.1.5 Automatic text checks and message rate limits (DEC-060, DEC-112, NFR-036). _(also in `ejaab-mobile`)_ [F6.1: DEC-064, DEC-077]
 
 **2. More**
 - S6.6.1 Notifications for messages, invitations, reminders, verification results. _(also in `ejaab-mobile`)_ [F6.6]
@@ -39,9 +40,3 @@
 ## Acceptance criteria
 
 AC-CHT-001 to 010; AC-ROL-002; AC-INV-006. AC-CHT-005 is finished in M7, when deactivation exists.
-
-## Open points
-
-- **Text scanning:** DEC-060 says chat text is scanned automatically, but only images have a slice.
-- **Hiding a profile globally:** S6.5.1 covers how chat behaves, but no slice clearly builds the hide setting itself.
-- **Rate limiting on messages (NFR-036):** suggestion: include it in S6.1.1.

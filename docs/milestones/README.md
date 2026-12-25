@@ -1,29 +1,78 @@
-# Milestones: ejaab-api
+# Phases and Milestones: ejaab-api
 
-One file per milestone. Read only the one you are working on, plus the files it lists.
-Every slice starts with a spec in `docs/specs/` that the owner approves.
+**Phase → milestone → slice.** This page shows the phases and milestones. Open a milestone file to see its slices.
+Read only the milestone you are working on, plus the files it lists. Every slice starts with a spec that the owner approves (`docs/prompts/README.md`).
 
-| Phase | Milestone | File | Slices | Outcome |
-|---|---|---|---|---|
-| A. Foundation | M1 | `M1-foundation-and-access.md` | 15 | Users and admins can log in; settings and audit log work |
-| B. Trusted profiles | M2 | `M2-profiles-and-representatives.md` | 23 | Full profiles, preferences, photos, representatives |
-| B. Trusted profiles | M3 | `M3-verification-and-approval.md` | 12 | A profile goes from submitted to discoverable |
-| C. Meeting and talking | M4 | `M4-discovery-and-matching.md` | 13 | Search and explained daily recommendations |
-| C. Meeting and talking | M5 | `M5-invitations-and-connections.md` | 11 | Invite, accept, reject, end, block |
-| C. Meeting and talking | M6 | `M6-chat.md` | 10 | Live chat with moderated images |
-| D. Safe and live | M7 | `M7-safety-and-data-lifecycle.md` | 13 | Reports, enforcement, deletion, retention |
-| D. Safe and live | M8 | `M8-launch-readiness.md` | 3 | Production is live and backups are tested |
+## P0: Technical design and setup
 
-Phases A to D are steps inside product phase P1 (the MVP). The starter (M0) is done.
+M0, setup. Done; see `docs/PROGRESS.md`.
+
+## P1: Mobile MVP, marketing site and admin
+
+Launch the mobile apps in Pakistan with full trust, privacy and safety.
+
+| Milestone | Slices here | File |
+|---|---|---|
+| M1: Foundation and Access | 16 | [M1-foundation-and-access.md](M1-foundation-and-access.md) |
+| M2: Profiles and Representatives | 25 | [M2-profiles-and-representatives.md](M2-profiles-and-representatives.md) |
+| M3: Verification and Approval | 14 | [M3-verification-and-approval.md](M3-verification-and-approval.md) |
+| M4: Discovery and Matching | 14 | [M4-discovery-and-matching.md](M4-discovery-and-matching.md) |
+| M5: Invitations and Connections | 12 | [M5-invitations-and-connections.md](M5-invitations-and-connections.md) |
+| M6: Chat | 11 | [M6-chat.md](M6-chat.md) |
+| M7: Safety, Moderation and Data Lifecycle | 14 | [M7-safety-and-data-lifecycle.md](M7-safety-and-data-lifecycle.md) |
+| M8: Launch Readiness | 4 | [M8-launch-readiness.md](M8-launch-readiness.md) |
+
+## P2: User web app
+
+The same features at ejaab.app, using the same API.
+
+| Milestone | Slices here | File |
+|---|---|---|
+| M9: Web Foundation and Access | 2 | [M9-web-foundation-and-access.md](M9-web-foundation-and-access.md) |
+| M10: Web Profiles, Representatives and Verification | 2 | [M10-web-profiles-and-verification.md](M10-web-profiles-and-verification.md) |
+| M11: Web Discovery and Invitations | none | |
+| M12: Web Chat | 3 | [M12-web-chat.md](M12-web-chat.md) |
+| M13: Web Launch | 2 | [M13-web-launch.md](M13-web-launch.md) |
+
+## P3: Before the free year ends
+
+Paid plans are live before the 12 free months end, plus the features left out of the MVP.
+
+| Milestone | Slices here | File |
+|---|---|---|
+| M14: Monetization | 13 | [M14-monetization.md](M14-monetization.md) |
+| M15: Deferred Features | 3 | [M15-deferred-features.md](M15-deferred-features.md) |
+| M16: New Market Readiness | 1 | [M16-new-market-readiness.md](M16-new-market-readiness.md) |
+
+**Deadline:** M14 must be live before the free year ends (DEC-113).
+
+## P4: Growth
+
+Richer communication, more languages and markets.
+
+| Milestone | Slices here | File |
+|---|---|---|
+| M17: Richer Engagement | 5 | [M17-richer-engagement.md](M17-richer-engagement.md) |
+| M18: Reach | 4 | [M18-reach.md](M18-reach.md) |
+
+## P5: Future
+
+Ideas that need legal review or proof first.
+
+| Milestone | Slices here | File |
+|---|---|---|
+| M19: Future Ideas | 5 | [M19-future-ideas.md](M19-future-ideas.md) |
+
+Total here: 150 slices. Plans for P3 to P5 may change after launch.
 
 ## How these files fit with the others
 
-- These files are this project's plan: which slices exist, their build order, the main rules and the acceptance criteria. They are written by hand.
-- The owner's `DELIVERY_PLAN.md` in `ejaab-requirements` stays the master list for all four projects. When a slice changes there, update it here too. `sync-docs.mjs` warns when a slice is missing on either side, but not when only the wording changed.
+- These files are this project's plan. They are written by hand.
+- `DELIVERY_PLAN.md` in `ejaab-requirements` is the master for all four projects and shows every phase, milestone and slice in one place. When a slice changes there, update it here too. `sync-docs.mjs` warns when a slice is missing on either side, but not when only the wording changed.
+- Milestone numbers and slice IDs are the same in all four projects.
 - The text in square brackets after a slice is its feature number and that feature's decisions.
 - `docs/PROGRESS.md` records what is done and what is next.
-- Endpoints are not listed here. Each one is designed in its spec and published in `openapi.yaml`.
-- "Open points" are gaps for the owner to decide. They are not approved work.
+- "Open points" are for the owner to decide. They are not approved work.
 
 ## Which repository goes first
 
