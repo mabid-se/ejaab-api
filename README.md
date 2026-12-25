@@ -4,7 +4,7 @@ The Go API for Ejaab. The mobile, web and admin apps all use it.
 
 ## Run it
 
-First set up `.env` (step 1 under Database): the server reads it and stops if `DATABASE_URL` is missing.
+First set up `.env` (step 1 under Database): the server reads it and stops if a required setting is missing.
 
 ```bash
 go run .                                  # start the server (Ctrl+C to stop)
@@ -53,8 +53,10 @@ docker compose down                 # stop
 | `internal/config/` | Reads the settings from environment variables |
 | `internal/httpx/` | The error format, request log and crash handling for every endpoint |
 | `internal/health/` | `GET /health/ready` |
+| `internal/auth/` | Sign-up and login with an emailed code |
+| `internal/notify/` | Sends emails through Brevo |
 | `internal/settings/` | Platform settings read from the database, e.g. the open markets |
-| `internal/testdb/` | Connects tests to the local test database, never Neon |
+| `internal/testdb/` | Gives each test its own temporary local database, never Neon |
 | `internal/db/` | Written by sqlc; don't edit by hand |
 | `sqlc.yaml` | Settings for sqlc |
 | `openapi.yaml` | The API contract; update it before writing an endpoint |

@@ -11,9 +11,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 
+	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/config"
 	"github.com/mabid-se/ejaab-api/internal/health"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 )
 
 // healthHandler answers "ok" so we can check the server is alive.
@@ -28,10 +30,12 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 //
 // Go idea: this router is called a "mux". The HTTP method is part of the
 // pattern, so "GET /health" does not answer POST requests.
-func newRouter(pool *pgxpool.Pool) http.Handler {
+func newRouter(pool *pgxpool.Pool, login auth.Service) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("GET /health/ready", health.Ready(pool))
+	mux.HandleFunc("POST /api/v1/auth/email-code", login.RequestCode)
+	mux.HandleFunc("POST /api/v1/auth/email-code/verify", login.VerifyCode)
 	return httpx.Wrap(mux)
 }
 
@@ -55,9 +59,15 @@ func main() {
 		log.Fatal(err)
 	}
 
+	login := auth.Service{
+		Pool:   pool,
+		Email:  notify.Brevo{URL: notify.BrevoURL, APIKey: cfg.BrevoAPIKey, From: cfg.EmailFrom},
+		Secret: cfg.JWTSecret,
+	}
+
 	log.Printf("API running on http://localhost:%s", cfg.Port)
 
 	// ListenAndServe keeps running until something goes wrong. It then returns
 	// the error, and log.Fatal prints it and stops the program.
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool)))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login)))
 }

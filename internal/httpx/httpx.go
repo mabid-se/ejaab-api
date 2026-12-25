@@ -29,6 +29,29 @@ func WriteError(w http.ResponseWriter, status int, message string) {
 	})
 }
 
+// ReadJSON reads the request body into target. If it can't, it sends a 400 error
+// and returns false, and the handler should stop.
+func ReadJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+	// Nobody needs to send more than 64 KB of JSON. The limit stops huge bodies
+	// from filling the server's memory.
+	body := http.MaxBytesReader(w, r.Body, 64<<10)
+	if err := json.NewDecoder(body).Decode(target); err != nil {
+		WriteError(w, http.StatusBadRequest, "The request could not be read.")
+		return false
+	}
+	return true
+}
+
+// WriteFieldError says which input field is wrong, so the app can show the
+// message next to it.
+func WriteFieldError(w http.ResponseWriter, field, message string) {
+	WriteJSON(w, http.StatusBadRequest, map[string]any{
+		"statusCode": http.StatusBadRequest,
+		"message":    "Please check the details you entered.",
+		"errors":     []map[string]string{{"field": field, "message": message}},
+	})
+}
+
 // statusWriter remembers the status that was sent, so it can be logged.
 //
 // Go idea: naming a type inside a struct without a field name is "embedding".

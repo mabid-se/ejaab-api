@@ -8,6 +8,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+type Account struct {
+	ID        pgtype.UUID
+	Email     string
+	CreatedAt pgtype.Timestamptz
+	DeletedAt pgtype.Timestamptz
+}
+
+type LoginCode struct {
+	ID         pgtype.UUID
+	Email      string
+	CodeHash   []byte
+	WrongTries int32
+	Ip         string
+	CreatedAt  pgtype.Timestamptz
+	UsedAt     pgtype.Timestamptz
+}
+
+type Session struct {
+	ID               pgtype.UUID
+	AccountID        pgtype.UUID
+	RefreshTokenHash []byte
+	CreatedAt        pgtype.Timestamptz
+	ExpiresAt        pgtype.Timestamptz
+}
+
 type Setting struct {
 	Key       string
 	Value     string
