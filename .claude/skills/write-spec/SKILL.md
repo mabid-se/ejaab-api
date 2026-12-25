@@ -9,7 +9,7 @@ No approved spec, no work. Setup tasks in `docs/SETUP.md` are the only exception
 
 ## Steps
 
-1. Find the slice in `docs/PLAN.md`. Read the requirement files it needs, and search the decisions log for each DEC number it mentions.
+1. Find the slice in its milestone file in `docs/milestones/`. Read the requirement files it needs, and search the decisions log for each DEC number it mentions.
 2. Look at the existing code for something to reuse.
 3. Copy `docs/specs/_TEMPLATE.spec.md` to `docs/specs/<slice-id>-<slug>.spec.md`. Keep every heading in order; write `Not applicable: <reason>` where one doesn't apply.
 4. Fill it in:

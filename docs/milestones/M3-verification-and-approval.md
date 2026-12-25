@@ -1,0 +1,50 @@
+# M3: Verification and Approval
+
+| | |
+|---|---|
+| Phase | B. Trusted profiles |
+| Previous milestone | M2 |
+| Also needed by | `ejaab-mobile`, `ejaab-admin` |
+| Read | In `docs/requirements/`: `IDENTITY_VERIFICATION`, `ADMIN_DASHBOARD`; `PROFILE_REQUIREMENTS` §4 and §4a; `TECHNICAL_DESIGN` §6 |
+
+**Goal:** a profile goes from submission to discoverable through both admin queues.
+
+## Slices in build order
+
+**1. Identity**
+- S3.1.1 Submit for verification, using the ID and selfie capture built in S2.6.2. _(also in `ejaab-mobile`)_ [F3.1: DEC-096, DEC-097]
+- S3.1.2 Verification Officer queue in admin: compare, approve, reject with reason. _(also in `ejaab-admin`)_ [F3.1: DEC-096, DEC-097]
+- S3.1.3 Verification status shown to the user; resubmission flow. _(also in `ejaab-mobile`)_ [F3.1: DEC-096, DEC-097]
+
+**2. Profile approval**
+- S3.2.1 Profile approval queue: photo-face check, free-text rules, policy checks. _(also in `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120]
+- S3.2.2 Approve / reject with reason; profile becomes discoverable only when both verification and approval pass. _(also in `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120]
+- S3.2.3 Image-model container and API call, moved from M6 (DEC-155, DEC-163). [F3.2: DEC-011, DEC-073, DEC-120]
+- S3.2.4 Automatic checks on photo and free-text edits after approval; suspicious edits wait for a moderator (DEC-177). _(also in `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120] **Needs S3.2.3.**
+
+**3. Limits**
+- S3.3.1 Representative ID verification before invitations, chat or seeing full profiles (DEC-179). _(also in `ejaab-mobile`, `ejaab-admin`)_ [F3.3: DEC-049]
+- S3.5.1 Block invitations, messages and images for unverified users. _(also in `ejaab-mobile`)_ [F3.5: DEC-012, DEC-054]
+
+**4. Re-verification**
+- S3.4.1 Warning before saving name, DOB or main-photo changes. _(also in `ejaab-mobile`)_ [F3.4: DEC-098, DEC-123]
+- S3.4.2 Pending-change handling; old verified data stays live. _(also in `ejaab-mobile`, `ejaab-admin`)_ [F3.4: DEC-098, DEC-123]
+- S3.4.3 Document expiry trigger. [F3.4: DEC-098, DEC-123]
+
+## Main rules
+
+- Discoverable only when the account is `active`, verification `verified`, approval `approved` and visibility `discoverable` (DEC-011).
+- A representative's verification never replaces the candidate's.
+- Driving licences are accepted only from countries without a national ID card.
+- Only Super Admin, Admin and Verification Officer can view ID documents. Every view is logged.
+- Clean edits go live at once. Suspicious ones wait for a moderator while the old version stays live.
+
+## Acceptance criteria
+
+AC-IDV-001 to 005; AC-PRF-010, 014, 015; AC-ROL-006; the ID-document part of AC-PRV-005.
+
+## Open points
+
+- **Ban fingerprint:** bans (S7.2.2) need a fingerprint of the ID number (DEC-080). Suggestion: save it in S3.1.2, because ID images are later deleted.
+- **S3.5.1** blocks invitations and messages that don't exist until M5 and M6. Suggestion: build one reusable check here and use it there.
+- **Queue counts on the admin home page** (`ADMIN_DASHBOARD` §3.1) have no slice.

@@ -27,7 +27,7 @@ Load the matching skill **before** starting that work, every time. Skipping one 
 
 ## Workflow
 
-1. Take the next slice from `docs/PROGRESS.md`; the full list is in `docs/PLAN.md`.
+1. Take the next slice from `docs/PROGRESS.md`; its milestone file in `docs/milestones/` has the full text, build order and main rules.
 2. Write its spec (`write-spec`), then stop until the owner approves it.
 3. Build it test-first (`tdd`).
 4. Check it and hand it over (`finish-slice`).
@@ -62,9 +62,9 @@ The other apps are built in parallel from `openapi.yaml`, so:
 | File | Use |
 |---|---|
 | `docs/PROGRESS.md` | What is done and what is next. Read this first |
-| `docs/PLAN.md` | This project's slices |
+| `docs/milestones/` | This project's slices, one file per milestone: build order, main rules, acceptance criteria. Read only the current one |
 | `docs/STANDARDS.md` | Full engineering rules |
 | `docs/requirements/` | What the product must do. Read only the files a slice needs |
 | `docs/requirements/OPEN_QUESTIONS_AND_DECISIONS.md` | The meaning of every DEC-xxx. Search it for the number; don't read it all |
 
-`docs/PLAN.md`, `docs/STANDARDS.md`, `docs/requirements/`, the spec template and `.claude/skills/` are **generated copies: do not edit them**. The masters are in the owner's `ejaab-requirements` folder; propose changes to the owner. Some documents mention files that exist only there.
+`docs/STANDARDS.md`, `docs/requirements/`, the spec template and `.claude/skills/` are **generated copies: do not edit them**. The masters are in the owner's `ejaab-requirements` folder; propose changes to the owner. Some documents mention files that exist only there.
