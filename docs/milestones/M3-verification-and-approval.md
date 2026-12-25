@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Phase | B. Trusted profiles |
+| Phase | P1: Mobile MVP, marketing site and admin |
 | Previous milestone | M2 |
 | Also needed by | `ejaab-mobile`, `ejaab-admin` |
 | Read | In `docs/requirements/`: `IDENTITY_VERIFICATION`, `ADMIN_DASHBOARD`; `PROFILE_REQUIREMENTS` §4 and §4a; `TECHNICAL_DESIGN` §6 |
@@ -13,7 +13,7 @@
 
 **1. Identity**
 - S3.1.1 Submit for verification, using the ID and selfie capture built in S2.6.2. _(also in `ejaab-mobile`)_ [F3.1: DEC-096, DEC-097]
-- S3.1.2 Verification Officer queue in admin: compare, approve, reject with reason. _(also in `ejaab-admin`)_ [F3.1: DEC-096, DEC-097]
+- S3.1.2 Verification Officer queue in admin: compare, approve, reject with reason; save a fingerprint of the ID number for bans (DEC-080). _(also in `ejaab-admin`)_ [F3.1: DEC-096, DEC-097]
 - S3.1.3 Verification status shown to the user; resubmission flow. _(also in `ejaab-mobile`)_ [F3.1: DEC-096, DEC-097]
 
 **2. Profile approval**
@@ -31,6 +31,10 @@
 - S3.4.2 Pending-change handling; old verified data stays live. _(also in `ejaab-mobile`, `ejaab-admin`)_ [F3.4: DEC-098, DEC-123]
 - S3.4.3 Document expiry trigger. [F3.4: DEC-098, DEC-123]
 
+**5. Admin overview**
+- S3.6.1 Admin home page with queue counts; reports and appeals are added in M7. _(also in `ejaab-admin`)_ [F3.6: DEC-103]
+- S3.6.2 User and representative lookup. _(also in `ejaab-admin`)_ [F3.6: DEC-103]
+
 ## Main rules
 
 - Discoverable only when the account is `active`, verification `verified`, approval `approved` and visibility `discoverable` (DEC-011).
@@ -41,10 +45,8 @@
 
 ## Acceptance criteria
 
-AC-IDV-001 to 005; AC-PRF-010, 014, 015; AC-ROL-006; the ID-document part of AC-PRV-005.
+AC-ADM-001; AC-IDV-001 to 005; AC-PRF-010, 014, 015; AC-ROL-006; the ID-document part of AC-PRV-005.
 
 ## Open points
 
-- **Ban fingerprint:** bans (S7.2.2) need a fingerprint of the ID number (DEC-080). Suggestion: save it in S3.1.2, because ID images are later deleted.
 - **S3.5.1** blocks invitations and messages that don't exist until M5 and M6. Suggestion: build one reusable check here and use it there.
-- **Queue counts on the admin home page** (`ADMIN_DASHBOARD` §3.1) have no slice.

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Phase | D. Safe and live |
+| Phase | P1: Mobile MVP, marketing site and admin |
 | Previous milestone | M7 |
 | Also needed by | `ejaab-mobile`, `ejaab-web`, `ejaab-admin` |
 | Read | In `docs/requirements/`: `NON_FUNCTIONAL_REQUIREMENTS`; `TECHNICAL_DESIGN` §10 and §11 |
@@ -11,8 +11,9 @@
 
 ## Slices in build order
 
-- S8.5.3 Contact page with form (sent by email via Brevo). _(also in `ejaab-web`)_ [F8.5]
+- S8.5.3 Contact page with form (sent by email via Brevo). _(also in `ejaab-web`)_ [F8.5: DEC-168]
 - S8.4.1 Production deployment, monitoring, nightly backups to R2 and a tested restore (DEC-186). [F8.4]
+- S8.4.5 Count the four success metrics (DEC-130). [F8.4]
 - S8.1.1 End-to-end test run against all acceptance criteria. _(also in `ejaab-mobile`, `ejaab-web`, `ejaab-admin`)_ [F8.1]
 
 ## Main rules

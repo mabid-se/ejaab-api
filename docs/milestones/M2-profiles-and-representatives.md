@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Phase | B. Trusted profiles |
+| Phase | P1: Mobile MVP, marketing site and admin |
 | Previous milestone | M1 |
 | Also needed by | `ejaab-mobile`, `ejaab-admin` (S2.5.1), `ejaab-web` (S2.6.3) |
 | Read | In `docs/requirements/`: `PROFILE_REQUIREMENTS`, `PRIVACY_AND_VISIBILITY`, `USER_ROLES_AND_PERMISSIONS`; `MATCHMAKING_REQUIREMENTS` §1 and §4 |
@@ -43,7 +43,9 @@
 - S2.6.2 ID document upload and live selfie capture in the app (used here and in M3; DEC-096, DEC-097). _(also in `ejaab-mobile`)_ [F2.6: DEC-046 to DEC-050]
 - S2.6.3 Candidate consent link by email or share sheet, opening the app or a store-download page; consent screen with live selfie (DEC-048, DEC-108, DEC-176). An officer matches the selfie to the ID in M3. _(also in `ejaab-mobile`, `ejaab-web`)_ [F2.6: DEC-046 to DEC-050]
 - S2.6.4 Roles: Full manager, Assistant, Wali; candidate customises permissions. _(also in `ejaab-mobile`)_ [F2.6: DEC-046 to DEC-050]
+- S2.6.7 Basic push notifications: register the device and send generic text (DEC-152). _(also in `ejaab-mobile`)_ [F2.6: DEC-046 to DEC-050]
 - S2.6.5 Max 3 representatives; add/remove; candidate one-tap re-confirm; notifications of changes; activity history (DEC-047, DEC-050). _(also in `ejaab-mobile`)_ [F2.6: DEC-046 to DEC-050]
+- S2.6.8 Scheduled-job runner that retries and alerts an admin after repeated failure (DEC-154, NFR-012). [F2.6: DEC-046 to DEC-050]
 - S2.6.6 14-day consent reminder (DEC-048). [F2.6: DEC-046 to DEC-050]
 
 ## Main rules
@@ -67,6 +69,4 @@ AC-ROL-006 is finished in M3, when submitting exists. AC-ROL-010 is post-MVP (DE
 
 ## Open points
 
-- **Notifications** are needed in S2.6.5, but push is planned in S6.6.1. Suggestion: build basic push here and add chat messages in M6.
-- **Scheduled jobs** start in S2.6.6. Alerts after repeated failures (NFR-012) have no slice; suggestion: include them there.
 - **Consent for religious data** (OQ-012) awaits legal review. It may add a consent step to S2.2.1.

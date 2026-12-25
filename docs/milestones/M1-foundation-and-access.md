@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Phase | A. Foundation |
+| Phase | P1: Mobile MVP, marketing site and admin |
 | Previous milestone | M0 (starter, done) |
 | Also needed by | `ejaab-mobile`, `ejaab-admin` |
 | Read | In `docs/requirements/`: `TECHNICAL_DESIGN`, `SECURITY_AND_COMPLIANCE`, `ADMIN_DASHBOARD` |
@@ -16,8 +16,8 @@
 - S1.5.1 Admin-configurable settings store (limits, periods, thresholds). [F1.5]
 
 **2. Unblock the other apps**
-- S1.2.1 Email code sign-up and login. _(also in `ejaab-mobile`)_ [F1.2: DEC-106] **Unblocks mobile.**
-- S1.4.1 Admin login with mandatory two-step login. _(also in `ejaab-admin`)_ [F1.4: DEC-103, DEC-105] **Unblocks admin.**
+- S1.2.1 Email code sign-up and login, with rate limiting (NFR-036). _(also in `ejaab-mobile`)_ [F1.2: DEC-106] **Unblocks mobile.**
+- S1.4.1 Admin login with mandatory two-step login and rate limiting (NFR-036). _(also in `ejaab-admin`)_ [F1.4: DEC-103, DEC-105] **Unblocks admin.**
 
 **3. Accounts**
 - S1.2.4 Session handling and logout. _(also in `ejaab-mobile`)_ [F1.2: DEC-106]
@@ -27,6 +27,7 @@
 
 **4. Admin control**
 - S1.4.2 Role-based access: six admin roles and their permissions. _(also in `ejaab-admin`)_ [F1.4: DEC-103, DEC-105]
+- S1.4.4 Admin users: Super Admin adds, removes and changes roles. _(also in `ejaab-admin`)_ [F1.4: DEC-103, DEC-105]
 - S1.4.3 Audit log for all admin actions. _(also in `ejaab-admin`)_ [F1.4: DEC-103, DEC-105]
 - S1.5.2 Settings screen in admin, with audit logging of changes. _(also in `ejaab-admin`)_ [F1.5] **Needs S1.4.2 and S1.4.3.**
 
@@ -55,6 +56,4 @@ AC-ADM-005, AC-PRF-016, plus the 18+ rule (FR-PRF-005).
 
 ## Open points
 
-- **Rate limiting on login (NFR-036)** has no slice. Suggestion: include it in the S1.2.1 and S1.4.1 specs.
-- **Managing admin users** (`ADMIN_DASHBOARD` §3.10) has no slice. Suggestion: add it to S1.4.2.
 - **Soft delete** is planned in S7.4.1, but the first `accounts` table is created here. Suggestion: follow the rule from this table on.

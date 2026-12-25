@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Phase | D. Safe and live |
+| Phase | P1: Mobile MVP, marketing site and admin |
 | Previous milestone | M6 |
 | Also needed by | `ejaab-mobile`, `ejaab-admin` |
 | Read | In `docs/requirements/`: `CHAT_AND_MODERATION` §7, `SECURITY_AND_COMPLIANCE`, `ADMIN_DASHBOARD` |
@@ -17,6 +17,7 @@
 - S7.2.2 Enforcement ladder: warning, restriction, suspension, ban. _(also in `ejaab-mobile`, `ejaab-admin`)_ [F7.2: DEC-079]
 - S7.2.3 Appeals reviewed by a different moderator. _(also in `ejaab-mobile`, `ejaab-admin`)_ [F7.2: DEC-079]
 - S7.2.4 Sensitive sect reports: Senior Moderators only, no automatic action (DEC-071). _(also in `ejaab-admin`)_ [F7.2: DEC-079]
+- S7.2.5 View one user's activity on an open case, logged (DEC-126). _(also in `ejaab-admin`)_ [F7.2: DEC-079]
 
 **2. Account lifecycle**
 - S7.4.1 Soft delete everywhere. [F7.4: DEC-076, DEC-080, DEC-124]
@@ -48,8 +49,3 @@ AC-SEC-001 to 006; AC-ADM-002, 003; AC-CHT-005; AC-PRV-005.
 ## Owner needs to provide
 
 - Legal answer on retention periods (OQ-007) before S7.4.2
-
-## Open points
-
-- **Admin user lookup** (`ADMIN_DASHBOARD` §3.6, AC-ADM-001) has no slice.
-- **Activity log clean-up after 24 months** (DEC-126) has no slice. It isn't needed until 24 months after launch.
