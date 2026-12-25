@@ -14,7 +14,7 @@ Do these in order. For each slice, publish the endpoints in `openapi.yaml` befor
 2. **S1.5.1** Settings store (needed by S1.3.3)
 3. **S1.2.1** Email code login. Unblocks `ejaab-mobile`
 4. **S1.4.1** Admin two-step login. Unblocks `ejaab-admin`
-5. Then the rest of M1 in `docs/PLAN.md`
+5. Then the rest of M1, in the order in `docs/milestones/M1-foundation-and-access.md`
 
 ## Waiting
 
