@@ -19,3 +19,53 @@ paths:
               schema:
                 type: string
                 example: ok
+  /health/ready:
+    get:
+      operationId: getHealthReady
+      summary: Check that the server can reach its database
+      responses:
+        "200":
+          description: The server and its database are working
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status:
+                    type: string
+                    enum: [ready]
+        "503":
+          description: The database cannot be reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Service unavailable. Please try again.
+                errors: []
+components:
+  schemas:
+    # Every error from every endpoint looks like this.
+    Error:
+      type: object
+      required: [statusCode, message, errors]
+      properties:
+        statusCode:
+          type: integer
+          example: 404
+        message:
+          type: string
+          example: Not found.
+        errors:
+          description: One entry per wrong input field. Empty for any other error.
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field:
+                type: string
+              message:
+                type: string

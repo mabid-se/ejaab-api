@@ -3,22 +3,73 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+// downDatabase gives a database that can't be reached: nothing listens on port 1.
+func downDatabase(t *testing.T) *pgxpool.Pool {
+	pool, err := pgxpool.New(t.Context(), "postgresql://ejaab_owner:dummyPassword123@127.0.0.1:1/ejaab")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
 
 // Go idea: tests live in files ending in _test.go, next to the code they test.
 // Test functions start with "Test" and take *testing.T, which reports failures.
-func TestHealth(t *testing.T) {
+func TestHealthWorksWhenTheDatabaseIsDown(t *testing.T) {
 	req := httptest.NewRequest("GET", "/health", nil) // a fake request
 	rec := httptest.NewRecorder()                     // records the response
 
+	router := newRouter(downDatabase(t))
+
 	// Going through newRouter also proves the URL is connected to the handler.
-	newRouter().ServeHTTP(rec, req)
+	router.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("expected status 200, got %d", rec.Code)
 	}
 	if rec.Body.String() != "ok" {
 		t.Errorf("expected body %q, got %q", "ok", rec.Body.String())
+	}
+
+	// This proves the database really is down, and that the URL is connected.
+	ready := httptest.NewRecorder()
+	router.ServeHTTP(ready, httptest.NewRequest("GET", "/health/ready", nil))
+	if ready.Code != http.StatusServiceUnavailable {
+		t.Errorf("expected /health/ready to give 503, got %d", ready.Code)
+	}
+}
+
+func TestWrongAddressOrMethodGivesTheErrorFormat(t *testing.T) {
+	cases := []struct {
+		name, method, address string
+		status                int
+		body                  string
+	}{
+		{"unknown address", "GET", "/nothing-here", 404, `{"errors":[],"message":"Not found.","statusCode":404}`},
+		{"wrong method", "POST", "/health", 405, `{"errors":[],"message":"Method not allowed.","statusCode":405}`},
+	}
+
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			rec := httptest.NewRecorder()
+
+			newRouter(downDatabase(t)).ServeHTTP(rec, httptest.NewRequest(c.method, c.address, nil))
+
+			if rec.Code != c.status {
+				t.Errorf("expected status %d, got %d", c.status, rec.Code)
+			}
+			if got := strings.TrimSpace(rec.Body.String()); got != c.body {
+				t.Errorf("expected body %s, got %s", c.body, got)
+			}
+			if got := rec.Header().Get("Content-Type"); got != "application/json" {
+				t.Errorf("expected JSON, got %q", got)
+			}
+		})
 	}
 }
