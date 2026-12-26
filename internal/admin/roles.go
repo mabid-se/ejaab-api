@@ -22,6 +22,8 @@ const (
 	support             = "support"
 )
 
+var allRoles = []string{superAdmin, plainAdmin, seniorModerator, moderator, verificationOfficer, support}
+
 // permission is one thing that an admin may do.
 //
 // Go idea: this is a new type made from string. It stops us from passing a role
@@ -112,9 +114,14 @@ func me(w http.ResponseWriter, r *http.Request, admin db.GetLoggedInAdminRow) {
 func (s service) requires(needed permission, next adminHandler) http.HandlerFunc {
 	return s.forAdmin(func(w http.ResponseWriter, r *http.Request, admin db.GetLoggedInAdminRow) {
 		if !slices.Contains(permissionsOf(admin.Role), needed) {
-			httpx.WriteError(w, http.StatusForbidden, "You do not have permission to do this.")
+			writeNotAllowed(w)
 			return
 		}
 		next(w, r, admin)
 	})
+}
+
+// writeNotAllowed refuses an admin whose role lacks the permission.
+func writeNotAllowed(w http.ResponseWriter) {
+	httpx.WriteError(w, http.StatusForbidden, "You do not have permission to do this.")
 }

@@ -595,6 +595,168 @@ paths:
           $ref: "#/components/responses/AdminNotLoggedIn"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/admin/admins:
+    get:
+      operationId: listAdmins
+      summary: List everyone who can log in to the admin dashboard
+      description: >-
+        Needs the permission manage_admins. Sorted by email, without removed
+        admins. There are few admins, so all of them are on page 1.
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Every current admin
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Admin"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      operationId: addAdmin
+      summary: Add an admin
+      description: >-
+        Needs the permission manage_admins. No email is sent, so tell the person
+        yourself. They set up their authenticator app at their first login. A
+        removed admin can be added again: they keep their ID, get the new role
+        and must set up their authenticator app again.
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, role]
+              properties:
+                email:
+                  description: Capital letters are changed to small ones
+                  type: string
+                  format: email
+                  example: hafsa@example.com
+                role:
+                  $ref: "#/components/schemas/AdminRole"
+      responses:
+        "201":
+          description: Added. They can log in now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Admin"
+        "400":
+          description: >-
+            Something in the request is wrong, or this email already belongs to
+            an admin. "errors" names each wrong field, and is empty when the
+            body is not valid JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: email
+                    message: This person is already an admin.
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/admins/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The admin's ID, from the list
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: changeAdminRole
+      summary: Change an admin's role
+      description: >-
+        Needs the permission manage_admins. The new role counts from that
+        admin's next request. You can't change your own role.
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  $ref: "#/components/schemas/AdminRole"
+      responses:
+        "200":
+          description: The admin with the new role
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Admin"
+        "400":
+          description: >-
+            The role is missing or unknown. "errors" is empty when the body is
+            not valid JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: role
+                    message: Please choose a role.
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          $ref: "#/components/responses/AdminNotFound"
+        "409":
+          $ref: "#/components/responses/OwnAdminAccount"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: removeAdmin
+      summary: Remove an admin
+      description: >-
+        Needs the permission manage_admins. The admin is logged out everywhere
+        at once and can't log in again. You can't remove yourself.
+      security:
+        - adminToken: []
+      responses:
+        "204":
+          description: Removed
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          $ref: "#/components/responses/AdminNotFound"
+        "409":
+          $ref: "#/components/responses/OwnAdminAccount"
+        "500":
+          $ref: "#/components/responses/ServerError"
 components:
   securitySchemes:
     accessToken:
@@ -644,6 +806,36 @@ components:
             statusCode: 401
             message: Please log in again.
             errors: []
+    AdminNotAllowed:
+      description: The admin's role does not have the permission this needs
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 403
+            message: You do not have permission to do this.
+            errors: []
+    AdminNotFound:
+      description: No current admin has this ID
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 404
+            message: Admin not found.
+            errors: []
+    OwnAdminAccount:
+      description: This is your own admin account
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 409
+            message: You cannot change or remove yourself. Please ask another Super Admin.
+            errors: []
     ServerError:
       description: Something went wrong on the server
       content:
@@ -682,6 +874,32 @@ components:
             message: We could not send the email. Please try again.
             errors: []
   schemas:
+    Admin:
+      type: object
+      required: [id, email, role]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          example: omar@example.com
+        role:
+          $ref: "#/components/schemas/AdminRole"
+    PageMeta:
+      type: object
+      required: [page, pageSize, total]
+      properties:
+        page:
+          type: integer
+          example: 1
+        pageSize:
+          type: integer
+          example: 3
+        total:
+          type: integer
+          example: 3
     AdminRole:
       type: string
       enum: [super_admin, admin, senior_moderator, moderator, verification_officer, support]

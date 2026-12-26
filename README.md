@@ -57,7 +57,7 @@ docker compose down                 # stop
 | `internal/health/`           | `GET /health/ready`                                                                 |
 | `internal/auth/`             | Sign-up and login with an emailed code, refresh, logout, and the access token check |
 | `internal/accounts/`         | Reads the user's own account and saves its type: candidate or representative        |
-| `internal/admin/`            | Admin login with an emailed code and an authenticator app, logout, and admin roles  |
+| `internal/admin/`            | Admin login with an emailed code and an authenticator app, logout, admin roles and admin users |
 | `internal/apidocs/`          | The Swagger page at `/api/docs`, only when `API_DOCS=true`                          |
 | `internal/notify/`           | Sends emails through Resend                                                         |
 | `internal/settings/`         | Platform settings read from the database, e.g. the open markets                     |

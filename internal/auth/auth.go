@@ -58,9 +58,9 @@ func (s Service) RequestCode(w http.ResponseWriter, r *http.Request) {
 	if !httpx.ReadJSON(w, r, &body) {
 		return
 	}
-	email, ok := cleanEmail(body.Email)
+	email, ok := CleanEmail(body.Email)
 	if !ok {
-		httpx.WriteFieldError(w, "email", badEmail)
+		httpx.WriteFieldError(w, "email", BadEmail)
 		return
 	}
 
@@ -117,9 +117,9 @@ func ReadCode(w http.ResponseWriter, r *http.Request) (email, code string, ok bo
 	if !httpx.ReadJSON(w, r, &body) {
 		return "", "", false
 	}
-	email, ok = cleanEmail(body.Email)
+	email, ok = CleanEmail(body.Email)
 	if !ok {
-		httpx.WriteFieldError(w, "email", badEmail)
+		httpx.WriteFieldError(w, "email", BadEmail)
 		return "", "", false
 	}
 	if !IsSixDigits(body.Code) {
@@ -139,7 +139,8 @@ func IsSixDigits(code string) bool {
 	return codeFormat.MatchString(code)
 }
 
-const badEmail = "Please enter a valid email address."
+// BadEmail is the message for an email that CleanEmail refuses.
+const BadEmail = "Please enter a valid email address."
 
 // These only catch typing mistakes. The emailed code proves that the address
 // is real and belongs to the user.
@@ -148,9 +149,9 @@ var (
 	codeFormat  = regexp.MustCompile(`^[0-9]{6}$`)
 )
 
-// cleanEmail makes the email lower case, so one person can't get two accounts by
+// CleanEmail makes the email lower case, so one person can't get two accounts by
 // typing capitals. It returns false if the email is badly written.
-func cleanEmail(email string) (string, bool) {
+func CleanEmail(email string) (string, bool) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	return email, len(email) <= 254 && emailFormat.MatchString(email)
 }

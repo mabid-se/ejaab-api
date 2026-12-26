@@ -11,6 +11,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addAdmin = `-- name: AddAdmin :one
+INSERT INTO admin_users (email, role) VALUES ($1, $2)
+ON CONFLICT (email) DO UPDATE
+    SET role = excluded.role, deleted_at = NULL, totp_key = NULL, totp_last_step = 0
+    WHERE admin_users.deleted_at IS NOT NULL
+RETURNING id, email, role
+`
+
+type AddAdminParams struct {
+	Email string
+	Role  string
+}
+
+type AddAdminRow struct {
+	ID    pgtype.UUID
+	Email string
+	Role  string
+}
+
+// A removed admin gets their old row back, but must set up their authenticator
+// again. Finds no row if this person is already an admin.
+func (q *Queries) AddAdmin(ctx context.Context, arg AddAdminParams) (AddAdminRow, error) {
+	row := q.db.QueryRow(ctx, addAdmin, arg.Email, arg.Role)
+	var i AddAdminRow
+	err := row.Scan(&i.ID, &i.Email, &i.Role)
+	return i, err
+}
+
 const addWrongAppCode = `-- name: AddWrongAppCode :exec
 UPDATE admin_logins SET wrong_tries = wrong_tries + 1 WHERE id = $1
 `
@@ -18,6 +46,28 @@ UPDATE admin_logins SET wrong_tries = wrong_tries + 1 WHERE id = $1
 func (q *Queries) AddWrongAppCode(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, addWrongAppCode, id)
 	return err
+}
+
+const changeAdminRole = `-- name: ChangeAdminRole :one
+UPDATE admin_users SET role = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id, email, role
+`
+
+type ChangeAdminRoleParams struct {
+	ID   pgtype.UUID
+	Role string
+}
+
+type ChangeAdminRoleRow struct {
+	ID    pgtype.UUID
+	Email string
+	Role  string
+}
+
+func (q *Queries) ChangeAdminRole(ctx context.Context, arg ChangeAdminRoleParams) (ChangeAdminRoleRow, error) {
+	row := q.db.QueryRow(ctx, changeAdminRole, arg.ID, arg.Role)
+	var i ChangeAdminRoleRow
+	err := row.Scan(&i.ID, &i.Email, &i.Role)
+	return i, err
 }
 
 const createAdminLogin = `-- name: CreateAdminLogin :exec
@@ -61,12 +111,30 @@ func (q *Queries) DeleteAdminLogin(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const deleteAdminLogins = `-- name: DeleteAdminLogins :exec
+DELETE FROM admin_logins WHERE admin_id = $1
+`
+
+func (q *Queries) DeleteAdminLogins(ctx context.Context, adminID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAdminLogins, adminID)
+	return err
+}
+
 const deleteAdminSession = `-- name: DeleteAdminSession :exec
 DELETE FROM admin_sessions WHERE token_hash = $1
 `
 
 func (q *Queries) DeleteAdminSession(ctx context.Context, tokenHash []byte) error {
 	_, err := q.db.Exec(ctx, deleteAdminSession, tokenHash)
+	return err
+}
+
+const deleteAdminSessions = `-- name: DeleteAdminSessions :exec
+DELETE FROM admin_sessions WHERE admin_id = $1
+`
+
+func (q *Queries) DeleteAdminSessions(ctx context.Context, adminID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteAdminSessions, adminID)
 	return err
 }
 
@@ -127,11 +195,12 @@ func (q *Queries) GetAdminLogin(ctx context.Context, tokenHash []byte) (GetAdmin
 }
 
 const getLoggedInAdmin = `-- name: GetLoggedInAdmin :one
-SELECT email, role FROM admin_sessions JOIN admin_users ON admin_users.id = admin_id
+SELECT admin_users.id, email, role FROM admin_sessions JOIN admin_users ON admin_users.id = admin_id
 WHERE token_hash = $1 AND expires_at > now() AND deleted_at IS NULL
 `
 
 type GetLoggedInAdminRow struct {
+	ID    pgtype.UUID
 	Email string
 	Role  string
 }
@@ -139,8 +208,60 @@ type GetLoggedInAdminRow struct {
 func (q *Queries) GetLoggedInAdmin(ctx context.Context, tokenHash []byte) (GetLoggedInAdminRow, error) {
 	row := q.db.QueryRow(ctx, getLoggedInAdmin, tokenHash)
 	var i GetLoggedInAdminRow
-	err := row.Scan(&i.Email, &i.Role)
+	err := row.Scan(&i.ID, &i.Email, &i.Role)
 	return i, err
+}
+
+const listAdmins = `-- name: ListAdmins :many
+SELECT id, email, role FROM admin_users WHERE deleted_at IS NULL ORDER BY email
+`
+
+type ListAdminsRow struct {
+	ID    pgtype.UUID
+	Email string
+	Role  string
+}
+
+func (q *Queries) ListAdmins(ctx context.Context) ([]ListAdminsRow, error) {
+	rows, err := q.db.Query(ctx, listAdmins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAdminsRow
+	for rows.Next() {
+		var i ListAdminsRow
+		if err := rows.Scan(&i.ID, &i.Email, &i.Role); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockAdmins = `-- name: LockAdmins :exec
+SELECT pg_advisory_xact_lock(hashtext('admin_users'))
+`
+
+// Lets one change to the admins happen at a time, so two Super Admins can't
+// remove each other. The lock ends with the transaction.
+func (q *Queries) LockAdmins(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, lockAdmins)
+	return err
+}
+
+const removeAdmin = `-- name: RemoveAdmin :one
+UPDATE admin_users SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING id
+`
+
+func (q *Queries) RemoveAdmin(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, removeAdmin, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
 }
 
 const saveAppCodeUse = `-- name: SaveAppCodeUse :exec

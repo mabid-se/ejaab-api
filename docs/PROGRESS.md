@@ -15,12 +15,13 @@ Update this file at the end of every slice.
 - **M1-11:** Gender and date of birth for candidates, with the 18+ block. Tested by the owner on `ejaab-dev` (2026-12-26).
 - **M1-12:** Country of residence. Only open countries are accepted (Pakistan only at first). Tested by the owner on `ejaab-dev` (2026-12-26).
 - **M1-14:** Admin roles. Six roles with a fixed permission table, the check that protects admin endpoints, and `GET /api/v1/admin/me`. Not yet tried on `ejaab-dev`: run `goose up` first.
+- **M1-16:** Admin users. A Super Admin lists, adds and removes admins and changes their roles. Not yet tried on `ejaab-dev`.
 
 ## Next
 
 Do these in order. For each slice, publish the endpoints in `openapi.yaml` before writing the code, so mobile and admin can start.
 
-1. The rest of M1, from **M1-16**, in the order in `docs/milestones/M1-foundation-and-access.md`
+1. The rest of M1, from **M1-15**, in the order in `docs/milestones/M1-foundation-and-access.md`
 
 ## Waiting
 

@@ -35,5 +35,34 @@ VALUES ($1, $2, now() + interval '12 hours') RETURNING expires_at;
 DELETE FROM admin_sessions WHERE token_hash = $1;
 
 -- name: GetLoggedInAdmin :one
-SELECT email, role FROM admin_sessions JOIN admin_users ON admin_users.id = admin_id
+SELECT admin_users.id, email, role FROM admin_sessions JOIN admin_users ON admin_users.id = admin_id
 WHERE token_hash = $1 AND expires_at > now() AND deleted_at IS NULL;
+
+-- name: ListAdmins :many
+SELECT id, email, role FROM admin_users WHERE deleted_at IS NULL ORDER BY email;
+
+-- name: AddAdmin :one
+-- A removed admin gets their old row back, but must set up their authenticator
+-- again. Finds no row if this person is already an admin.
+INSERT INTO admin_users (email, role) VALUES ($1, $2)
+ON CONFLICT (email) DO UPDATE
+    SET role = excluded.role, deleted_at = NULL, totp_key = NULL, totp_last_step = 0
+    WHERE admin_users.deleted_at IS NOT NULL
+RETURNING id, email, role;
+
+-- name: ChangeAdminRole :one
+UPDATE admin_users SET role = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id, email, role;
+
+-- name: RemoveAdmin :one
+UPDATE admin_users SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING id;
+
+-- name: DeleteAdminLogins :exec
+DELETE FROM admin_logins WHERE admin_id = $1;
+
+-- name: DeleteAdminSessions :exec
+DELETE FROM admin_sessions WHERE admin_id = $1;
+
+-- name: LockAdmins :exec
+-- Lets one change to the admins happen at a time, so two Super Admins can't
+-- remove each other. The lock ends with the transaction.
+SELECT pg_advisory_xact_lock(hashtext('admin_users'));
