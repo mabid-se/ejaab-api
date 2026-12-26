@@ -30,6 +30,16 @@ The rest of M1, one new session per slice, in this order:
 4. M1-20 Analytics consent (before M1-19, so nothing is recorded without a consent check)
 5. M1-19 Event recording
 
+## Owner steps at the end of M1
+
+The owner does these once, after the last slice (agreed 2026-12-27). At the end of each slice, add its steps here instead of giving them to the owner. Only tell the owner earlier if the next slice can't be built without a step. After the last slice, give the owner this whole list.
+
+1. Run `goose up` once, before starting the new version. It runs every new migration (M1-14 and M1-15 so far).
+2. M1-14: log in as an admin and open `GET /api/v1/admin/me`.
+3. M1-16: add, change, remove and re-add an admin.
+4. M1-15: open the audit log and check that the login and those changes are there.
+5. M1-15: in the master `ADMIN_DASHBOARD.md` §2, add a row for `view_audit_log` (Super Admin and Admin).
+
 ## Waiting
 
 - M8: if hosting puts another server in front of the API, change how the internet address is read, or all users share one login limit
