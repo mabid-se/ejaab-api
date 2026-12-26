@@ -220,7 +220,8 @@ paths:
       summary: Read your own account
       description: >-
         For logged-in users. Call it after login: when "type" is null, ask the
-        user whether they are a candidate or a representative.
+        user whether they are a candidate or a representative. When "type" is
+        candidate and "candidate" is null, ask for gender and date of birth.
       security:
         - accessToken: []
       responses:
@@ -230,7 +231,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [type]
+                required: [type, candidate]
                 properties:
                   type:
                     description: Null until the user has chosen
@@ -238,6 +239,20 @@ paths:
                     nullable: true
                     enum: [candidate, representative, null]
                     example: candidate
+                  candidate:
+                    description: Null until the candidate has saved these details
+                    type: object
+                    nullable: true
+                    required: [gender, dateOfBirth]
+                    properties:
+                      gender:
+                        type: string
+                        enum: [male, female]
+                        example: female
+                      dateOfBirth:
+                        type: string
+                        format: date
+                        example: "2000-05-31"
         "401":
           $ref: "#/components/responses/NotLoggedIn"
         "500":
@@ -249,8 +264,8 @@ paths:
       description: >-
         For logged-in users. A candidate is the person the profile is about. A
         representative helps someone else, such as a father for his son. The
-        user can still change a wrong choice. Later slices will stop that once
-        the user has saved data for the chosen type.
+        user can still change a wrong choice, until they have saved their gender
+        and date of birth as a candidate.
       security:
         - accessToken: []
       requestBody:
@@ -271,6 +286,74 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: The user has saved candidate details, so they cannot become a representative
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: You can't change this after adding your details.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/account/candidate:
+    put:
+      operationId: setCandidateDetails
+      summary: Save your own gender and date of birth
+      description: >-
+        For logged-in users whose type is candidate. Sending it again replaces
+        the old details. Under 18 is refused with a 400 on "dateOfBirth", nothing
+        is saved, and the user can send a corrected date.
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [gender, dateOfBirth]
+              properties:
+                gender:
+                  type: string
+                  enum: [male, female]
+                  example: female
+                dateOfBirth:
+                  description: At least 18 and at most 100 years ago. Today is the date in UTC
+                  type: string
+                  format: date
+                  example: "2000-05-31"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          description: >-
+            Something in the request is wrong. "errors" names one wrong field,
+            and is empty when the body is not valid JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: dateOfBirth
+                    message: You must be at least 18 to use Ejaab.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: The user is a representative, or has not chosen a type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Only a candidate can add these details.
+                errors: []
         "500":
           $ref: "#/components/responses/ServerError"
   /api/v1/admin/auth/email-code:
