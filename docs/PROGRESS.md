@@ -21,7 +21,14 @@ Update this file at the end of every slice.
 
 Do these in order. For each slice, publish the endpoints in `openapi.yaml` before writing the code, so mobile and admin can start.
 
-1. The rest of M1, from **M1-15**, in the order in `docs/milestones/M1-foundation-and-access.md`
+The rest of M1, one new session per slice, in this order:
+
+1. M1-15 Audit log
+2. M1-18 Settings screen
+3. M1-07 Google sign-in
+4. M1-08 Apple sign-in
+5. M1-20 Analytics consent (before M1-19, so nothing is recorded without a consent check)
+6. M1-19 Event recording
 
 ## Waiting
 

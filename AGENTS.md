@@ -7,7 +7,8 @@ The Go API for Ejaab, a privacy-first Muslim matrimonial platform launching in P
 ## Hard rules
 
 - **Never read, print, search or edit a real `.env` file.** Use only `.env.example`, and tell the owner what to add. The owner runs commands that load secrets.
-- **Never commit or push** unless the owner explicitly asks. When a slice is done, give a ready-to-use Conventional Commits message.
+- **Commit and push only slice branches of an approved milestone run** (see Workflow), or when the owner asks. Never push to `main`, force-push, merge or open a pull request.
+- Use Conventional Commits. **No Claude signature, `Co-Authored-By` line or session link** in commits, branches or pull request text.
 - **Change files only in `ejaab-api`.** Other sessions may be working in the other repositories at the same time.
 - Ask before adding a dependency.
 - No personal data, tokens or message content in logs. Use fake data only.
@@ -27,15 +28,22 @@ Load the matching skill **before** starting that work, every time. Skipping one 
 
 ## Workflow
 
-1. Take the next slice from `docs/PROGRESS.md`; its milestone file in `docs/milestones/` has the full text, build order and main rules.
-2. Write its spec (`write-spec`), then stop until the owner approves it.
-3. Build it test-first (`tdd`).
-4. Check it and hand it over (`finish-slice`). Then mark the slice done in its milestone file: put ✅ right after its ID (`- M1-04 ✅ Translation files`).
+The owner approves a whole milestone at once. One session drafts all its specs, then **each slice is built in its own new session**. A new session knows only what is in the repository, so write every decision into the specs. This replaces "one slice at a time", "one question at a time" and "do not commit" in the skills.
+
+1. **Specs:** take the current milestone from `docs/PROGRESS.md`. On a branch such as `M1-Specs`, draft the specs of all its remaining slices (`write-spec`). Ask all questions together, each with a recommendation. Then stop until the owner approves. Write the answers into the specs, set them to `Status: approved`, and put the build order in `docs/PROGRESS.md`.
+2. **Contract:** add the approved endpoints to `openapi.yaml`, commit and push that branch, and tell the owner it is ready. This ends the specs session.
+3. **Build, one slice per session:** take the first unfinished slice in `docs/PROGRESS.md`. Check that its spec is approved, that there are no uncommitted changes, and that the current branch is the previous slice's (or the specs branch, for the first). If not, stop and tell the owner. Start a branch from it, named like `M1-18-SettingsScreen`. Build it test-first (`tdd`) and check it (`finish-slice`). Put ✅ after its ID in the milestone file (`- M1-04 ✅ Translation files`) and update `docs/PROGRESS.md`.
+4. **Push** the branch only when every check passes. Then stop: the next slice starts in a new session.
+5. **If blocked** or the spec is wrong, don't guess: push nothing, write the reason under "Waiting" in `docs/PROGRESS.md`, and tell the owner.
+6. **After the last slice,** give the owner one pull request title and description for the last branch, which holds the whole milestone, and a short list of what they must do.
+
+- Slices that draft UI mockups are never part of a run: do them one at a time with the owner.
+- When the owner must set something up (keys, accounts), write a guide in `docs/` as short, simple steps, not paragraphs.
 
 ## You own the API contract
 
 The other apps are built in parallel from `openapi.yaml`, so:
-- Add a slice's endpoints to `openapi.yaml` **first**, right after its spec is approved, and tell the owner the contract is ready.
+- Add a slice's endpoints to `openapi.yaml` **first**, right after the specs are approved, and tell the owner the contract is ready.
 - Don't change or remove a published endpoint without telling the owner which apps are affected.
 
 ## Code rules
