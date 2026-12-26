@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -19,6 +20,8 @@ type Config struct {
 	ResendAPIKey string
 	EmailFrom    string
 	APIDocs      bool // true shows the Swagger page
+
+	GoogleClientIDs []string // empty: Google sign-in is off
 }
 
 // Load reads the settings and checks them.
@@ -56,6 +59,14 @@ func Load() (Config, error) {
 		return Config{}, errors.New("EMAIL_FROM is missing: see .env.example")
 	}
 
+	// An empty ID is skipped, so a stray comma can't switch Google sign-in on.
+	var googleClientIDs []string
+	for _, id := range strings.Split(os.Getenv("GOOGLE_CLIENT_IDS"), ",") {
+		if id = strings.TrimSpace(id); id != "" {
+			googleClientIDs = append(googleClientIDs, id)
+		}
+	}
+
 	return Config{
 		Port:         port,
 		Database:     database,
@@ -63,5 +74,7 @@ func Load() (Config, error) {
 		ResendAPIKey: resendAPIKey,
 		EmailFrom:    emailFrom,
 		APIDocs:      os.Getenv("API_DOCS") == "true",
+
+		GoogleClientIDs: googleClientIDs,
 	}, nil
 }

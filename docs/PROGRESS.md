@@ -18,6 +18,7 @@ Update this file at the end of every slice.
 - **M1-16:** Admin users. A Super Admin lists, adds and removes admins and changes their roles. Not yet tried on `ejaab-dev`.
 - **M1-15:** Audit log. Admin logins and changes to admins are recorded, and Super Admins and Admins can search the record. Not yet tried on `ejaab-dev`: run `goose up` first.
 - **M1-18:** Settings screen (the API part). Super Admins and Admins see and change the open markets, and each change is in the audit log. Not yet tried on `ejaab-dev`.
+- **M1-07:** Google sign-in. A person signs up or logs in with Google, and gets into the account they already have with the same email. Not yet tried with a real Google login.
 
 ## Next
 
@@ -25,21 +26,21 @@ Do these in order. For each slice, publish the endpoints in `openapi.yaml` befor
 
 The rest of M1, one new session per slice, in this order:
 
-1. M1-07 Google sign-in
-2. M1-08 Apple sign-in
-3. M1-20 Analytics consent (before M1-19, so nothing is recorded without a consent check)
-4. M1-19 Event recording
+1. M1-08 Apple sign-in
+2. M1-20 Analytics consent (before M1-19, so nothing is recorded without a consent check)
+3. M1-19 Event recording
 
 ## Owner steps at the end of M1
 
 The owner does these once, after the last slice (agreed 2026-12-27). At the end of each slice, add its steps here instead of giving them to the owner. Only tell the owner earlier if the next slice can't be built without a step. After the last slice, give the owner this whole list. The owner does the steps on the last slice's branch, and merges the pull request only when all of them are done.
 
-1. Run `goose up` once, before starting the new version. It runs every new migration (M1-14 and M1-15 so far).
+1. Run `goose up` once, before starting the new version. It runs every new migration (M1-14, M1-15 and M1-07 so far).
 2. M1-14: log in as an admin and open `GET /api/v1/admin/me`.
 3. M1-16: add, change, remove and re-add an admin.
 4. M1-15: open the audit log and check that the login and those changes are there.
 5. M1-15: in the master `ADMIN_DASHBOARD.md` §2, add a row for `view_audit_log` (Super Admin and Admin).
 6. M1-18: change the open markets from `PK` to `PK,GB` and back to `PK`, then check that both changes are in the audit log.
+7. M1-07: follow `docs/GOOGLE_SETUP.md` to create the Google IDs and add `GOOGLE_CLIENT_IDS` to `.env`. Then log in with Google from the app (needs the button in `ejaab-mobile`).
 
 ## Waiting
 

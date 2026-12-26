@@ -20,6 +20,25 @@ func (q *Queries) AddWrongTry(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const connectGoogle = `-- name: ConnectGoogle :one
+UPDATE accounts SET google_id = $2::text
+WHERE email = $1 AND deleted_at IS NULL AND (google_id IS NULL OR google_id = $2::text)
+RETURNING id
+`
+
+type ConnectGoogleParams struct {
+	Email    string
+	GoogleID string
+}
+
+// Finds no row if the account is already connected to another Google account.
+func (q *Queries) ConnectGoogle(ctx context.Context, arg ConnectGoogleParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, connectGoogle, arg.Email, arg.GoogleID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const createAccount = `-- name: CreateAccount :exec
 INSERT INTO accounts (email) VALUES ($1) ON CONFLICT (email) DO NOTHING
 `
@@ -101,6 +120,17 @@ SELECT id FROM accounts WHERE email = $1 AND deleted_at IS NULL
 
 func (q *Queries) GetAccountID(ctx context.Context, email string) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, getAccountID, email)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getAccountIDByGoogleID = `-- name: GetAccountIDByGoogleID :one
+SELECT id FROM accounts WHERE google_id = $1::text AND deleted_at IS NULL
+`
+
+func (q *Queries) GetAccountIDByGoogleID(ctx context.Context, googleID string) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getAccountIDByGoogleID, googleID)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err

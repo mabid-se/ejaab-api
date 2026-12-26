@@ -55,7 +55,7 @@ docker compose down                 # stop
 | `internal/config/`           | Reads the settings from environment variables                                       |
 | `internal/httpx/`            | The error format, request log and crash handling for every endpoint                 |
 | `internal/health/`           | `GET /health/ready`                                                                 |
-| `internal/auth/`             | Sign-up and login with an emailed code, refresh, logout, and the access token check |
+| `internal/auth/`             | Sign-up and login with an emailed code or Google, refresh, logout, and the access token check |
 | `internal/accounts/`         | Reads the user's own account and saves its type: candidate or representative        |
 | `internal/admin/`            | Admin login with an emailed code and an authenticator app, logout, admin roles and admin users |
 | `internal/apidocs/`          | The Swagger page at `/api/docs`, only when `API_DOCS=true`                          |
@@ -66,5 +66,6 @@ docker compose down                 # stop
 | `sqlc.yaml`                  | Settings for sqlc                                                                   |
 | `openapi.yaml`               | The API contract; update it before writing an endpoint                              |
 | `docs/RESEND_SETUP.md`       | How to set up Resend, which sends the login emails                                  |
+| `docs/GOOGLE_SETUP.md`       | How to set up Google sign-in                                                        |
 | `migrations/`                | Numbered SQL files that build the database                                          |
 | `.github/workflows/test.yml` | Runs the tests on GitHub on every push                                              |

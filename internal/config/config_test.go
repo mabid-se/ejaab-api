@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -95,6 +96,24 @@ func TestOnlyTrueSwitchesTheSwaggerPageOn(t *testing.T) {
 
 		if err != nil || cfg.APIDocs != want {
 			t.Errorf("API_DOCS=%q: expected %v, got %v %v", value, want, cfg.APIDocs, err)
+		}
+	}
+}
+
+func TestGoogleIDsAreReadFromAListWithCommas(t *testing.T) {
+	for value, want := range map[string][]string{
+		"":                       nil,
+		" , ":                    nil,
+		"ejaab-web":              {"ejaab-web"},
+		"ejaab-web, ejaab-ios ,": {"ejaab-web", "ejaab-ios"},
+	} {
+		setGoodSettings(t)
+		t.Setenv("GOOGLE_CLIENT_IDS", value)
+
+		cfg, err := Load()
+
+		if err != nil || !slices.Equal(cfg.GoogleClientIDs, want) {
+			t.Errorf("%q: expected %q, got %q %v", value, want, cfg.GoogleClientIDs, err)
 		}
 	}
 }

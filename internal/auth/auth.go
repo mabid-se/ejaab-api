@@ -45,6 +45,7 @@ var errBadCode = errors.New("wrong or expired login code")
 type Service struct {
 	Pool   *pgxpool.Pool
 	Email  notify.Resend
+	Google *Google
 	Secret []byte // signs access tokens and scrambles login codes
 
 	// ForAdmin is true for the admin login: only admins are emailed, and its
@@ -250,9 +251,6 @@ func secondsToWait(recent []db.ListRecentLoginCodesRow, email, ip string) int {
 // login checks the code, creates the account if it is new, and returns an
 // access token and a refresh token.
 func (s Service) login(ctx context.Context, email, code string) (access, refresh string, err error) {
-	// The apps never look inside a refresh token: it is only long random text.
-	refresh = rand.Text() + rand.Text()
-
 	// Go idea: BeginFunc runs this function in a transaction. If it returns an
 	// error, everything it changed in the database is undone.
 	codeOK := false
@@ -269,11 +267,7 @@ func (s Service) login(ctx context.Context, email, code string) (access, refresh
 		if err != nil {
 			return err
 		}
-		err = q.CreateSession(ctx, db.CreateSessionParams{AccountID: accountID, RefreshTokenHash: HashToken(refresh)})
-		if err != nil {
-			return err
-		}
-		access, err = s.accessToken(accountID.String())
+		access, refresh, err = s.startSession(ctx, q, accountID)
 		return err
 	})
 	if err != nil {
@@ -283,6 +277,18 @@ func (s Service) login(ctx context.Context, email, code string) (access, refresh
 		return "", "", errBadCode
 	}
 	return access, refresh, nil
+}
+
+// startSession logs an account in, and returns its access token and refresh token.
+func (s Service) startSession(ctx context.Context, q *db.Queries, accountID pgtype.UUID) (access, refresh string, err error) {
+	// The apps never look inside a refresh token: it is only long random text.
+	refresh = rand.Text() + rand.Text()
+	err = q.CreateSession(ctx, db.CreateSessionParams{AccountID: accountID, RefreshTokenHash: HashToken(refresh)})
+	if err != nil {
+		return "", "", err
+	}
+	access, err = s.accessToken(accountID.String())
+	return access, refresh, err
 }
 
 // UseCode checks an emailed code and marks it as used. It returns false for a

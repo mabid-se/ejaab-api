@@ -38,7 +38,7 @@
 
 **5. Remaining**
 
-- M1-07 Google sign-in. _(also in `ejaab-mobile`)_ [F1.2: DEC-106]
+- M1-07 ✅ Google sign-in. _(also in `ejaab-mobile`)_ [F1.2: DEC-106]
 - M1-08 Apple sign-in. _(also in `ejaab-mobile`)_ [F1.2: DEC-106]
 - M1-19 Event recording: Event recording service with approximate location from IP. [F1.6: DEC-119, DEC-126]
 - M1-20 Analytics consent: Analytics consent prompt for all users (DEC-181); safety/fraud events always on. _(also in `ejaab-mobile`)_ [F1.6: DEC-119, DEC-126]

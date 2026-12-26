@@ -1,6 +1,6 @@
 # M1-07: Google sign-in
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -73,3 +73,21 @@ Tests use a fake key server on this computer and proofs signed with a test key. 
 | ------------ | ---------------------------------------------- | ------------------------------ |
 | AC-1 to AC-9 | HTTP with the local database and fake key server | `internal/auth/google_test.go` |
 | Real login   | Owner, after the Google setup, from the app    | By hand                        |
+
+Results on 2026-12-27. Each test was seen failing first, then passing, except where noted:
+
+| Criterion           | Failed with                                                       | Now         |
+| ------------------- | ----------------------------------------------------------------- | ----------- |
+| AC-1                | `501`                                                             | pass        |
+| AC-2                | Passed at once. Failed when the "email exists" rule was removed on purpose | pass |
+| AC-3                | Three accounts instead of one                                     | pass        |
+| AC-4                | `200` for another app, another sender, no expiry time and no person | pass      |
+| AC-4, signature and expired | Passed at once. Failed when the check was removed on purpose | pass        |
+| AC-5                | `200`, and an account was created                                 | pass        |
+| AC-6                | `200`                                                             | pass        |
+| AC-7, AC-8          | `200`                                                             | pass        |
+| AC-9                | Passed at once. Failed when the "email exists" rule was removed on purpose | pass |
+| Keys are kept       | 2 fetches instead of 1                                            | pass        |
+| Database down       | Passed at once                                                    | pass        |
+| Google's real keys  | Fetched and read once by hand                                     | pass        |
+| Real login          | Owner, after the Google setup, from the app                       | not yet run |

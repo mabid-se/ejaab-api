@@ -15,6 +15,7 @@ type Account struct {
 	DeletedAt pgtype.Timestamptz
 	Type      pgtype.Text
 	Country   pgtype.Text
+	GoogleID  pgtype.Text
 }
 
 type AdminLogin struct {
