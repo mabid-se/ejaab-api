@@ -20,6 +20,25 @@ func (q *Queries) AddWrongTry(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const connectApple = `-- name: ConnectApple :one
+UPDATE accounts SET apple_id = $2::text
+WHERE email = $1 AND deleted_at IS NULL AND (apple_id IS NULL OR apple_id = $2::text)
+RETURNING id
+`
+
+type ConnectAppleParams struct {
+	Email   string
+	AppleID string
+}
+
+// Finds no row if the account is already connected to another Apple account.
+func (q *Queries) ConnectApple(ctx context.Context, arg ConnectAppleParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, connectApple, arg.Email, arg.AppleID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const connectGoogle = `-- name: ConnectGoogle :one
 UPDATE accounts SET google_id = $2::text
 WHERE email = $1 AND deleted_at IS NULL AND (google_id IS NULL OR google_id = $2::text)
@@ -120,6 +139,17 @@ SELECT id FROM accounts WHERE email = $1 AND deleted_at IS NULL
 
 func (q *Queries) GetAccountID(ctx context.Context, email string) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, getAccountID, email)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const getAccountIDByAppleID = `-- name: GetAccountIDByAppleID :one
+SELECT id FROM accounts WHERE apple_id = $1::text AND deleted_at IS NULL
+`
+
+func (q *Queries) GetAccountIDByAppleID(ctx context.Context, appleID string) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getAccountIDByAppleID, appleID)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err

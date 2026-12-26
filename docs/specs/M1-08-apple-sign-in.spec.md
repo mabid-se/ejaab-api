@@ -1,6 +1,6 @@
 # M1-08: Apple sign-in
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -68,3 +68,23 @@ Tests use a fake key server and proofs signed with a test key. Nothing calls App
 | ------------ | ------------------------------------------------ | ----------------------------- |
 | AC-1 to AC-8 | HTTP with the local database and fake key server | `internal/auth/apple_test.go` |
 | Real login   | Owner, after the Apple setup, on an iPhone       | By hand                       |
+
+Results on 2026-12-27. Each test was seen failing first, then passing, except where noted:
+
+| Criterion               | Failed with                                                                | Now         |
+| ----------------------- | -------------------------------------------------------------------------- | ----------- |
+| AC-1, AC-2              | `501`                                                                      | pass        |
+| AC-1, "verified" as text | `400`: Apple may send `"true"` instead of `true`                          | pass        |
+| AC-3                    | Passed at once. Failed when the "email exists" rule was removed on purpose | pass        |
+| AC-4                    | Four accounts instead of one                                               | pass        |
+| AC-5                    | Passed at once (shared with Google). Failed when the checks of the signature, times, app and sender were removed on purpose | pass |
+| AC-6, AC-7              | `200`                                                                      | pass        |
+| AC-8, not set up        | Passed at once. Failed when the check was removed on purpose               | pass        |
+| AC-8, keys not fetched  | Passed at once (shared with Google)                                        | pass        |
+| Two sign-ups at once    | Passed at once. Failed when the "email exists" rule was removed on purpose | pass        |
+| Database down, log      | Passed at once                                                             | pass        |
+| Address and setting     | `404`, and an empty list                                                   | pass        |
+| Apple's real keys       | Fetched and read once by hand                                              | pass        |
+| Real login              | Owner, after the Apple setup, on an iPhone                                 | not yet run |
+
+Apple does not allow its keys to be kept (`no-store`), so they are fetched at every Apple login.

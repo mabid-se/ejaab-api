@@ -47,6 +47,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, showDocs bool) http.Handl
 	mux.HandleFunc("POST /api/v1/auth/email-code", login.RequestCode)
 	mux.HandleFunc("POST /api/v1/auth/email-code/verify", login.VerifyCode)
 	mux.HandleFunc("POST /api/v1/auth/google", login.LogInWithGoogle)
+	mux.HandleFunc("POST /api/v1/auth/apple", login.LogInWithApple)
 	mux.HandleFunc("POST /api/v1/auth/refresh", login.Refresh)
 	mux.HandleFunc("POST /api/v1/auth/logout", login.Logout)
 	mux.HandleFunc("GET /api/v1/account", login.ForUser(accounts.Get(pool)))
@@ -83,7 +84,8 @@ func main() {
 	login := auth.Service{
 		Pool:   pool,
 		Email:  notify.Resend{URL: notify.ResendURL, APIKey: cfg.ResendAPIKey, From: cfg.EmailFrom},
-		Google: &auth.Google{KeysURL: auth.GoogleKeysURL, ClientIDs: cfg.GoogleClientIDs},
+		Google: auth.NewGoogle(cfg.GoogleClientIDs),
+		Apple:  auth.NewApple(cfg.AppleClientIDs),
 		Secret: cfg.JWTSecret,
 	}
 

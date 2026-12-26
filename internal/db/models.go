@@ -16,6 +16,7 @@ type Account struct {
 	Type      pgtype.Text
 	Country   pgtype.Text
 	GoogleID  pgtype.Text
+	AppleID   pgtype.Text
 }
 
 type AdminLogin struct {

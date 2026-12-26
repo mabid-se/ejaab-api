@@ -22,6 +22,7 @@ type Config struct {
 	APIDocs      bool // true shows the Swagger page
 
 	GoogleClientIDs []string // empty: Google sign-in is off
+	AppleClientIDs  []string // empty: Apple sign-in is off
 }
 
 // Load reads the settings and checks them.
@@ -59,14 +60,6 @@ func Load() (Config, error) {
 		return Config{}, errors.New("EMAIL_FROM is missing: see .env.example")
 	}
 
-	// An empty ID is skipped, so a stray comma can't switch Google sign-in on.
-	var googleClientIDs []string
-	for _, id := range strings.Split(os.Getenv("GOOGLE_CLIENT_IDS"), ",") {
-		if id = strings.TrimSpace(id); id != "" {
-			googleClientIDs = append(googleClientIDs, id)
-		}
-	}
-
 	return Config{
 		Port:         port,
 		Database:     database,
@@ -75,6 +68,19 @@ func Load() (Config, error) {
 		EmailFrom:    emailFrom,
 		APIDocs:      os.Getenv("API_DOCS") == "true",
 
-		GoogleClientIDs: googleClientIDs,
+		GoogleClientIDs: readList("GOOGLE_CLIENT_IDS"),
+		AppleClientIDs:  readList("APPLE_CLIENT_IDS"),
 	}, nil
+}
+
+// readList reads a setting that holds values with commas between them. An empty
+// value is skipped, so a stray comma can't switch a sign-in on.
+func readList(name string) []string {
+	var list []string
+	for _, value := range strings.Split(os.Getenv(name), ",") {
+		if value = strings.TrimSpace(value); value != "" {
+			list = append(list, value)
+		}
+	}
+	return list
 }

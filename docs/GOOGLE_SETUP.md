@@ -66,7 +66,7 @@ Do this when the mobile app has its Google button:
 | What you see | Cause and fix |
 |---|---|
 | `503`, and the log says `GOOGLE_CLIENT_IDS is not set` | Do step 5 and restart the API |
-| `503`, and the log says `google's keys were not fetched` | The API can't reach Google. Check the internet connection |
+| `503`, and the log says `Google's keys were not fetched` | The API can't reach Google. Check the internet connection |
 | `400` "Google sign-in did not work" | The app uses an ID that is not in `GOOGLE_CLIENT_IDS`, or the proof is over an hour old |
 | `409` "Please log in with a code" | Not an error: Google doesn't control this email, or the account uses another Google account |
 | `500` | Often `goose up` has not been run |

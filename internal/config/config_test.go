@@ -117,3 +117,15 @@ func TestGoogleIDsAreReadFromAListWithCommas(t *testing.T) {
 		}
 	}
 }
+
+func TestAppleIDsAreSeparateFromGoogleIDs(t *testing.T) {
+	setGoodSettings(t)
+	t.Setenv("GOOGLE_CLIENT_IDS", "ejaab-web")
+	t.Setenv("APPLE_CLIENT_IDS", "app.ejaab, app.ejaab.web")
+
+	cfg, err := Load()
+
+	if err != nil || !slices.Equal(cfg.AppleClientIDs, []string{"app.ejaab", "app.ejaab.web"}) || !slices.Equal(cfg.GoogleClientIDs, []string{"ejaab-web"}) {
+		t.Errorf("got %q and %q %v", cfg.AppleClientIDs, cfg.GoogleClientIDs, err)
+	}
+}

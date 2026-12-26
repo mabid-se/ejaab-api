@@ -19,9 +19,10 @@ import (
 
 const googleURL = "/api/v1/auth/google"
 
-// fakeGoogle publishes a public key like Google does, and signs proofs with it.
-type fakeGoogle struct {
-	settings *Google
+// fakeProvider publishes a public key like Google and Apple do, and signs proofs
+// with it.
+type fakeProvider struct {
+	settings *Provider
 	key      *rsa.PrivateKey
 	status   int    // what the key server answers
 	keyType  string // RSA, the only type we can use
@@ -30,9 +31,10 @@ type fakeGoogle struct {
 	fetches  atomic.Int32
 }
 
-func newFakeGoogle(t *testing.T) *fakeGoogle {
+// newFakeProvider makes these settings use a fake key server.
+func newFakeProvider(t *testing.T, settings *Provider) *fakeProvider {
 	t.Helper()
-	g := &fakeGoogle{key: newKey(t), status: http.StatusOK, keyType: "RSA", cache: "public, max-age=3600"}
+	g := &fakeProvider{settings: settings, key: newKey(t), status: http.StatusOK, keyType: "RSA", cache: "public, max-age=3600"}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		g.fetches.Add(1)
 		w.Header().Set("Cache-Control", g.cache)
@@ -45,7 +47,7 @@ func newFakeGoogle(t *testing.T) *fakeGoogle {
 		}}})
 	}))
 	t.Cleanup(server.Close)
-	g.settings = &Google{KeysURL: server.URL, ClientIDs: []string{"ejaab-web", "ejaab-ios"}}
+	settings.KeysURL = server.URL
 	return g
 }
 
@@ -92,7 +94,12 @@ func (a *app) sendGoogle(t *testing.T, claims jwt.MapClaims) *httptest.ResponseR
 // googleLogin logs in with Google and returns the account ID.
 func (a *app) googleLogin(t *testing.T, claims jwt.MapClaims) string {
 	t.Helper()
-	res := a.sendGoogle(t, claims)
+	return a.accountFrom(t, a.sendGoogle(t, claims))
+}
+
+// accountFrom checks that a login worked and returns the account ID.
+func (a *app) accountFrom(t *testing.T, res *httptest.ResponseRecorder) string {
+	t.Helper()
 	if res.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d %s", res.Code, res.Body)
 	}

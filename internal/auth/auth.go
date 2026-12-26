@@ -45,7 +45,8 @@ var errBadCode = errors.New("wrong or expired login code")
 type Service struct {
 	Pool   *pgxpool.Pool
 	Email  notify.Resend
-	Google *Google
+	Google *Provider
+	Apple  *Provider
 	Secret []byte // signs access tokens and scrambles login codes
 
 	// ForAdmin is true for the admin login: only admins are emailed, and its
