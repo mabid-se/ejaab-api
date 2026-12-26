@@ -9,12 +9,13 @@ Update this file at the end of every slice.
 - **S1.5.1:** Settings store. `settings.OpenMarkets` reads the open markets from the database (Pakistan only at first).
 - **S1.2.1:** Sign-up and login with an emailed code, with limits. Tested with a real email on `ejaab-dev` (2026-12-26).
 - **S1.4.1:** Admin login with an emailed code, then an authenticator app. Tested with a real email and authenticator app on `ejaab-dev` (2026-12-26).
+- **S1.2.4:** Refresh, app logout, admin logout, and `auth.ForUser`, the check that protects endpoints for logged-in users. Not yet tried by hand on `ejaab-dev`.
 
 ## Next
 
 Do these in order. For each slice, publish the endpoints in `openapi.yaml` before writing the code, so mobile and admin can start.
 
-1. The rest of M1, from **S1.2.4**, in the order in `docs/milestones/M1-foundation-and-access.md`
+1. The rest of M1, from **S1.3.1**, in the order in `docs/milestones/M1-foundation-and-access.md`
 
 ## Waiting
 

@@ -12,8 +12,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/httpx"
@@ -24,6 +26,8 @@ import (
 const (
 	codeURL    = "/api/v1/auth/email-code"
 	verifyURL  = "/api/v1/auth/email-code/verify"
+	refreshURL = "/api/v1/auth/refresh"
+	logoutURL  = "/api/v1/auth/logout"
 	testSecret = "fake-secret-that-is-32-characters"
 )
 
@@ -67,6 +71,14 @@ func newApp(t *testing.T) *app {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+codeURL, service.RequestCode)
 	mux.HandleFunc("POST "+verifyURL, service.VerifyCode)
+	mux.HandleFunc("POST "+refreshURL, service.Refresh)
+	mux.HandleFunc("POST "+logoutURL, service.Logout)
+	// An endpoint for logged-in users that exists only here. It answers with the
+	// account it was given.
+	mux.HandleFunc("GET /only-for-users", service.ForUser(
+		func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+			w.Write([]byte(accountID.String()))
+		}))
 	a.handler = httpx.Wrap(mux)
 	return a
 }
@@ -502,6 +514,187 @@ func TestABodyThatIsNotUsableJSONIsRefused(t *testing.T) {
 	for name, body := range map[string]string{"empty": "", "not JSON": "hello", "code as a number": `{"email":"hafsa@example.com","code":123456}`, "huge": huge} {
 		t.Run(name, func(t *testing.T) {
 			expectError(t, a.post(verifyURL, body), 400, "", "The request could not be read.")
+		})
+	}
+}
+
+func refreshBody(refreshToken string) string {
+	return `{"refreshToken":"` + refreshToken + `"}`
+}
+
+// refresh swaps a refresh token for a new access token.
+func (a *app) refresh(t *testing.T, refreshToken string) string {
+	t.Helper()
+	res := a.post(refreshURL, refreshBody(refreshToken))
+	var got map[string]string
+	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || res.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d %s", res.Code, res.Body)
+	}
+	if len(got) != 1 || got["accessToken"] == "" {
+		t.Fatalf("expected only an access token, got %s", res.Body)
+	}
+	return got["accessToken"]
+}
+
+func TestARefreshTokenGivesANewAccessTokenForTheSameAccount(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.login(t, "ali@example.com", a.requestCode(t, "ali@example.com"))
+	a.login(t, "hafsa@example.com", a.requestCode(t, "hafsa@example.com"))
+
+	// Twice, because the refresh token stays the same.
+	for range 2 {
+		access := a.refresh(t, ali.RefreshToken)
+		if accountIn(t, access) != accountIn(t, ali.AccessToken) {
+			t.Error("the new access token is not for Ali's account")
+		}
+	}
+}
+
+func TestRefreshingRestartsThe90Days(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.login(t, "ali@example.com", a.requestCode(t, "ali@example.com"))
+	a.exec(t, "UPDATE sessions SET expires_at = now() + interval '10 days'")
+
+	a.refresh(t, ali.RefreshToken)
+
+	// 89 days later the same token still works.
+	a.exec(t, "UPDATE sessions SET expires_at = expires_at - interval '89 days'")
+	a.refresh(t, ali.RefreshToken)
+	var days float64
+	err := a.pool.QueryRow(t.Context(), "SELECT extract(epoch FROM expires_at - now()) / 86400 FROM sessions").Scan(&days)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if days < 89.99 || days > 90 {
+		t.Errorf("expected 90 days from now, got %v", days)
+	}
+}
+
+func TestARefreshTokenThatCannotBeUsedIsRefused(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.login(t, "ali@example.com", a.requestCode(t, "ali@example.com"))
+	cases := []struct{ name, sql, body string }{
+		{"unknown", "", refreshBody("unknown")},
+		{"missing", "", "{}"},
+		{"access token instead", "", refreshBody(ali.AccessToken)},
+		{"expired", "UPDATE sessions SET expires_at = now() - interval '1 second'", refreshBody(ali.RefreshToken)},
+		{"account deleted", "UPDATE accounts SET deleted_at = now()", refreshBody(ali.RefreshToken)},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			// Each case starts from a login that works.
+			a.exec(t, "UPDATE sessions SET expires_at = now() + interval '1 day'")
+			a.exec(t, "UPDATE accounts SET deleted_at = NULL")
+			if c.sql != "" {
+				a.exec(t, c.sql)
+			}
+
+			expectError(t, a.post(refreshURL, c.body), http.StatusUnauthorized, "", "Please log in again.")
+		})
+	}
+}
+
+func TestADatabaseFailureDoesNotLogTheUserOut(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.pool.Close()
+
+	for _, url := range []string{refreshURL, logoutURL} {
+		expectError(t, a.post(url, refreshBody("any")), http.StatusInternalServerError, "",
+			"Something went wrong. Please try again.")
+	}
+}
+
+func (a *app) logout(t *testing.T, body string) {
+	t.Helper()
+	res := a.post(logoutURL, body)
+	if res.Code != http.StatusNoContent || res.Body.Len() != 0 {
+		t.Fatalf("expected 204 and no body, got %d %s", res.Code, res.Body)
+	}
+}
+
+func TestLoggingOutOnOnePhoneKeepsTheOtherLoggedIn(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	first := a.login(t, "ali@example.com", a.requestCode(t, "ali@example.com"))
+	a.exec(t, "UPDATE login_codes SET created_at = created_at - interval '2 minutes'")
+	second := a.login(t, "ali@example.com", a.requestCode(t, "ali@example.com"))
+
+	a.logout(t, refreshBody(first.RefreshToken))
+
+	expectError(t, a.post(refreshURL, refreshBody(first.RefreshToken)), http.StatusUnauthorized, "", "Please log in again.")
+	a.refresh(t, second.RefreshToken)
+}
+
+func TestLoggingOutAgainGivesTheSameSuccess(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.login(t, "ali@example.com", a.requestCode(t, "ali@example.com"))
+
+	for _, body := range []string{refreshBody(ali.RefreshToken), refreshBody(ali.RefreshToken), refreshBody("unknown"), "{}"} {
+		a.logout(t, body)
+	}
+}
+
+// openForUsers calls the endpoint for logged-in users with this header.
+func (a *app) openForUsers(authorization string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("GET", "/only-for-users", nil)
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
+	rec := httptest.NewRecorder()
+	a.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestAnAccessTokenTellsTheEndpointWhoTheUserIs(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.login(t, "ali@example.com", a.requestCode(t, "ali@example.com"))
+
+	res := a.openForUsers("Bearer " + ali.AccessToken)
+
+	if res.Code != http.StatusOK || res.Body.String() != accountIn(t, ali.AccessToken) {
+		t.Errorf("expected Ali's account, got %d %s", res.Code, res.Body)
+	}
+}
+
+func TestABadAccessTokenIsRefused(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.login(t, "ali@example.com", a.requestCode(t, "ali@example.com"))
+	id := accountIn(t, ali.AccessToken)
+
+	// sign makes a token for Ali's account that is wrong in one way.
+	sign := func(method jwt.SigningMethod, key any, claims jwt.MapClaims) string {
+		token, err := jwt.NewWithClaims(method, claims).SignedString(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return "Bearer " + token
+	}
+	later := time.Now().Add(time.Minute).Unix()
+	parts := strings.Split(ali.AccessToken, ".")
+	otherParts := strings.Split(sign(jwt.SigningMethodHS256, []byte("another-key"),
+		jwt.MapClaims{"sub": "00000000-0000-0000-0000-000000000001", "exp": later}), ".")
+
+	cases := []struct{ name, header string }{
+		{"missing", ""},
+		{"without Bearer", ali.AccessToken},
+		{"refresh token instead", "Bearer " + ali.RefreshToken},
+		{"expired", sign(jwt.SigningMethodHS256, []byte(testSecret), jwt.MapClaims{"sub": id, "exp": time.Now().Unix() - 1})},
+		{"never expires", sign(jwt.SigningMethodHS256, []byte(testSecret), jwt.MapClaims{"sub": id})},
+		{"account changed", "Bearer " + parts[0] + "." + otherParts[1] + "." + parts[2]},
+		{"another key", sign(jwt.SigningMethodHS256, []byte("another-key"), jwt.MapClaims{"sub": id, "exp": later})},
+		{"not signed", sign(jwt.SigningMethodNone, jwt.UnsafeAllowNoneSignatureType, jwt.MapClaims{"sub": id, "exp": later})},
+		{"no account", sign(jwt.SigningMethodHS256, []byte(testSecret), jwt.MapClaims{"exp": later})},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			expectError(t, a.openForUsers(c.header), http.StatusUnauthorized, "", "Please log in again.")
 		})
 	}
 }

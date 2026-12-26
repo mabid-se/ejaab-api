@@ -90,3 +90,16 @@ func TestLoginAddressesAreConnected(t *testing.T) {
 		}
 	}
 }
+
+func TestSessionAddressesAreConnected(t *testing.T) {
+	for _, address := range []string{"/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/admin/auth/logout"} {
+		rec := httptest.NewRecorder()
+
+		newRouter(downDatabase(t), auth.Service{}).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
+
+		// They reach the database, which is down.
+		if rec.Code != http.StatusInternalServerError {
+			t.Errorf("expected %s to give 500 while the database is down, got %d", address, rec.Code)
+		}
+	}
+}

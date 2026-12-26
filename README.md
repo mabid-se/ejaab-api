@@ -46,21 +46,21 @@ docker compose down                 # stop
 
 ## Files
 
-| File | What it does |
-|---|---|
-| `main.go` | Starts the server and connects URLs to functions |
-| `main_test.go` | Tests for `main.go` |
-| `internal/config/` | Reads the settings from environment variables |
-| `internal/httpx/` | The error format, request log and crash handling for every endpoint |
-| `internal/health/` | `GET /health/ready` |
-| `internal/auth/` | Sign-up and login with an emailed code |
-| `internal/admin/` | Admin login with an emailed code and an authenticator app |
-| `internal/notify/` | Sends emails through Resend |
-| `internal/settings/` | Platform settings read from the database, e.g. the open markets |
-| `internal/testdb/` | Gives each test its own temporary local database, never Neon |
-| `internal/db/` | Written by sqlc; don't edit by hand |
-| `sqlc.yaml` | Settings for sqlc |
-| `openapi.yaml` | The API contract; update it before writing an endpoint |
-| `docs/RESEND_SETUP.md` | How to set up Resend, which sends the login emails |
-| `migrations/` | Numbered SQL files that build the database |
-| `.github/workflows/test.yml` | Runs the tests on GitHub on every push |
+| File                         | What it does                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `main.go`                    | Starts the server and connects URLs to functions                                    |
+| `main_test.go`               | Tests for `main.go`                                                                 |
+| `internal/config/`           | Reads the settings from environment variables                                       |
+| `internal/httpx/`            | The error format, request log and crash handling for every endpoint                 |
+| `internal/health/`           | `GET /health/ready`                                                                 |
+| `internal/auth/`             | Sign-up and login with an emailed code, refresh, logout, and the access token check |
+| `internal/admin/`            | Admin login with an emailed code and an authenticator app, and logout               |
+| `internal/notify/`           | Sends emails through Resend                                                         |
+| `internal/settings/`         | Platform settings read from the database, e.g. the open markets                     |
+| `internal/testdb/`           | Gives each test its own temporary local database, never Neon                        |
+| `internal/db/`               | Written by sqlc; don't edit by hand                                                 |
+| `sqlc.yaml`                  | Settings for sqlc                                                                   |
+| `openapi.yaml`               | The API contract; update it before writing an endpoint                              |
+| `docs/RESEND_SETUP.md`       | How to set up Resend, which sends the login emails                                  |
+| `migrations/`                | Numbered SQL files that build the database                                          |
+| `.github/workflows/test.yml` | Runs the tests on GitHub on every push                                              |

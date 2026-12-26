@@ -30,3 +30,6 @@ DELETE FROM admin_logins WHERE id = $1;
 -- name: CreateAdminSession :one
 INSERT INTO admin_sessions (admin_id, token_hash, expires_at)
 VALUES ($1, $2, now() + interval '12 hours') RETURNING expires_at;
+
+-- name: DeleteAdminSession :exec
+DELETE FROM admin_sessions WHERE token_hash = $1;

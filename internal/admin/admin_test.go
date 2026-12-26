@@ -29,6 +29,7 @@ const (
 	codeURL      = "/api/v1/admin/auth/email-code"
 	verifyURL    = "/api/v1/admin/auth/email-code/verify"
 	appCodeURL   = "/api/v1/admin/auth/authenticator/verify"
+	logoutURL    = "/api/v1/admin/auth/logout"
 	userCodeURL  = "/api/v1/auth/email-code"
 	userLoginURL = "/api/v1/auth/email-code/verify"
 )
@@ -604,4 +605,49 @@ func TestLogsHoldNoPrivateData(t *testing.T) {
 			t.Errorf("%q must not be in the log", private)
 		}
 	}
+}
+
+// logout logs out with this Authorization header.
+func (a *api) logout(authorization string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest("POST", logoutURL, nil)
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
+	rec := httptest.NewRecorder()
+	a.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestLoggingOutDeletesOnlyThisAdminToken(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	first := a.enterCode(t)
+	token := a.enterAppCode(t, first.LoginToken, phone(t, first.Setup.Key, 0))
+	a.later(t)
+	other := a.enterAppCode(t, a.enterCode(t).LoginToken, phone(t, first.Setup.Key, 1))
+
+	// The second time, the token is already logged out.
+	for _, header := range []string{"Bearer " + token, "Bearer " + token, "Bearer unknown", ""} {
+		res := a.logout(header)
+		if res.Code != http.StatusNoContent || res.Body.Len() != 0 {
+			t.Errorf("expected 204 and no body, got %d %s", res.Code, res.Body)
+		}
+	}
+
+	// No endpoint checks the admin token until S1.4.2, so look in the database.
+	const find = "SELECT count(*) FROM admin_sessions WHERE token_hash = sha256(convert_to($1, 'UTF8'))"
+	if a.count(t, find, token) != 0 {
+		t.Error("the token still works after logout")
+	}
+	if a.count(t, find, other) != 1 {
+		t.Error("the other login must stay")
+	}
+}
+
+func TestAFailedAdminLogoutIsReported(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.pool.Close()
+
+	expectError(t, a.logout("Bearer any"), http.StatusInternalServerError, "", "Something went wrong. Please try again.")
 }

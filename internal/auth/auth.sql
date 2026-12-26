@@ -46,3 +46,15 @@ DELETE FROM login_codes WHERE id = $1;
 
 -- name: IsAdmin :one
 SELECT EXISTS (SELECT 1 FROM admin_users WHERE email = $1 AND deleted_at IS NULL);
+
+-- name: RefreshSession :one
+-- Checks the token and restarts its 90 days in one command, so a logout at the
+-- same moment can't be undone. Finds no row if the user must log in again.
+UPDATE sessions SET expires_at = now() + interval '90 days'
+FROM accounts
+WHERE refresh_token_hash = $1 AND expires_at > now()
+  AND accounts.id = account_id AND deleted_at IS NULL
+RETURNING account_id;
+
+-- name: DeleteSession :exec
+DELETE FROM sessions WHERE refresh_token_hash = $1;

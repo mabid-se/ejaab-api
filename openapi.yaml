@@ -137,8 +137,79 @@ paths:
                     description: A JWT that lasts 15 minutes
                     type: string
                   refreshToken:
-                    description: Lasts 90 days. The endpoint that uses it comes in S1.2.4
+                    description: Lasts 90 days, and 90 days again each time it is used to refresh
                     type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/auth/refresh:
+    post:
+      operationId: refreshAccessToken
+      summary: Get a new access token
+      description: >-
+        Needs only the refresh token. The refresh token stays the same and lasts
+        90 days again. When another endpoint answers 401, refresh once and repeat
+        the request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        "200":
+          description: Still logged in
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [accessToken]
+                properties:
+                  accessToken:
+                    description: A JWT that lasts 15 minutes
+                    type: string
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: >-
+            The refresh token is unknown, expired or logged out, or the account
+            is deleted. Go to the login screen
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 401
+                message: Please log in again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/auth/logout:
+    post:
+      operationId: logout
+      summary: Log out on this device
+      description: >-
+        Needs only the refresh token, so it also works when the access token has
+        expired. Other devices stay logged in. The app must delete both tokens,
+        because the access token works until its 15 minutes end.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken:
+                  type: string
+      responses:
+        "204":
+          description: Logged out. The same answer if it was already logged out
         "400":
           $ref: "#/components/responses/BadRequest"
         "500":
@@ -284,7 +355,24 @@ paths:
                 errors: []
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/admin/auth/logout:
+    post:
+      operationId: adminLogout
+      summary: Log out of the admin dashboard
+      description: Deletes this admin token. The admin's other logins stay.
+      security:
+        - adminToken: []
+      responses:
+        "204":
+          description: Logged out. The same answer if it was already logged out
+        "500":
+          $ref: "#/components/responses/ServerError"
 components:
+  securitySchemes:
+    adminToken:
+      description: The token from the last step of the admin login
+      type: http
+      scheme: bearer
   responses:
     BadRequest:
       description: >-

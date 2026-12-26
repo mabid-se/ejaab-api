@@ -268,9 +268,7 @@ func (s Service) login(ctx context.Context, email, code string) (access, refresh
 		if err != nil {
 			return err
 		}
-		// The token is long and random, so a plain hash is enough here.
-		hash := sha256.Sum256([]byte(refresh))
-		err = q.CreateSession(ctx, db.CreateSessionParams{AccountID: accountID, RefreshTokenHash: hash[:]})
+		err = q.CreateSession(ctx, db.CreateSessionParams{AccountID: accountID, RefreshTokenHash: HashToken(refresh)})
 		if err != nil {
 			return err
 		}

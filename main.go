@@ -37,6 +37,8 @@ func newRouter(pool *pgxpool.Pool, login auth.Service) http.Handler {
 	mux.HandleFunc("GET /health/ready", health.Ready(pool))
 	mux.HandleFunc("POST /api/v1/auth/email-code", login.RequestCode)
 	mux.HandleFunc("POST /api/v1/auth/email-code/verify", login.VerifyCode)
+	mux.HandleFunc("POST /api/v1/auth/refresh", login.Refresh)
+	mux.HandleFunc("POST /api/v1/auth/logout", login.Logout)
 	admin.AddRoutes(mux, login)
 	return httpx.Wrap(mux)
 }
