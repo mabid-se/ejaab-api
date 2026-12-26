@@ -32,7 +32,7 @@ The rest of M1, one new session per slice, in this order:
 
 ## Owner steps at the end of M1
 
-The owner does these once, after the last slice (agreed 2026-12-27). At the end of each slice, add its steps here instead of giving them to the owner. Only tell the owner earlier if the next slice can't be built without a step. After the last slice, give the owner this whole list.
+The owner does these once, after the last slice (agreed 2026-12-27). At the end of each slice, add its steps here instead of giving them to the owner. Only tell the owner earlier if the next slice can't be built without a step. After the last slice, give the owner this whole list. The owner does the steps on the last slice's branch, and merges the pull request only when all of them are done.
 
 1. Run `goose up` once, before starting the new version. It runs every new migration (M1-14 and M1-15 so far).
 2. M1-14: log in as an admin and open `GET /api/v1/admin/me`.
