@@ -28,7 +28,7 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 | Push notifications | **Expo Push Service** (free), generic text only | DEC-152 |
 | File storage | **Cloudflare R2**, private buckets, EU option | DEC-147 |
 | Image moderation | Self-hosted open-source model in its own container | DEC-153, DEC-155 |
-| Email | **Brevo** free plan | DEC-149, DEC-165 |
+| Email | **Resend** free plan | DEC-149, DEC-165 |
 | Phone verification | "Verify with WhatsApp" via a WhatsApp Business number | DEC-108 |
 | Scheduled jobs | Inside the Go program (simple scheduler) | DEC-154 |
 | Hosting | Go API: one small EU server, **Docker Compose**. Web and admin: **Cloudflare** (free) | DEC-148, DEC-160, DEC-170 |
@@ -151,9 +151,11 @@ A profile is **discoverable** only when: account `active` + verification `verifi
 
 1. App asks the API to start login (email code, or a Google/Apple proof).
 2. API checks it and returns an **access token** (about 15 minutes) and a **refresh token** (long-lived, stored in `sessions`).
-3. Mobile stores tokens in `expo-secure-store`; admin keeps them in a secure cookie set by Next.js.
+3. Mobile stores tokens in `expo-secure-store`; admin keeps its one token (see below) in a secure cookie set by Next.js.
 4. Every request sends the access token; when it expires, the app uses the refresh token to get a new one.
 5. Logout and remote logout delete the refresh token.
+
+**Admins are different (DEC-193):** after the emailed code and the authenticator code, an admin gets one token that lasts 12 hours, with no refresh token. It is stored in `admin_sessions` and checked in the database on every request.
 
 ## 8. Scheduled Jobs (DEC-154)
 
@@ -195,6 +197,6 @@ Kept deliberately simple for a first-time Docker user:
 
 - App ID `app.ejaab` (DEC-164); repository names (DEC-162). Confirmed.
 - Image model: Falconsai/nsfw_image_detection, Apache-2.0 (DEC-163).
-- Email service: Brevo (DEC-165).
+- Email service: Resend (DEC-165).
 - TypeScript client generator: **openapi-typescript**, same as Turaco (DEC-161).
 - Setup guide: see `SETUP_GUIDE.md`.

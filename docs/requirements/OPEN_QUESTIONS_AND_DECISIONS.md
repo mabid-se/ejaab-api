@@ -3,7 +3,7 @@
 # Open Questions & Decisions Log
 
 **Project:** Ejaab (ejaab.app): Global Muslim Matrimonial Platform
-**Last updated:** 2026-12-25 · after requirements review (DEC-173 to DEC-192)
+**Last updated:** 2026-12-26 · admin login (DEC-193), Resend replaces Brevo (DEC-165)
 
 Legend:
 - **Confirmed**: approved by the product owner. Changes require explicit discussion.
@@ -116,7 +116,7 @@ The Dependencies column records links at the time of each decision; some questio
 | DEC-102 | Explanation generation | MVP uses a rules engine plus ready-made sentence templates for eligibility, ranking and explanations. No paid AI model and no personal data sent to third-party AI services. Post-MVP, an AI model may rephrase template output, while rules still decide matches | Zero per-user cost; privacy; predictable output | DEC-009, DEC-084 | S6 Q65 |
 | DEC-103 | Admin roles | Super Admin, Admin, Senior Moderator, Moderator, Verification Officer, Support | Separation of duties | ADMIN_DASHBOARD | S7 Q68 |
 | DEC-104 | Access to ID documents | Only Super Admin, Admin and Verification Officer roles can view ID documents. Every view is audit-logged. Support cannot see ID documents or chats | Least privilege | DEC-103 | S7 Q69 |
-| DEC-105 | Admin account security | Mandatory two-step login for all admin users (free authenticator app); no "log in as user"; every sensitive view logged | Protects the most powerful accounts | DEC-103 | S7 Q70 |
+| DEC-105 | Admin account security | Mandatory two-step login for all admin users (free authenticator app); no "log in as user"; every sensitive view logged **Login steps and session length are in DEC-193.** | Protects the most powerful accounts | DEC-103 | S7 Q70 |
 | DEC-106 | User login methods | **Free methods only:** email code, Google, Apple (Apple required on iOS when Google is offered). No paid SMS OTP | Cost-effectiveness (DEC-084) | DEC-048 (resolved by DEC-108); paid SMS/WhatsApp OTP added later (RM-006) | S7 Q71 |
 | DEC-107 | User account security | New-device login alert; list of active sessions with remote logout | Account takeover prevention | — | S7 Q72 |
 | DEC-108 | Free consent link and phone verification | Resolves DEC-048 vs DEC-106. The candidate's consent link is sent by email or shared by the representative through their own WhatsApp via the phone's share menu. Candidates log in with email, Google or Apple. Phone numbers are verified for free with "Verify with WhatsApp" (the user sends a pre-filled code to the platform's WhatsApp Business number; incoming messages are not charged). Numbers not verified this way are labelled "Not verified" | No per-message cost at launch | DEC-048, DEC-081, DEC-106, RM-006 | S7 Q71 |
@@ -171,7 +171,7 @@ The Dependencies column records links at the time of each decision; some questio
 | DEC-162 | Repository names | `ejaab-api` (Go), `ejaab-mobile` (Expo), `ejaab-web` (Next.js), `ejaab-admin` (Next.js) | Consistent naming | DEC-159 | P0 |
 | DEC-163 | Image moderation model | **Falconsai/nsfw_image_detection** (Vision Transformer, two labels: normal / nsfw; Apache-2.0 licence, commercial use allowed), run in its own container (DEC-155). Uncertain scores go to human review | Free, commercially licensed, simple to run | DEC-153, DEC-155 | P0 |
 | DEC-164 | App ID | `app.ejaab` for both App Store (bundle ID) and Play Store (package name). Cannot be changed after release | Reverse-domain convention for ejaab.app | DEC-156 | P0 |
-| DEC-165 | Email service | **Brevo** free plan (300 emails/day). Login screen gives Google and Apple sign-in prominence to save email sends. Free-plan emails carry a small "Sent with Brevo" footer | Most free capacity | DEC-149, DEC-145 | P0 |
+| DEC-165 | Email service | **Resend** free plan (100 emails/day, 3,000/month). Login screen gives Google and Apple sign-in prominence to save email sends. Replaced Brevo on 2026-12-25 | Brevo's free plan adds its own signature to every email | DEC-149, DEC-145 | P0, changed 2026-12-25 |
 | DEC-167 | Full user web app | A full-featured user web app is required, with the same user features as the mobile app, alongside the marketing website and the admin dashboard | Owner requirement | DEC-001, REC-034 to REC-036, OQ-029 | P0 |
 | DEC-168 | Marketing website in MVP | Marketing website (landing, about, how it works, safety, FAQ, contact, privacy policy, terms) launches with the mobile MVP at ejaab.app | App stores require a privacy policy URL; brand presence | DEC-156 | P0 |
 | DEC-170 | Web hosting | `ejaab-web` and `ejaab-admin` are hosted on **Cloudflare** (Pages/Workers with Cloudflare's Next.js adapter), free tier, auto-deploy from GitHub. DNS for ejaab.app and its free subdomains (`admin.`, `api.`) is managed in Cloudflare. Only the Go API runs on the paid EU server | Free, no server management, isolates websites from the API server, one account with R2 | DEC-147, DEC-148, DEC-150 | P0 |
@@ -194,6 +194,7 @@ The Dependencies column records links at the time of each decision; some questio
 | DEC-190 | Engineering standards | Turaco rules reused with three fixes: (1) absolute `@/` imports only, enforced by ESLint; (2) web and admin call the Go API through tRPC routes on the Next.js server, as in the owner's CaseInvestigation project; (3) the simplest implementation in every repository, reusable without added complexity. See `ENGINEERING_STANDARDS.md` | Owner findings from Turaco | DEC-138, DEC-157, DEC-161 | Review 2026-12-25 |
 | DEC-191 | Neon projects | Two separate projects in Frankfurt: `ejaab-dev` now (fake data only; branches for staging and tests) and `ejaab-prod` just before launch (real users) | Development mistakes cannot reach real users' data | DEC-146, NFR-062 | Review 2026-12-25 |
 | DEC-192 | Mandatory skills | Every project has mandatory Claude skills: `write-spec`, `tdd`, `diagnosing-bugs` and `finish-slice`, plus project ones (`new-endpoint` and `new-migration` for the API; `call-api` and `build-screen` for the apps). `tdd` and `diagnosing-bugs` are adapted from mattpocock/skills (MIT). Masters are in `ejaab-requirements/skills` | Same way of working in every parallel session | DEC-157, DEC-190 | Review 2026-12-25 |
+| DEC-193 | Admin login and session | Step 1 is a 6-digit code sent by email, step 2 a code from the authenticator app; no passwords. The admin then gets **one token that lasts 12 hours**, is not renewed and is checked in the database on every request, instead of the access and refresh tokens of app users | One login per working day; a removed admin loses access at once; no passwords to store or reset | DEC-105, DEC-145 | S1.4.1 spec 2026-12-26 |
 
 ---
 
