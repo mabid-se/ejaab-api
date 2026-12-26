@@ -1,4 +1,4 @@
-# S1.1.5: Swagger page for the API
+# M1-05: Swagger page for the API
 
 Status: implemented
 

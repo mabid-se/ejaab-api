@@ -1,4 +1,4 @@
-# S1.3.3: Country-of-residence check
+# M1-12: Country-of-residence check
 
 Status: approved
 
@@ -9,9 +9,9 @@ During sign-up, the user says which country they live in. Only people living in 
 ## Non-goals
 
 - Proving where someone lives. We trust the answer, and do not compare it with the internet address or an ID document.
-- Nationality, city and other profile fields: S2.1.1. Nationality never blocks anyone.
-- The country of a candidate whose profile a representative creates: S2.6.1.
-- Changing the open countries from the admin app: S1.5.2. A waiting list for closed countries: no document asks for it.
+- Nationality, city and other profile fields: M2-01. Nationality never blocks anyone.
+- The country of a candidate whose profile a representative creates: M2-17.
+- Changing the open countries from the admin app: M1-18. A waiting list for closed countries: no document asks for it.
 
 ## Acceptance criteria
 
@@ -35,10 +35,10 @@ No new setting and no new dependency.
 
 ## API contract
 
-| Method and path | Request | Success |
-|---|---|---|
-| `PUT /api/v1/account/country` (new) | `{ "country": "PK" }` | `204`, no body |
-| `GET /api/v1/account` (one new field) | No body | `200` `{ "type": "candidate", "country": "PK", "candidate": null }` |
+| Method and path                       | Request               | Success                                                             |
+| ------------------------------------- | --------------------- | ------------------------------------------------------------------- |
+| `PUT /api/v1/account/country` (new)   | `{ "country": "PK" }` | `204`, no body                                                      |
+| `GET /api/v1/account` (one new field) | No body               | `200` `{ "type": "candidate", "country": "PK", "candidate": null }` |
 
 - Both need the header `Authorization: Bearer <access token>`.
 - `country` is a two-letter code in capitals (ISO 3166-1), or `null` until it is saved.
@@ -49,7 +49,7 @@ No new setting and no new dependency.
 - New column `country` on `accounts`, empty at first. It is on the account, not the candidate, because representatives have a country too.
 - The check runs only when a country is sent. If a country is closed later, people who already joined stay.
 - The type, country and candidate details can be sent in any order. The app decides the order of its screens.
-- An account without a country can log in, but its registration is not finished. S2.1.1 and S2.6.1 must refuse to create a profile for it.
+- An account without a country can log in, but its registration is not finished. M2-01 and M2-17 must refuse to create a profile for it.
 
 ## Authorization behaviour
 
@@ -59,13 +59,13 @@ Any logged-in app user, for their own account only. The account comes from the t
 
 A `400` for the field `country` has the main message "Please check the details you entered."
 
-| Case | Status | Message |
-|---|---|---|
-| Body is not valid JSON | `400` | "The request could not be read." |
-| Country missing or badly written | `400` | Field `country`: "Please choose your country." |
-| Country not open, or a code that does not exist (`XX`) | `400` | Field `country`: "Ejaab is not available in your country yet." |
-| AC-10 | `401` | "Please log in again." |
-| AC-8, or database down | `500` | "Something went wrong. Please try again." |
+| Case                                                   | Status | Message                                                        |
+| ------------------------------------------------------ | ------ | -------------------------------------------------------------- |
+| Body is not valid JSON                                 | `400`  | "The request could not be read."                               |
+| Country missing or badly written                       | `400`  | Field `country`: "Please choose your country."                 |
+| Country not open, or a code that does not exist (`XX`) | `400`  | Field `country`: "Ejaab is not available in your country yet." |
+| AC-10                                                  | `401`  | "Please log in again."                                         |
+| AC-8, or database down                                 | `500`  | "Something went wrong. Please try again."                      |
 
 ## Observability behaviour
 
@@ -75,10 +75,10 @@ Log the cause of a `500`; for AC-8 it names the setting. Never log a user's coun
 
 Database tests use the local Postgres, never Neon.
 
-| Criterion | Test | Where |
-|---|---|---|
-| AC-1 to AC-10 | HTTP with database | `internal/accounts/accounts_test.go` |
-| Database down | HTTP with an unreachable database | `internal/accounts/accounts_test.go` |
-| Endpoint is connected | HTTP without a token | `main_test.go` |
-| Migration | Up, down and up again on a temporary local database | By hand |
-| Real use | Owner saves `PK`, reads it back, and tries `GB` | By hand |
+| Criterion             | Test                                                | Where                                |
+| --------------------- | --------------------------------------------------- | ------------------------------------ |
+| AC-1 to AC-10         | HTTP with database                                  | `internal/accounts/accounts_test.go` |
+| Database down         | HTTP with an unreachable database                   | `internal/accounts/accounts_test.go` |
+| Endpoint is connected | HTTP without a token                                | `main_test.go`                       |
+| Migration             | Up, down and up again on a temporary local database | By hand                              |
+| Real use              | Owner saves `PK`, reads it back, and tries `GB`     | By hand                              |

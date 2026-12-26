@@ -1,20 +1,20 @@
 # M8: Launch Readiness
 
-| | |
-|---|---|
-| Phase | P1: Mobile MVP, marketing site and admin |
-| Previous milestone | M7 |
-| Also needed by | `ejaab-mobile`, `ejaab-web`, `ejaab-admin` |
-| Read | In `docs/requirements/`: `NON_FUNCTIONAL_REQUIREMENTS`; `TECHNICAL_DESIGN` §10 and §11 |
+|                    |                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------- |
+| Phase              | P1: Mobile MVP, marketing site and admin                                               |
+| Previous milestone | M7                                                                                     |
+| Also needed by     | `ejaab-mobile`, `ejaab-web`, `ejaab-admin`                                             |
+| Read               | In `docs/requirements/`: `NON_FUNCTIONAL_REQUIREMENTS`; `TECHNICAL_DESIGN` §10 and §11 |
 
 **Goal:** the API runs in production, is monitored and backed up, and every acceptance criterion passes. The full launch checklist is in the owner's `MVP_SCOPE.md`.
 
 ## Slices in build order
 
-- S8.5.3 Contact page with form (sent by email via Resend). _(also in `ejaab-web`)_ [F8.5: DEC-168]
-- S8.4.1 Production deployment, monitoring, nightly backups to R2 and a tested restore (DEC-186). [F8.4]
-- S8.4.5 Count the four success metrics (DEC-130). [F8.4]
-- S8.1.1 End-to-end test run against all acceptance criteria. _(also in `ejaab-mobile`, `ejaab-web`, `ejaab-admin`)_ [F8.1]
+- M8-14 Contact form: Contact page with form (sent by email via Resend). _(also in `ejaab-web`)_ [F8.5: DEC-168]
+- M8-07 Production deployment: Production deployment, monitoring, nightly backups to R2 and a tested restore (DEC-186). [F8.4]
+- M8-11 Success metrics: Count the four success metrics (DEC-130). [F8.4]
+- M8-01 End-to-end tests: End-to-end test run against all acceptance criteria. _(also in `ejaab-mobile`, `ejaab-web`, `ejaab-admin`)_ [F8.1]
 
 ## Main rules
 
@@ -34,4 +34,4 @@ Every AC in `docs/requirements/` that applies to the MVP, plus NFR-001 to 005, 0
 
 ## Open points
 
-- The Docker files are written but have never been tested. Suggestion: try them in M3, when S3.2.3 adds the image-model container.
+- The Docker files are written but have never been tested. Suggestion: try them in M3, when M3-06 adds the image-model container.

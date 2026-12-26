@@ -1,4 +1,4 @@
-# S1.3.2: Gender, date of birth and the 18+ check
+# M1-11: Gender, date of birth and the 18+ check
 
 Status: implemented
 
@@ -9,9 +9,9 @@ After choosing "candidate", the user enters their gender and date of birth. Nobo
 ## Non-goals
 
 - Checking the date against an ID document: M3. Until then it is what the user says.
-- Candidates created by a representative, and their 18+ check: S2.6.1.
+- Candidates created by a representative, and their 18+ check: M2-17.
 - A representative's own age: no document asks for it here.
-- Country check: S1.3.3. Name and other profile fields: S2.1.1.
+- Country check: M1-12. Name and other profile fields: M2-01.
 
 ## Acceptance criteria
 

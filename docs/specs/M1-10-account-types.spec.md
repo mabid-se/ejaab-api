@@ -1,4 +1,4 @@
-# S1.3.1: Account types
+# M1-10: Account types
 
 Status: implemented
 
@@ -8,8 +8,8 @@ After the first login, the user says who they are: a **candidate** (the profile 
 
 ## Non-goals
 
-- Gender, date of birth and the 18+ check: S1.3.2. Country check: S1.3.3.
-- Creating a candidate's profile, consent, and the roles Full manager, Assistant and Wali: S2.6.1 to S2.6.4.
+- Gender, date of birth and the 18+ check: M1-11. Country check: M1-12.
+- Creating a candidate's profile, consent, and the roles Full manager, Assistant and Wali: M2-17 to M2-20.
 - Being both types with one login. An account has one type.
 
 ## Acceptance criteria
@@ -43,7 +43,7 @@ No new setting and no new dependency.
 
 - New column `accounts.type`: empty until the user chooses, and the database accepts only the two values. Accounts that already exist stay empty, so those users are asked at their next login.
 - Each endpoint is one database command, which skips deleted accounts.
-- The type can change freely for now, because nothing depends on it yet. The first slices that save data for one type (S1.3.2 for candidates, S2.6.1 for representatives) must stop the change once that data exists.
+- The type can change freely for now, because nothing depends on it yet. The first slices that save data for one type (M1-11 for candidates, M2-17 for representatives) must stop the change once that data exists.
 
 ## Authorization behaviour
 
@@ -75,14 +75,14 @@ Database tests use the local Postgres, never Neon.
 
 Results on 2026-12-26. Each test was seen failing first, then passing, except where noted:
 
-| Criterion               | Failed with                                                                                                                                   | Now  |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ---- |
-| AC-1                    | `200` with an empty body                                                                                                                      | pass |
-| AC-2, AC-3              | `200` instead of `204`, and the type stayed `null`                                                                                            | pass |
-| AC-4, AC-6              | Passed at once. Both failed when the SQL was broken on purpose                                                                                | pass |
-| AC-5                    | `500` instead of `400`. The two unreadable bodies passed at once                                                                              | pass |
-| AC-7                    | A deleted account could be read and changed. Without a valid token, the test passed at once                                                   | pass |
-| Database down           | Passed at once                                                                                                                                | pass |
-| Endpoints are connected | `404` for both                                                                                                                                | pass |
-| Migration               | By hand: up, down and up again on a temporary local database that already had an account                                                      | pass |
+| Criterion               | Failed with                                                                                                                                                        | Now  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- |
+| AC-1                    | `200` with an empty body                                                                                                                                           | pass |
+| AC-2, AC-3              | `200` instead of `204`, and the type stayed `null`                                                                                                                 | pass |
+| AC-4, AC-6              | Passed at once. Both failed when the SQL was broken on purpose                                                                                                     | pass |
+| AC-5                    | `500` instead of `400`. The two unreadable bodies passed at once                                                                                                   | pass |
+| AC-7                    | A deleted account could be read and changed. Without a valid token, the test passed at once                                                                        | pass |
+| Database down           | Passed at once                                                                                                                                                     | pass |
+| Endpoints are connected | `404` for both                                                                                                                                                     | pass |
+| Migration               | By hand: up, down and up again on a temporary local database that already had an account                                                                           | pass |
 | Real use                | Agent ran both endpoints on a running server with a temporary local database and a test token. Then the owner did the same on `ejaab-dev` with a real emailed code | pass |
