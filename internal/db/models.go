@@ -14,6 +14,7 @@ type Account struct {
 	CreatedAt pgtype.Timestamptz
 	DeletedAt pgtype.Timestamptz
 	Type      pgtype.Text
+	Country   pgtype.Text
 }
 
 type AdminLogin struct {

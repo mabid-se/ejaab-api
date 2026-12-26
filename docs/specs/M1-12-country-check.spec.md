@@ -1,6 +1,6 @@
 # M1-12: Country-of-residence check
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -82,3 +82,23 @@ Database tests use the local Postgres, never Neon.
 | Endpoint is connected | HTTP without a token                                | `main_test.go`                       |
 | Migration             | Up, down and up again on a temporary local database | By hand                              |
 | Real use              | Owner saves `PK`, reads it back, and tries `GB`     | By hand                              |
+
+Results on 2026-12-26. Each test was seen failing first, then passing, except where noted:
+
+| Criterion               | Failed with                                                                                             | Now  |
+| ----------------------- | ------------------------------------------------------------------------------------------------------- | ---- |
+| AC-1                    | `country` was missing from the answer                                                                   | pass |
+| AC-2                    | `404`                                                                                                   | pass |
+| AC-3                    | `204` instead of `400`, and `GB` was saved                                                              | pass |
+| AC-4                    | Passed at once. Failed when the list was fixed in the code on purpose                                   | pass |
+| AC-5                    | Passed at once. Failed when the check was removed on purpose                                            | pass |
+| AC-6                    | The "not available" message instead of "Please choose your country." The unreadable body passed at once | pass |
+| AC-7                    | Passed at once. Failed when the check was removed on purpose                                            | pass |
+| AC-8                    | Passed at once. Failed when the setting's error was ignored on purpose                                  | pass |
+| AC-9                    | Passed at once. Failed when the SQL was broken on purpose                                               | pass |
+| AC-10                   | `204` for a deleted account. Without a valid token, the test passed at once                             | pass |
+| Database down           | Passed at once. Failed when the setting's error was ignored on purpose                                  | pass |
+| Endpoint is connected   | `404`                                                                                                   | pass |
+| Migration               | By hand: up, down and up again on a temporary local database that already had an account                | pass |
+| Real use                | Agent ran both endpoints on a running server with a temporary local database and a test token           | pass |
+| Real use on `ejaab-dev` | Owner tried the endpoints, and they worked as expected                                                  | pass |

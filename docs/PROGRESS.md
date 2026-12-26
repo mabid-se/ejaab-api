@@ -13,12 +13,13 @@ Update this file at the end of every slice.
 - **M1-05:** Swagger page at `/api/docs`, only when `API_DOCS=true`. Tested in Chrome (2026-12-26).
 - **M1-10:** Account types. A logged-in user chooses candidate or representative, and the app can read it. Tested with a real email on `ejaab-dev` (2026-12-26).
 - **M1-11:** Gender and date of birth for candidates, with the 18+ block. Tested by the owner on `ejaab-dev` (2026-12-26).
+- **M1-12:** Country of residence. Only open countries are accepted (Pakistan only at first). Tested by the owner on `ejaab-dev` (2026-12-26).
 
 ## Next
 
 Do these in order. For each slice, publish the endpoints in `openapi.yaml` before writing the code, so mobile and admin can start.
 
-1. The rest of M1, from **M1-12**, in the order in `docs/milestones/M1-foundation-and-access.md`
+1. The rest of M1, from **M1-14**, in the order in `docs/milestones/M1-foundation-and-access.md`
 
 ## Waiting
 
