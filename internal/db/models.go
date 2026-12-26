@@ -13,6 +13,7 @@ type Account struct {
 	Email     string
 	CreatedAt pgtype.Timestamptz
 	DeletedAt pgtype.Timestamptz
+	Type      pgtype.Text
 }
 
 type AdminLogin struct {

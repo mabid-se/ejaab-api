@@ -14,8 +14,11 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 )
 
-// logInAgain is the same for every reason, so a stranger learns nothing.
-const logInAgain = "Please log in again."
+// WriteLogInAgain refuses a user who is not logged in. The answer is the same
+// for every reason, so a stranger learns nothing.
+func WriteLogInAgain(w http.ResponseWriter) {
+	httpx.WriteError(w, http.StatusUnauthorized, "Please log in again.")
+}
 
 // Refresh answers POST /api/v1/auth/refresh.
 func (s Service) Refresh(w http.ResponseWriter, r *http.Request) {
@@ -25,7 +28,7 @@ func (s Service) Refresh(w http.ResponseWriter, r *http.Request) {
 	}
 	accountID, err := db.New(s.Pool).RefreshSession(r.Context(), HashToken(body.RefreshToken))
 	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.WriteError(w, http.StatusUnauthorized, logInAgain)
+		WriteLogInAgain(w)
 		return
 	}
 	if err != nil {
@@ -63,7 +66,7 @@ func (s Service) ForUser(next func(w http.ResponseWriter, r *http.Request, accou
 	return func(w http.ResponseWriter, r *http.Request) {
 		accountID, err := s.readAccessToken(BearerToken(r))
 		if err != nil {
-			httpx.WriteError(w, http.StatusUnauthorized, logInAgain)
+			WriteLogInAgain(w)
 			return
 		}
 		next(w, r, accountID)

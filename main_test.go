@@ -105,6 +105,22 @@ func TestSessionAddressesAreConnected(t *testing.T) {
 	}
 }
 
+func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
+	router := newRouter(downDatabase(t), auth.Service{}, false)
+	for _, c := range []struct{ method, address string }{
+		{"GET", "/api/v1/account"},
+		{"PUT", "/api/v1/account/type"},
+	} {
+		rec := httptest.NewRecorder()
+
+		router.ServeHTTP(rec, httptest.NewRequest(c.method, c.address, strings.NewReader("{}")))
+
+		if rec.Code != http.StatusUnauthorized {
+			t.Errorf("expected %s %s without a token to give 401, got %d", c.method, c.address, rec.Code)
+		}
+	}
+}
+
 func TestTheSwaggerPageShowsTheContractWhenSwitchedOn(t *testing.T) {
 	router := newRouter(downDatabase(t), auth.Service{}, true)
 
