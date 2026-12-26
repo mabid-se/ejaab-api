@@ -1,4 +1,4 @@
-# S1.2.4: Session handling and logout
+# M1-09: Session handling and logout
 
 Status: implemented
 
@@ -8,8 +8,8 @@ Keep app users logged in without a new code every 15 minutes, and let users and 
 
 ## Non-goals
 
-- List of active sessions, remote logout and new-device alerts: S7.6.1.
-- Checking the admin token on other endpoints, and roles: S1.4.2.
+- List of active sessions, remote logout and new-device alerts: M7-15.
+- Checking the admin token on other endpoints, and roles: M1-14.
 - "Log out on all devices". Logout ends the login on this device only.
 
 ## Acceptance criteria
@@ -39,7 +39,7 @@ No migration, no new setting and no new dependency.
 | `POST /api/v1/auth/logout`       | `{ "refreshToken" }`                         | `204`, no body            |
 | `POST /api/v1/admin/auth/logout` | Header `Authorization: Bearer <admin token>` | `204`, no body            |
 
-- Endpoints for logged-in users take the header `Authorization: Bearer <access token>`. None exists yet: S1.3.1 adds the first.
+- Endpoints for logged-in users take the header `Authorization: Bearer <access token>`. None exists yet: M1-10 adds the first.
 - App logout uses the refresh token, so it also works when the access token has expired.
 
 ## Data and transaction behaviour

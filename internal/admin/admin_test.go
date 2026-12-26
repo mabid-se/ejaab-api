@@ -634,7 +634,7 @@ func TestLoggingOutDeletesOnlyThisAdminToken(t *testing.T) {
 		}
 	}
 
-	// No endpoint checks the admin token until S1.4.2, so look in the database.
+	// No endpoint checks the admin token until M1-14, so look in the database.
 	const find = "SELECT count(*) FROM admin_sessions WHERE token_hash = sha256(convert_to($1, 'UTF8'))"
 	if a.count(t, find, token) != 0 {
 		t.Error("the token still works after logout")

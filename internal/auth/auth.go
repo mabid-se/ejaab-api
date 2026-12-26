@@ -27,7 +27,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/notify"
 )
 
-// The limits that stop abuse (NFR-036), agreed in the spec of S1.2.1. The
+// The limits that stop abuse (NFR-036), agreed in the spec of M1-06. The
 // 10 minutes that a code works are in auth.sql.
 const (
 	maxWrongTries       = 5

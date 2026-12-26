@@ -1,20 +1,22 @@
 # M9: Web Foundation and Access
 
-| | |
-|---|---|
-| Phase | P2: User web app |
-| Previous milestone here | M8 |
-| Read | In `docs/requirements/`: `SECURITY_AND_COMPLIANCE` §1a; `PRIVACY_AND_VISIBILITY` §8 |
+|                         |                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------- |
+| Phase                   | P2: User web app                                                                    |
+| Previous milestone here | M8                                                                                  |
+| Read                    | In `docs/requirements/`: `SECURITY_AND_COMPLIANCE` §1a; `PRIVACY_AND_VISIBILITY` §8 |
 
 **Goal (all projects together):** a user can sign up and log in on ejaab.app by all three methods.
 
 ## Slices in build order
 
 **1. Web login**
-- S9.2.2 Google and Apple login in the browser. _(also in `ejaab-web`)_ [F9.2: DEC-106]
+
+- M9-03 Web Google and Apple: Google and Apple login in the browser. _(also in `ejaab-web`)_ [F9.2: DEC-106]
 
 **2. Guest tracking**
-- S9.3.1 Record website visitor activity, only after consent (DEC-181). _(also in `ejaab-web`)_ [F9.3: DEC-128]
+
+- M9-06 Guest tracking: Record website visitor activity, only after consent (DEC-181). _(also in `ejaab-web`)_ [F9.3: DEC-128]
 
 ## Main rules
 

@@ -1,4 +1,4 @@
-# S1.1.3: API skeleton: error format, logging and first database connection
+# M1-03: API skeleton: error format, logging and first database connection
 
 Status: implemented
 
@@ -8,7 +8,7 @@ Give every later endpoint one JSON error format, one safe log line per request, 
 
 ## Non-goals
 
-- New tables, settings (S1.5.1), login (S1.2.1) or the audit log (S1.4.3).
+- New tables, settings (M1-17), login (M1-06) or the audit log (M1-15).
 - Generating Go types from `openapi.yaml` (DEC-144): starts with the first endpoint that receives JSON.
 
 ## Acceptance criteria
@@ -31,10 +31,10 @@ New dependencies: **pgx** (Postgres driver, DEC-143), **sqlc** (a tool that turn
 
 ## API contract
 
-| Endpoint | Success | Error |
-|---|---|---|
-| `GET /health` | 200 `ok` (unchanged) | none |
-| `GET /health/ready` | 200 `{ "status": "ready" }` | 503 |
+| Endpoint            | Success                     | Error |
+| ------------------- | --------------------------- | ----- |
+| `GET /health`       | 200 `ok` (unchanged)        | none  |
+| `GET /health/ready` | 200 `{ "status": "ready" }` | 503   |
 
 Every error, from `STANDARDS.md` §5 (`errors` is `[]` unless the input was wrong):
 
@@ -52,12 +52,12 @@ Both endpoints are public and show only whether the server works.
 
 ## Error behaviour
 
-| Status | Message |
-|---|---|
-| 404 | `Not found.` |
-| 405 | `Method not allowed.` |
-| 500 | `Something went wrong. Please try again.` |
-| 503 | `Service unavailable. Please try again.` |
+| Status | Message                                   |
+| ------ | ----------------------------------------- |
+| 404    | `Not found.`                              |
+| 405    | `Method not allowed.`                     |
+| 500    | `Something went wrong. Please try again.` |
+| 503    | `Service unavailable. Please try again.`  |
 
 ## Observability behaviour
 
@@ -67,21 +67,21 @@ Go's built-in `log/slog`. The causes of 500 and 503 errors go only to the log. T
 
 Database tests use the local Postgres through `TEST_DATABASE_URL` and refuse any other computer's address, so they can never touch Neon. GitHub starts its own temporary Postgres.
 
-| Criterion | Test | Where |
-|---|---|---|
-| AC-1, AC-4, AC-5 | HTTP | `main_test.go` |
-| AC-2, AC-3 | HTTP with database | `internal/health/health_test.go` |
-| AC-6, AC-7 | HTTP, reading the log | `internal/httpx/httpx_test.go` |
-| AC-8 | Plain function | `internal/config/config_test.go` |
+| Criterion        | Test                  | Where                            |
+| ---------------- | --------------------- | -------------------------------- |
+| AC-1, AC-4, AC-5 | HTTP                  | `main_test.go`                   |
+| AC-2, AC-3       | HTTP with database    | `internal/health/health_test.go` |
+| AC-6, AC-7       | HTTP, reading the log | `internal/httpx/httpx_test.go`   |
+| AC-8             | Plain function        | `internal/config/config_test.go` |
 
 Results on 2026-12-25. Each test was seen failing first, then passing:
 
-| Criterion | Failed with | Now |
-|---|---|---|
-| AC-1 | `/health/ready` gave 404, not 503 (`/health` itself already worked) | pass |
-| AC-2 | Empty body | pass |
-| AC-3 | 200 instead of 503 | pass, also when the database never answers (3 seconds) |
-| AC-4, AC-5 | Plain text instead of JSON | pass |
-| AC-6 | No response: the connection was cut | pass |
-| AC-7 | No log line | pass |
-| AC-8 | No error returned | pass, also checked by running the built program |
+| Criterion  | Failed with                                                         | Now                                                    |
+| ---------- | ------------------------------------------------------------------- | ------------------------------------------------------ |
+| AC-1       | `/health/ready` gave 404, not 503 (`/health` itself already worked) | pass                                                   |
+| AC-2       | Empty body                                                          | pass                                                   |
+| AC-3       | 200 instead of 503                                                  | pass, also when the database never answers (3 seconds) |
+| AC-4, AC-5 | Plain text instead of JSON                                          | pass                                                   |
+| AC-6       | No response: the connection was cut                                 | pass                                                   |
+| AC-7       | No log line                                                         | pass                                                   |
+| AC-8       | No error returned                                                   | pass, also checked by running the built program        |

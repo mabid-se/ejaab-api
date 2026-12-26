@@ -34,13 +34,13 @@ Adapted from the Turaco standards, with three fixes requested by the owner: abso
 component → tRPC hook → tRPC router on the Next.js server → Go API
 ```
 
-| Piece | Location |
-|---|---|
-| Single route handler | `src/app/api/trpc/[trpc]/route.ts` |
-| One router per feature | `src/server/api/routers/<feature>.ts` |
-| Router list | `src/server/api/root.ts` |
-| `publicProcedure`, `protectedProcedure` | `src/server/api/trpc.ts` |
-| Client provider | `src/trpc/` |
+| Piece                                   | Location                              |
+| --------------------------------------- | ------------------------------------- |
+| Single route handler                    | `src/app/api/trpc/[trpc]/route.ts`    |
+| One router per feature                  | `src/server/api/routers/<feature>.ts` |
+| Router list                             | `src/server/api/root.ts`              |
+| `publicProcedure`, `protectedProcedure` | `src/server/api/trpc.ts`              |
+| Client provider                         | `src/trpc/`                           |
 
 - Components never call the Go API or `fetch` directly.
 - A procedure only validates input, calls the Go API and returns the result. **No business rules here**; they live in the Go API, so mobile and web behave the same (NFR-022).
@@ -55,6 +55,7 @@ component → tRPC hook → tRPC router on the Next.js server → Go API
 ## 5. Go Rules
 
 The rules in `TECHNICAL_DESIGN.md` §4 apply (DEC-138). In addition:
+
 - A handler reads the request, checks permission, calls one function and writes the response.
 - Rules and calculations (e.g. matching) are plain functions with no database access, so they are easy to test.
 - Every non-public endpoint checks permission on the server. Hiding a button is not security.
@@ -74,11 +75,11 @@ The skills in `.claude/skills` are mandatory (DEC-192). `AGENTS.md` says when to
 5. Exempt from test-first: configuration, generated code, shadcn primitives and documents.
 6. Commits use Conventional Commits, e.g. `feat(profiles): add height field`. Never bypass hooks with `--no-verify`.
 
-| | Go API | Web and admin | Mobile |
-|---|---|---|---|
-| Unit | `go test ./...` | Vitest + Testing Library | Chosen in the S1.1.1 spec |
-| End to end | HTTP tests on a test database | Maestro | Maestro |
-| Checks | `gofmt`, `go vet` | ESLint, Prettier, typecheck | ESLint, Prettier, typecheck |
+|            | Go API                        | Web and admin               | Mobile                      |
+| ---------- | ----------------------------- | --------------------------- | --------------------------- |
+| Unit       | `go test ./...`               | Vitest + Testing Library    | Chosen in the M1-01 spec    |
+| End to end | HTTP tests on a test database | Maestro                     | Maestro                     |
+| Checks     | `gofmt`, `go vet`             | ESLint, Prettier, typecheck | ESLint, Prettier, typecheck |
 
 All TypeScript repositories use **Bun** only (DEC-172). GitHub Actions repeats every check on each push.
 
