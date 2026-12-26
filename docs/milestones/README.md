@@ -71,6 +71,7 @@ Total here: 150 slices. Plans for P3 to P5 may change after launch.
 - `DELIVERY_PLAN.md` in `ejaab-requirements` is the master for all four projects and shows every phase, milestone and slice in one place. When a slice changes there, update it here too. `sync-docs.mjs` warns when a slice is missing on either side, but not when only the wording changed.
 - Milestone numbers and slice IDs are the same in all four projects.
 - The text in square brackets after a slice is its feature number and that feature's decisions.
+- ✅ after a slice ID means the slice is done in this project. Keep it after the ID: `sync-docs.mjs` needs the ID to come first.
 - `docs/PROGRESS.md` records what is done and what is next.
 - "Open points" are for the owner to decide. They are not approved work.
 

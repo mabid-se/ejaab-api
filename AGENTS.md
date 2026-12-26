@@ -30,7 +30,7 @@ Load the matching skill **before** starting that work, every time. Skipping one 
 1. Take the next slice from `docs/PROGRESS.md`; its milestone file in `docs/milestones/` has the full text, build order and main rules.
 2. Write its spec (`write-spec`), then stop until the owner approves it.
 3. Build it test-first (`tdd`).
-4. Check it and hand it over (`finish-slice`).
+4. Check it and hand it over (`finish-slice`). Then mark the slice done in its milestone file: put ✅ right after its ID (`- M1-04 ✅ Translation files`).
 
 ## You own the API contract
 
