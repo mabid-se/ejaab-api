@@ -31,17 +31,23 @@ func (q *Queries) CreateAccount(ctx context.Context, email string) error {
 }
 
 const createLoginCode = `-- name: CreateLoginCode :one
-INSERT INTO login_codes (email, code_hash, ip) VALUES ($1, $2, $3) RETURNING id
+INSERT INTO login_codes (email, code_hash, ip, for_admin) VALUES ($1, $2, $3, $4) RETURNING id
 `
 
 type CreateLoginCodeParams struct {
 	Email    string
 	CodeHash []byte
 	Ip       string
+	ForAdmin bool
 }
 
 func (q *Queries) CreateLoginCode(ctx context.Context, arg CreateLoginCodeParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, createLoginCode, arg.Email, arg.CodeHash, arg.Ip)
+	row := q.db.QueryRow(ctx, createLoginCode,
+		arg.Email,
+		arg.CodeHash,
+		arg.Ip,
+		arg.ForAdmin,
+	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
@@ -94,10 +100,15 @@ func (q *Queries) GetAccountID(ctx context.Context, email string) (pgtype.UUID, 
 const getNewestLoginCode = `-- name: GetNewestLoginCode :one
 SELECT id, code_hash, wrong_tries, used_at,
        (created_at < now() - interval '10 minutes')::boolean AS expired
-FROM login_codes WHERE email = $1
+FROM login_codes WHERE email = $1 AND for_admin = $2
 ORDER BY created_at DESC LIMIT 1
 FOR UPDATE
 `
+
+type GetNewestLoginCodeParams struct {
+	Email    string
+	ForAdmin bool
+}
 
 type GetNewestLoginCodeRow struct {
 	ID         pgtype.UUID
@@ -109,8 +120,8 @@ type GetNewestLoginCodeRow struct {
 
 // FOR UPDATE makes a second login with the same code wait for the first one,
 // so a code can't be used twice at the same moment.
-func (q *Queries) GetNewestLoginCode(ctx context.Context, email string) (GetNewestLoginCodeRow, error) {
-	row := q.db.QueryRow(ctx, getNewestLoginCode, email)
+func (q *Queries) GetNewestLoginCode(ctx context.Context, arg GetNewestLoginCodeParams) (GetNewestLoginCodeRow, error) {
+	row := q.db.QueryRow(ctx, getNewestLoginCode, arg.Email, arg.ForAdmin)
 	var i GetNewestLoginCodeRow
 	err := row.Scan(
 		&i.ID,
@@ -122,16 +133,28 @@ func (q *Queries) GetNewestLoginCode(ctx context.Context, email string) (GetNewe
 	return i, err
 }
 
+const isAdmin = `-- name: IsAdmin :one
+SELECT EXISTS (SELECT 1 FROM admin_users WHERE email = $1 AND deleted_at IS NULL)
+`
+
+func (q *Queries) IsAdmin(ctx context.Context, email string) (bool, error) {
+	row := q.db.QueryRow(ctx, isAdmin, email)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const listRecentLoginCodes = `-- name: ListRecentLoginCodes :many
 SELECT email, ip, floor(extract(epoch FROM clock_timestamp() - created_at))::integer AS age_seconds
 FROM login_codes
-WHERE created_at > clock_timestamp() - interval '1 hour' AND (email = $1 OR ip = $2)
+WHERE created_at > clock_timestamp() - interval '1 hour' AND (email = $1 OR ip = $2) AND for_admin = $3
 ORDER BY created_at DESC
 `
 
 type ListRecentLoginCodesParams struct {
-	Email string
-	Ip    string
+	Email    string
+	Ip       string
+	ForAdmin bool
 }
 
 type ListRecentLoginCodesRow struct {
@@ -141,7 +164,7 @@ type ListRecentLoginCodesRow struct {
 }
 
 func (q *Queries) ListRecentLoginCodes(ctx context.Context, arg ListRecentLoginCodesParams) ([]ListRecentLoginCodesRow, error) {
-	rows, err := q.db.Query(ctx, listRecentLoginCodes, arg.Email, arg.Ip)
+	rows, err := q.db.Query(ctx, listRecentLoginCodes, arg.Email, arg.Ip, arg.ForAdmin)
 	if err != nil {
 		return nil, err
 	}

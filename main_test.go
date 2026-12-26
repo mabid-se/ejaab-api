@@ -77,7 +77,10 @@ func TestWrongAddressOrMethodGivesTheErrorFormat(t *testing.T) {
 }
 
 func TestLoginAddressesAreConnected(t *testing.T) {
-	for _, address := range []string{"/api/v1/auth/email-code", "/api/v1/auth/email-code/verify"} {
+	for _, address := range []string{
+		"/api/v1/auth/email-code", "/api/v1/auth/email-code/verify",
+		"/api/v1/admin/auth/email-code", "/api/v1/admin/auth/email-code/verify", "/api/v1/admin/auth/authenticator/verify",
+	} {
 		rec := httptest.NewRecorder()
 
 		newRouter(downDatabase(t), auth.Service{}).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))

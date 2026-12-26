@@ -1,5 +1,5 @@
 -- name: CreateLoginCode :one
-INSERT INTO login_codes (email, code_hash, ip) VALUES ($1, $2, $3) RETURNING id;
+INSERT INTO login_codes (email, code_hash, ip, for_admin) VALUES ($1, $2, $3, $4) RETURNING id;
 
 -- name: CreateAccount :exec
 -- Does nothing if the email already has an account.
@@ -17,7 +17,7 @@ VALUES ($1, $2, now() + interval '90 days');
 -- so a code can't be used twice at the same moment.
 SELECT id, code_hash, wrong_tries, used_at,
        (created_at < now() - interval '10 minutes')::boolean AS expired
-FROM login_codes WHERE email = $1
+FROM login_codes WHERE email = $1 AND for_admin = $2
 ORDER BY created_at DESC LIMIT 1
 FOR UPDATE;
 
@@ -38,8 +38,11 @@ DELETE FROM login_codes WHERE created_at < now() - interval '24 hours';
 -- name: ListRecentLoginCodes :many
 SELECT email, ip, floor(extract(epoch FROM clock_timestamp() - created_at))::integer AS age_seconds
 FROM login_codes
-WHERE created_at > clock_timestamp() - interval '1 hour' AND (email = $1 OR ip = $2)
+WHERE created_at > clock_timestamp() - interval '1 hour' AND (email = $1 OR ip = $2) AND for_admin = $3
 ORDER BY created_at DESC;
 
 -- name: DeleteLoginCode :exec
 DELETE FROM login_codes WHERE id = $1;
+
+-- name: IsAdmin :one
+SELECT EXISTS (SELECT 1 FROM admin_users WHERE email = $1 AND deleted_at IS NULL);
