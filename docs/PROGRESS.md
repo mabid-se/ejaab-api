@@ -20,5 +20,3 @@ Do these in order. For each slice, publish the endpoints in `openapi.yaml` befor
 
 - M8: if hosting puts another server in front of the API, change how the internet address is read, or all users share one login limit
 - Before real users: Resend keeps its email logs, with email addresses, in the US, but NFR-SEC-034 says EU hosting. Decide whether to accept this (owner, with the lawyer)
-- Note in `TECHNICAL_DESIGN` §7 in `ejaab-requirements` that admins get one 12-hour token instead of two tokens (owner)
-- Update DEC-165 in `ejaab-requirements` from Brevo to Resend (owner)
