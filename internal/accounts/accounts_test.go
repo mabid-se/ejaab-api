@@ -31,6 +31,7 @@ func newApp(t *testing.T) *app {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/account", login.ForUser(Get(pool)))
 	mux.HandleFunc("PUT /api/v1/account/type", login.ForUser(SetType(pool)))
+	mux.HandleFunc("PUT /api/v1/account/country", login.ForUser(SetCountry(pool)))
 	mux.HandleFunc("PUT /api/v1/account/candidate", login.ForUser(SetCandidate(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool}
 }
@@ -71,11 +72,11 @@ func expect(t *testing.T, res *httptest.ResponseRecorder, status int, body strin
 	}
 }
 
-// expectAccount reads the account and checks its candidate details and its type,
-// both written as JSON.
+// expectAccount reads an account without a country and checks its candidate
+// details and its type, both written as JSON.
 func (a *app) expectAccount(t *testing.T, token, candidate, accountType string) {
 	t.Helper()
-	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"candidate":`+candidate+`,"type":`+accountType+`}`)
+	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"candidate":`+candidate+`,"country":null,"type":`+accountType+`}`)
 }
 
 // expectType checks the type of an account without candidate details.
@@ -84,7 +85,7 @@ func (a *app) expectType(t *testing.T, token, want string) {
 	a.expectAccount(t, token, "null", want)
 }
 
-func TestANewAccountHasNoType(t *testing.T) {
+func TestANewAccountHasNoTypeAndNoCountry(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 
@@ -158,6 +159,8 @@ func TestAnyOtherTypeIsRefused(t *testing.T) {
 	}
 }
 
+const serverError = `{"errors":[],"message":"Something went wrong. Please try again.","statusCode":500}`
+
 const logInAgain = `{"errors":[],"message":"Please log in again.","statusCode":401}`
 
 func TestOnlyALoggedInUserCanUseTheAccount(t *testing.T) {
@@ -169,6 +172,7 @@ func TestOnlyALoggedInUserCanUseTheAccount(t *testing.T) {
 		expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusUnauthorized, logInAgain)
 		expect(t, a.send("PUT", "/api/v1/account/type", token, `{"type":"candidate"}`), http.StatusUnauthorized, logInAgain)
 		expect(t, a.sendDetails(token, "male", "2001-03-15"), http.StatusUnauthorized, logInAgain)
+		expect(t, a.sendCountry(token, "PK"), http.StatusUnauthorized, logInAgain)
 	}
 	a.expectType(t, ali, "null")
 }
@@ -183,9 +187,10 @@ func TestADeletedAccountCannotBeReadOrChanged(t *testing.T) {
 
 	expect(t, a.send("GET", "/api/v1/account", ali, ""), http.StatusUnauthorized, logInAgain)
 	expect(t, a.send("PUT", "/api/v1/account/type", ali, `{"type":"candidate"}`), http.StatusUnauthorized, logInAgain)
+	expect(t, a.sendCountry(ali, "PK"), http.StatusUnauthorized, logInAgain)
 
 	var unchanged bool
-	if err := a.pool.QueryRow(t.Context(), "SELECT type IS NULL FROM accounts").Scan(&unchanged); err != nil {
+	if err := a.pool.QueryRow(t.Context(), "SELECT type IS NULL AND country IS NULL FROM accounts").Scan(&unchanged); err != nil {
 		t.Fatal(err)
 	}
 	if !unchanged {
@@ -199,10 +204,10 @@ func TestADatabaseFailureGivesAGeneralError(t *testing.T) {
 	ali := a.signUp(t, "ali@example.com")
 	a.pool.Close()
 
-	const serverError = `{"errors":[],"message":"Something went wrong. Please try again.","statusCode":500}`
 	expect(t, a.send("GET", "/api/v1/account", ali, ""), http.StatusInternalServerError, serverError)
 	expect(t, a.send("PUT", "/api/v1/account/type", ali, `{"type":"candidate"}`), http.StatusInternalServerError, serverError)
 	expect(t, a.sendDetails(ali, "male", "2001-03-15"), http.StatusInternalServerError, serverError)
+	expect(t, a.sendCountry(ali, "PK"), http.StatusInternalServerError, serverError)
 }
 
 func (a *app) sendDetails(token, gender, dateOfBirth string) *httptest.ResponseRecorder {
@@ -414,4 +419,143 @@ func TestSavingDetailsAndChangingTypeAtTheSameMoment(t *testing.T) {
 			t.Fatal("a representative has candidate details")
 		}
 	}
+}
+
+func (a *app) sendCountry(token, country string) *httptest.ResponseRecorder {
+	return a.send("PUT", "/api/v1/account/country", token, `{"country":"`+country+`"}`)
+}
+
+// saveCountry saves a country and checks that it succeeded.
+func (a *app) saveCountry(t *testing.T, token, country string) {
+	t.Helper()
+	expect(t, a.sendCountry(token, country), http.StatusNoContent, "")
+}
+
+// expectCountry reads an account that has no type yet and checks its country,
+// written as JSON.
+func (a *app) expectCountry(t *testing.T, token, want string) {
+	t.Helper()
+	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"candidate":null,"country":`+want+`,"type":null}`)
+}
+
+func TestSomeoneInAnOpenCountryCanSaveIt(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.signUp(t, "hafsa@example.com")
+
+	a.saveCountry(t, hafsa, "PK")
+
+	a.expectCountry(t, hafsa, `"PK"`)
+}
+
+const countryNotOpen = "Ejaab is not available in your country yet."
+
+func TestSomeoneInAClosedCountryIsRefused(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	bilal := a.signUp(t, "bilal@example.com")
+
+	for _, country := range []string{"GB", "XX"} { // XX is not a country
+		expect(t, a.sendCountry(bilal, country), http.StatusBadRequest, fieldError("country", countryNotOpen))
+		a.expectCountry(t, bilal, "null")
+	}
+}
+
+// setOpenMarkets does what the owner does: change the value in the database.
+func (a *app) setOpenMarkets(t *testing.T, value string) {
+	t.Helper()
+	if _, err := a.pool.Exec(t.Context(), "UPDATE settings SET value = $1 WHERE key = 'open_markets'", value); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestANewlyOpenedCountryIsAcceptedWithoutARestart(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	bilal := a.signUp(t, "bilal@example.com")
+	expect(t, a.sendCountry(bilal, "GB"), http.StatusBadRequest, fieldError("country", countryNotOpen))
+
+	a.setOpenMarkets(t, "PK,GB")
+
+	a.saveCountry(t, bilal, "GB")
+	a.expectCountry(t, bilal, `"GB"`)
+}
+
+func TestARefusedCountryDoesNotReplaceTheSavedOne(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.signUp(t, "hafsa@example.com")
+	a.saveCountry(t, hafsa, "PK")
+
+	expect(t, a.sendCountry(hafsa, "GB"), http.StatusBadRequest, fieldError("country", countryNotOpen))
+
+	a.expectCountry(t, hafsa, `"PK"`)
+}
+
+func TestNoCountryIsAcceptedWhenTheSettingCannotBeRead(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.signUp(t, "hafsa@example.com")
+
+	a.setOpenMarkets(t, "PK;GB")
+	expect(t, a.sendCountry(hafsa, "PK"), http.StatusInternalServerError, serverError)
+	a.expectCountry(t, hafsa, "null")
+
+	if _, err := a.pool.Exec(t.Context(), "DELETE FROM settings WHERE key = 'open_markets'"); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, a.sendCountry(hafsa, "PK"), http.StatusInternalServerError, serverError)
+	a.expectCountry(t, hafsa, "null")
+}
+
+func TestABadlyWrittenCountryIsRefused(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.signUp(t, "hafsa@example.com")
+
+	badCountry := fieldError("country", "Please choose your country.")
+	const notReadable = `{"errors":[],"message":"The request could not be read.","statusCode":400}`
+	cases := []struct{ name, body, want string }{
+		{"full name", `{"country":"Pakistan"}`, badCountry},
+		{"small letters", `{"country":"pk"}`, badCountry},
+		{"two countries", `{"country":"PK,GB"}`, badCountry},
+		{"empty country", `{"country":""}`, badCountry},
+		{"null country", `{"country":null}`, badCountry},
+		{"no country", `{}`, badCountry},
+		{"not JSON", `PK`, notReadable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			expect(t, a.send("PUT", "/api/v1/account/country", hafsa, c.body), http.StatusBadRequest, c.want)
+			a.expectCountry(t, hafsa, "null")
+		})
+	}
+}
+
+func TestTheSameCheckAppliesToARepresentative(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	farhan := a.signUp(t, "farhan@example.com")
+	a.choose(t, farhan, "representative")
+
+	expect(t, a.sendCountry(farhan, "GB"), http.StatusBadRequest, fieldError("country", countryNotOpen))
+	a.expectAccount(t, farhan, "null", `"representative"`)
+
+	a.saveCountry(t, farhan, "PK")
+	expect(t, a.send("GET", "/api/v1/account", farhan, ""), http.StatusOK, `{"candidate":null,"country":"PK","type":"representative"}`)
+}
+
+func TestACountryIsOnlyYourOwn(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.setOpenMarkets(t, "PK,GB")
+	ali := a.signUp(t, "ali@example.com")
+	hafsa := a.signUp(t, "hafsa@example.com")
+
+	a.saveCountry(t, ali, "GB")
+	a.expectCountry(t, hafsa, "null")
+
+	a.saveCountry(t, hafsa, "PK")
+	a.expectCountry(t, ali, `"GB"`)
+	a.expectCountry(t, hafsa, `"PK"`)
 }

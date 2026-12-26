@@ -12,13 +12,14 @@ import (
 )
 
 const getAccount = `-- name: GetAccount :one
-SELECT accounts.type, candidates.gender, candidates.date_of_birth
+SELECT accounts.type, accounts.country, candidates.gender, candidates.date_of_birth
 FROM accounts LEFT JOIN candidates ON candidates.account_id = accounts.id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 `
 
 type GetAccountRow struct {
 	Type        pgtype.Text
+	Country     pgtype.Text
 	Gender      pgtype.Text
 	DateOfBirth pgtype.Date
 }
@@ -28,7 +29,12 @@ type GetAccountRow struct {
 func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (GetAccountRow, error) {
 	row := q.db.QueryRow(ctx, getAccount, id)
 	var i GetAccountRow
-	err := row.Scan(&i.Type, &i.Gender, &i.DateOfBirth)
+	err := row.Scan(
+		&i.Type,
+		&i.Country,
+		&i.Gender,
+		&i.DateOfBirth,
+	)
 	return i, err
 }
 
@@ -72,6 +78,24 @@ type SaveCandidateParams struct {
 func (q *Queries) SaveCandidate(ctx context.Context, arg SaveCandidateParams) error {
 	_, err := q.db.Exec(ctx, saveCandidate, arg.AccountID, arg.Gender, arg.DateOfBirth)
 	return err
+}
+
+const setAccountCountry = `-- name: SetAccountCountry :execrows
+UPDATE accounts SET country = $2 WHERE id = $1 AND deleted_at IS NULL
+`
+
+type SetAccountCountryParams struct {
+	ID      pgtype.UUID
+	Country pgtype.Text
+}
+
+// execrows returns how many accounts changed: 0 when the account is deleted.
+func (q *Queries) SetAccountCountry(ctx context.Context, arg SetAccountCountryParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAccountCountry, arg.ID, arg.Country)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const setAccountType = `-- name: SetAccountType :exec

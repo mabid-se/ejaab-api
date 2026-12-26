@@ -5,6 +5,8 @@ package accounts
 import (
 	"errors"
 	"net/http"
+	"regexp"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +16,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/settings"
 )
 
 // Get answers GET /api/v1/account.
@@ -35,9 +38,11 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 		if account.Gender.Valid {
 			candidate = map[string]any{"gender": account.Gender, "dateOfBirth": account.DateOfBirth}
 		}
-		// account.Type is a pgtype.Text, a text that can be empty in the database.
-		// It becomes null in the JSON when it is.
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{"type": account.Type, "candidate": candidate})
+		// Type and Country are pgtype.Text, a text that can be empty in the
+		// database. They become null in the JSON when they are.
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
+			"type": account.Type, "country": account.Country, "candidate": candidate,
+		})
 	}
 }
 
@@ -78,6 +83,44 @@ func SetType(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, ac
 		// Only a candidate can have details, so choosing candidate again is fine.
 		if hasDetails && body.Type != "candidate" {
 			httpx.WriteError(w, http.StatusConflict, "You can't change this after adding your details.")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// countryCode matches one two-letter code in capitals, such as PK.
+var countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
+
+// SetCountry answers PUT /api/v1/account/country.
+func SetCountry(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		var body struct{ Country string }
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		if !countryCode.MatchString(body.Country) {
+			httpx.WriteFieldError(w, "country", "Please choose your country.")
+			return
+		}
+		open, err := settings.OpenMarkets(r.Context(), pool)
+		if err != nil {
+			httpx.WriteServerError(w, "country not saved", err)
+			return
+		}
+		if !slices.Contains(open, body.Country) {
+			httpx.WriteFieldError(w, "country", "Ejaab is not available in your country yet.")
+			return
+		}
+		changed, err := db.New(pool).SetAccountCountry(r.Context(), db.SetAccountCountryParams{
+			ID: accountID, Country: pgtype.Text{String: body.Country, Valid: true},
+		})
+		if err != nil {
+			httpx.WriteServerError(w, "country not saved", err)
+			return
+		}
+		if changed == 0 { // the account is deleted
+			auth.WriteLogInAgain(w)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

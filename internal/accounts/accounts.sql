@@ -1,12 +1,16 @@
 -- name: GetAccount :one
 -- LEFT JOIN also returns an account that has no candidate details yet. Its
 -- gender and date of birth are then empty.
-SELECT accounts.type, candidates.gender, candidates.date_of_birth
+SELECT accounts.type, accounts.country, candidates.gender, candidates.date_of_birth
 FROM accounts LEFT JOIN candidates ON candidates.account_id = accounts.id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL;
 
 -- name: SetAccountType :exec
 UPDATE accounts SET type = $2 WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: SetAccountCountry :execrows
+-- execrows returns how many accounts changed: 0 when the account is deleted.
+UPDATE accounts SET country = $2 WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: SaveCandidate :exec
 -- If the account already has details, the new ones replace them.
