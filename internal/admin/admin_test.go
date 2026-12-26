@@ -258,11 +258,17 @@ type stepOne struct {
 	Setup      *struct{ Key, URL string } // nil when the answer says null
 }
 
-// enterCode does step 1: it asks for a code and enters it.
+// enterCode does step 1 for Sana.
 func (a *api) enterCode(t *testing.T) stepOne {
 	t.Helper()
+	return a.enterCodeFor(t, "sana@example.com")
+}
+
+// enterCodeFor does step 1: it asks for a code and enters it.
+func (a *api) enterCodeFor(t *testing.T, email string) stepOne {
+	t.Helper()
 	a.later(t)
-	res := a.post(verifyURL, "email", "sana@example.com", "code", a.ask(t, codeURL, "sana@example.com"))
+	res := a.post(verifyURL, "email", email, "code", a.ask(t, codeURL, email))
 	var got stepOne
 	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || res.Code != 200 || got.LoginToken == "" {
 		t.Fatalf("expected 200 and a login token, got %d %s", res.Code, res.Body)
@@ -686,7 +692,12 @@ func (a *api) logIn(t *testing.T, email string) string {
 
 // call sends a request without a body and with this Authorization header.
 func (a *api) call(method, url, authorization string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, url, nil)
+	return a.send(method, url, authorization, "")
+}
+
+// send is call with a body.
+func (a *api) send(method, url, authorization, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, url, strings.NewReader(body))
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}
@@ -849,5 +860,364 @@ func (a *api) expectLogInAgain(t *testing.T, authorization string) {
 	expectError(t, a.call("POST", banURL, authorization), http.StatusUnauthorized, "", logInAgain)
 	if a.bans != bans {
 		t.Error("the endpoint did its work")
+	}
+}
+
+const adminsURL = "/api/v1/admin/admins"
+
+// addAdmins puts admins straight in the database: "omar", "moderator".
+func (a *api) addAdmins(t *testing.T, namesAndRoles ...string) {
+	t.Helper()
+	for i := 0; i < len(namesAndRoles); i += 2 {
+		a.exec(t, "INSERT INTO admin_users (email, role) VALUES ($1, $2)", namesAndRoles[i]+"@example.com", namesAndRoles[i+1])
+	}
+}
+
+// idOf returns an admin's ID, also of a removed one.
+func (a *api) idOf(t *testing.T, email string) string {
+	t.Helper()
+	var id string
+	if err := a.pool.QueryRow(t.Context(), "SELECT id::text FROM admin_users WHERE email = $1", email).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// expectJSON checks the status and the whole body.
+func expectJSON(t *testing.T, res *httptest.ResponseRecorder, status int, want string) {
+	t.Helper()
+	if got := strings.TrimSpace(res.Body.String()); res.Code != status || got != want {
+		t.Errorf("expected %d %s, got %d %s", status, want, res.Code, got)
+	}
+}
+
+func TestASuperAdminSeesEveryCurrentAdmin(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.addAdmins(t, "omar", "moderator", "bilal", "super_admin", "zara", "support")
+	a.exec(t, "UPDATE admin_users SET deleted_at = now() WHERE email = 'zara@example.com'")
+
+	res := a.call("GET", adminsURL, "Bearer "+a.logIn(t, "sana@example.com"))
+
+	expectJSON(t, res, http.StatusOK, `{"data":[`+
+		`{"id":"`+a.idOf(t, "bilal@example.com")+`","email":"bilal@example.com","role":"super_admin"},`+
+		`{"id":"`+a.idOf(t, "omar@example.com")+`","email":"omar@example.com","role":"moderator"},`+
+		`{"id":"`+a.idOf(t, "sana@example.com")+`","email":"sana@example.com","role":"super_admin"}`+
+		`],"meta":{"page":1,"pageSize":3,"total":3}}`)
+}
+
+func TestAnAddedAdminCanLogInAndMustSetUpTheirAuthenticator(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+
+	res := a.send("POST", adminsURL, "Bearer "+a.logIn(t, "sana@example.com"), `{"email":"Hafsa@example.com","role":"support"}`)
+
+	if res.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d %s", res.Code, res.Body)
+	}
+	expectJSON(t, res, http.StatusCreated, `{"id":"`+a.idOf(t, "hafsa@example.com")+`","email":"hafsa@example.com","role":"support"}`)
+	first := a.enterCodeFor(t, "hafsa@example.com")
+	if first.Setup == nil {
+		t.Fatal("expected a new authenticator setup")
+	}
+	token := a.enterAppCode(t, first.LoginToken, phone(t, first.Setup.Key, 0))
+	a.expectMe(t, token, "hafsa@example.com", "support", "view_users")
+}
+
+func TestSomebodyWhoIsAlreadyAnAdminCannotBeAddedAgain(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.addAdmins(t, "omar", "moderator")
+	sana := "Bearer " + a.logIn(t, "sana@example.com")
+
+	for _, email := range []string{"omar@example.com", "OMAR@example.com"} {
+		res := a.send("POST", adminsURL, sana, `{"email":"`+email+`","role":"support"}`)
+		expectError(t, res, http.StatusBadRequest, "email", "This person is already an admin.")
+	}
+
+	a.expectMe(t, a.logIn(t, "omar@example.com"), "omar@example.com", "moderator",
+		"review_profiles", "view_reported_chats", "warn_users", "view_user_activity", "view_users")
+}
+
+func TestAnAdminWithABadEmailOrRoleIsNotAdded(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	sana := "Bearer " + a.logIn(t, "sana@example.com")
+
+	for body, want := range map[string][2]string{
+		`{"email":"hafsa@","role":"support"}`:            {"email", "Please enter a valid email address."},
+		`{"role":"support"}`:                             {"email", "Please enter a valid email address."},
+		`{"email":"hafsa@example.com"}`:                  {"role", "Please choose a role."},
+		`{"email":"hafsa@example.com","role":"owner"}`:   {"role", "Please choose a role."},
+		`{"email":"hafsa@example.com","role":"Support"}`: {"role", "Please choose a role."},
+		`not JSON`: {"", "The request could not be read."},
+	} {
+		expectError(t, a.send("POST", adminsURL, sana, body), http.StatusBadRequest, want[0], want[1])
+	}
+
+	if n := a.count(t, "SELECT count(*) FROM admin_users"); n != 1 {
+		t.Errorf("expected only Sana, got %d admins", n)
+	}
+}
+
+func TestAnAdminsNewRoleCountsFromTheirNextRequest(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.addAdmins(t, "omar", "moderator")
+	sana, omar := "Bearer "+a.logIn(t, "sana@example.com"), a.logIn(t, "omar@example.com")
+	id := a.idOf(t, "omar@example.com")
+
+	for _, body := range []string{`{}`, `{"role":"owner"}`} {
+		expectError(t, a.send("PATCH", adminsURL+"/"+id, sana, body), http.StatusBadRequest, "role", "Please choose a role.")
+	}
+	expectError(t, a.send("PATCH", adminsURL+"/"+id, sana, "not JSON"), http.StatusBadRequest, "", "The request could not be read.")
+	res := a.send("PATCH", adminsURL+"/"+id, sana, `{"role":"support"}`)
+
+	expectJSON(t, res, http.StatusOK, `{"id":"`+id+`","email":"omar@example.com","role":"support"}`)
+	a.expectMe(t, omar, "omar@example.com", "support", "view_users")
+}
+
+func TestARemovedAdminIsLoggedOutAndCannotLogInAgain(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.addAdmins(t, "omar", "moderator")
+	sana, omar := "Bearer "+a.logIn(t, "sana@example.com"), a.logIn(t, "omar@example.com")
+	unfinished := a.enterCodeFor(t, "omar@example.com")
+
+	res := a.call("DELETE", adminsURL+"/"+a.idOf(t, "omar@example.com"), sana)
+
+	if res.Code != http.StatusNoContent || res.Body.Len() != 0 {
+		t.Fatalf("expected 204 and no body, got %d %s", res.Code, res.Body)
+	}
+	a.expectLogInAgain(t, "Bearer "+omar)
+	res = a.post(appCodeURL, "loginToken", unfinished.LoginToken, "code", phone(t, unfinished.Setup.Key, 0))
+	expectError(t, res, http.StatusUnauthorized, "", startAgain)
+	a.later(t)
+	if a.ask(t, codeURL, "omar@example.com") != "" {
+		t.Error("a removed admin got a login code")
+	}
+	// The row stays (DEC-076), but nothing that could let him in does.
+	if n := a.count(t, "SELECT count(*) FROM admin_users WHERE email = 'omar@example.com' AND deleted_at IS NOT NULL"); n != 1 {
+		t.Error("expected a soft delete")
+	}
+	if n := a.count(t, `SELECT (SELECT count(*) FROM admin_logins) +
+		(SELECT count(*) FROM admin_sessions JOIN admin_users ON admin_users.id = admin_id WHERE email = 'omar@example.com')`); n != 0 {
+		t.Errorf("expected no session or unfinished login, got %d", n)
+	}
+}
+
+func TestAnUnknownOrRemovedAdminCannotBeChanged(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.addAdmins(t, "omar", "moderator")
+	a.exec(t, "UPDATE admin_users SET deleted_at = now() WHERE email = 'omar@example.com'")
+	sana := "Bearer " + a.logIn(t, "sana@example.com")
+
+	for _, id := range []string{a.idOf(t, "omar@example.com"), "00000000-0000-4000-8000-000000000000", "not-an-id"} {
+		expectError(t, a.send("PATCH", adminsURL+"/"+id, sana, `{"role":"support"}`), http.StatusNotFound, "", "Admin not found.")
+		expectError(t, a.call("DELETE", adminsURL+"/"+id, sana), http.StatusNotFound, "", "Admin not found.")
+	}
+}
+
+func TestNobodyCanChangeOrRemoveThemselves(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.addAdmins(t, "bilal", "super_admin") // so Sana is not the last one
+	token := a.logIn(t, "sana@example.com")
+	url := adminsURL + "/" + a.idOf(t, "sana@example.com")
+	const refused = "You cannot change or remove yourself. Please ask another Super Admin."
+
+	expectError(t, a.send("PATCH", url, "Bearer "+token, `{"role":"support"}`), http.StatusConflict, "", refused)
+	expectError(t, a.call("DELETE", adminsURL+"/"+strings.ToUpper(a.idOf(t, "sana@example.com")), "Bearer "+token), http.StatusConflict, "", refused)
+
+	if n := a.count(t, "SELECT count(*) FROM admin_users WHERE role = 'super_admin' AND deleted_at IS NULL"); n != 2 {
+		t.Errorf("expected 2 super admins, got %d", n)
+	}
+	a.expectOK(t, token)
+}
+
+func TestARemovedAdminCanBeAddedAgainButMustSetUpAgain(t *testing.T) {
+	t.Parallel()
+	// Until now the owner removed admins in the database, which left their logins.
+	for name, remove := range map[string]func(t *testing.T, a *api, id, sana string){
+		"removed in the dashboard": func(t *testing.T, a *api, id, sana string) {
+			if res := a.call("DELETE", adminsURL+"/"+id, sana); res.Code != http.StatusNoContent {
+				t.Fatalf("expected 204, got %d %s", res.Code, res.Body)
+			}
+		},
+		"removed in the database": func(t *testing.T, a *api, id, sana string) {
+			a.exec(t, "UPDATE admin_users SET deleted_at = now() WHERE id = $1", id)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAPI(t)
+			a.addAdmins(t, "omar", "moderator")
+			sana, id := "Bearer "+a.logIn(t, "sana@example.com"), a.idOf(t, "omar@example.com")
+			unfinished := a.enterCodeFor(t, "omar@example.com")
+			first := a.enterCodeFor(t, "omar@example.com")
+			oldToken := a.enterAppCode(t, first.LoginToken, phone(t, first.Setup.Key, 0))
+			remove(t, a, id, sana)
+
+			res := a.send("POST", adminsURL, sana, `{"email":"omar@example.com","role":"support"}`)
+
+			expectJSON(t, res, http.StatusCreated, `{"id":"`+id+`","email":"omar@example.com","role":"support"}`)
+			a.expectLogInAgain(t, "Bearer "+oldToken)
+			res = a.post(appCodeURL, "loginToken", unfinished.LoginToken, "code", phone(t, unfinished.Setup.Key, 1))
+			expectError(t, res, http.StatusUnauthorized, "", startAgain)
+			again := a.enterCodeFor(t, "omar@example.com")
+			if again.Setup == nil || again.Setup.Key == first.Setup.Key {
+				t.Fatal("expected a new authenticator setup")
+			}
+			// The same 30 seconds as his last code: a new key starts from zero.
+			token := a.enterAppCode(t, again.LoginToken, phone(t, again.Setup.Key, 0))
+			a.expectMe(t, token, "omar@example.com", "support", "view_users")
+		})
+	}
+}
+
+func TestTwoSuperAdminsCannotRemoveEachOtherAtTheSameMoment(t *testing.T) {
+	const support = `{"role":"support"}`
+	for name, methods := range map[string][2]string{
+		"both remove":              {"DELETE", "DELETE"},
+		"both change the role":     {"PATCH", "PATCH"},
+		"one removes, one changes": {"DELETE", "PATCH"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newAPI(t)
+			a.addAdmins(t, "bilal", "super_admin")
+			sanaURL, bilalURL := adminsURL+"/"+a.idOf(t, "sana@example.com"), adminsURL+"/"+a.idOf(t, "bilal@example.com")
+
+			for range 30 { // the requests must overlap, so one try could miss a mistake
+				a.exec(t, "DELETE FROM admin_sessions")
+				a.exec(t, "UPDATE admin_users SET role = 'super_admin', deleted_at = NULL")
+				sana, bilal := "Bearer "+a.logIn(t, "sana@example.com"), "Bearer "+a.logIn(t, "bilal@example.com")
+
+				var bySana, byBilal *httptest.ResponseRecorder
+				var group sync.WaitGroup
+				group.Go(func() { bySana = a.send(methods[0], bilalURL, sana, support) })
+				group.Go(func() { byBilal = a.send(methods[1], sanaURL, bilal, support) })
+				group.Wait()
+
+				loser, winner := bySana, methods[1]
+				if bySana.Code < 300 {
+					loser, winner = byBilal, methods[0]
+				}
+				if winner == "DELETE" {
+					expectError(t, loser, http.StatusUnauthorized, "", logInAgain)
+				} else {
+					expectError(t, loser, http.StatusForbidden, "", notAllowed)
+				}
+				if n := a.count(t, "SELECT count(*) FROM admin_users WHERE role = 'super_admin' AND deleted_at IS NULL"); n != 1 {
+					t.Fatalf("expected 1 super admin, got %d", n)
+				}
+			}
+		})
+	}
+}
+
+// callEveryAdminsEndpoint tries to list, add, change and remove admins.
+func (a *api) callEveryAdminsEndpoint(omarID, authorization string) []*httptest.ResponseRecorder {
+	return []*httptest.ResponseRecorder{
+		a.call("GET", adminsURL, authorization),
+		a.send("POST", adminsURL, authorization, `{"email":"hafsa@example.com","role":"support"}`),
+		a.send("PATCH", adminsURL+"/"+omarID, authorization, `{"role":"support"}`),
+		a.call("DELETE", adminsURL+"/"+omarID, authorization),
+	}
+}
+
+func TestOnlyASuperAdminCanManageAdmins(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.addAdmins(t, "omar", "moderator", "ali", "support")
+	omarID, ali := a.idOf(t, "omar@example.com"), "Bearer "+a.logIn(t, "ali@example.com")
+
+	for _, role := range []string{"admin", "senior_moderator", "moderator", "verification_officer", "support"} {
+		a.exec(t, "UPDATE admin_users SET role = $1 WHERE email = 'ali@example.com'", role)
+		for _, res := range a.callEveryAdminsEndpoint(omarID, ali) {
+			expectError(t, res, http.StatusForbidden, "", notAllowed)
+		}
+	}
+	for _, res := range a.callEveryAdminsEndpoint(omarID, "") {
+		expectError(t, res, http.StatusUnauthorized, "", logInAgain)
+	}
+
+	if n := a.count(t, "SELECT count(*) FROM admin_users WHERE deleted_at IS NULL"); n != 3 {
+		t.Errorf("expected 3 admins, got %d", n)
+	}
+	if n := a.count(t, "SELECT count(*) FROM admin_users WHERE email = 'omar@example.com' AND role = 'moderator'"); n != 1 {
+		t.Error("Omar's role changed")
+	}
+}
+
+func TestAdminsCannotBeManagedWhenTheDatabaseIsDown(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.pool.Close()
+
+	for _, res := range a.callEveryAdminsEndpoint("00000000-0000-4000-8000-000000000000", "Bearer any") {
+		expectError(t, res, http.StatusInternalServerError, "", "Something went wrong. Please try again.")
+	}
+}
+
+func TestAFailedChangeChangesNothingAndLogsNoEmail(t *testing.T) {
+	var logs bytes.Buffer
+	old := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&logs, nil)))
+	t.Cleanup(func() { slog.SetDefault(old) })
+	a := newAPI(t)
+	a.addAdmins(t, "omar", "moderator")
+	token := a.logIn(t, "sana@example.com")
+	// This trigger makes the database refuse to delete sessions, which is the last
+	// step of both adding and removing.
+	a.exec(t, `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'refused by the test'; END $$`)
+	a.exec(t, "CREATE TRIGGER refuse BEFORE DELETE ON admin_sessions FOR EACH STATEMENT EXECUTE FUNCTION refuse()")
+
+	add := a.send("POST", adminsURL, "Bearer "+token, `{"email":"hafsa@example.com","role":"support"}`)
+	remove := a.call("DELETE", adminsURL+"/"+a.idOf(t, "omar@example.com"), "Bearer "+token)
+
+	for _, res := range []*httptest.ResponseRecorder{add, remove} {
+		expectError(t, res, http.StatusInternalServerError, "", "Something went wrong. Please try again.")
+	}
+	if n := a.count(t, "SELECT count(*) FROM admin_users WHERE deleted_at IS NULL"); n != 2 {
+		t.Errorf("expected Sana and Omar, got %d admins", n)
+	}
+	for _, cause := range []string{"admin not added", "admin not changed", "refused by the test"} {
+		if !strings.Contains(logs.String(), cause) {
+			t.Errorf("expected %q in the log", cause)
+		}
+	}
+	for _, private := range []string{"sana", "omar", "hafsa", token} {
+		if strings.Contains(logs.String(), private) {
+			t.Errorf("%q must not be in the log", private)
+		}
+	}
+}
+
+func TestALoginThatFinishesDuringARemovalGivesNoAccess(t *testing.T) {
+	a := newAPI(t)
+	a.addAdmins(t, "omar", "moderator")
+	sana, url := "Bearer "+a.logIn(t, "sana@example.com"), adminsURL+"/"+a.idOf(t, "omar@example.com")
+
+	for range 20 { // the requests must overlap, so one try could miss a mistake
+		a.exec(t, "DELETE FROM login_codes") // so the hourly limit doesn't stop this test
+		a.exec(t, "UPDATE admin_users SET deleted_at = NULL, totp_key = NULL, totp_last_step = 0 WHERE email = 'omar@example.com'")
+		login := a.enterCodeFor(t, "omar@example.com")
+		code := phone(t, login.Setup.Key, 0)
+
+		var finish, remove *httptest.ResponseRecorder
+		var group sync.WaitGroup
+		group.Go(func() { finish = a.post(appCodeURL, "loginToken", login.LoginToken, "code", code) })
+		group.Go(func() { remove = a.call("DELETE", url, sana) })
+		group.Wait()
+
+		// The login may win or lose, but neither request may fail.
+		if remove.Code != http.StatusNoContent || (finish.Code != http.StatusOK && finish.Code != http.StatusUnauthorized) {
+			t.Fatalf("got %d for the removal and %d for the login", remove.Code, finish.Code)
+		}
+		if n := a.count(t, "SELECT count(*) FROM admin_sessions JOIN admin_users ON admin_users.id = admin_id WHERE email = 'omar@example.com'"); n != 0 {
+			t.Fatal("a removed admin still has a session")
+		}
 	}
 }
