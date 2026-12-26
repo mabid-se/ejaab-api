@@ -29,6 +29,13 @@ func WriteError(w http.ResponseWriter, status int, message string) {
 	})
 }
 
+// WriteServerError logs what went wrong and sends a general 500 error, which
+// doesn't show the cause.
+func WriteServerError(w http.ResponseWriter, what string, err error) {
+	slog.Error(what, "error", err)
+	WriteError(w, http.StatusInternalServerError, "Something went wrong. Please try again.")
+}
+
 // ReadJSON reads the request body into target. If it can't, it sends a 400 error
 // and returns false, and the handler should stop.
 func ReadJSON(w http.ResponseWriter, r *http.Request, target any) bool {

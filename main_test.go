@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -27,7 +28,7 @@ func TestHealthWorksWhenTheDatabaseIsDown(t *testing.T) {
 	req := httptest.NewRequest("GET", "/health", nil) // a fake request
 	rec := httptest.NewRecorder()                     // records the response
 
-	router := newRouter(downDatabase(t), auth.Service{})
+	router := newRouter(downDatabase(t), auth.Service{}, false)
 
 	// Going through newRouter also proves the URL is connected to the handler.
 	router.ServeHTTP(rec, req)
@@ -61,7 +62,7 @@ func TestWrongAddressOrMethodGivesTheErrorFormat(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 
-			newRouter(downDatabase(t), auth.Service{}).ServeHTTP(rec, httptest.NewRequest(c.method, c.address, nil))
+			newRouter(downDatabase(t), auth.Service{}, false).ServeHTTP(rec, httptest.NewRequest(c.method, c.address, nil))
 
 			if rec.Code != c.status {
 				t.Errorf("expected status %d, got %d", c.status, rec.Code)
@@ -83,10 +84,60 @@ func TestLoginAddressesAreConnected(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 
-		newRouter(downDatabase(t), auth.Service{}).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
+		newRouter(downDatabase(t), auth.Service{}, false).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
 
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("expected %s to refuse an empty request with 400, got %d", address, rec.Code)
+		}
+	}
+}
+
+func TestSessionAddressesAreConnected(t *testing.T) {
+	for _, address := range []string{"/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/admin/auth/logout"} {
+		rec := httptest.NewRecorder()
+
+		newRouter(downDatabase(t), auth.Service{}, false).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
+
+		// They reach the database, which is down.
+		if rec.Code != http.StatusInternalServerError {
+			t.Errorf("expected %s to give 500 while the database is down, got %d", address, rec.Code)
+		}
+	}
+}
+
+func TestTheSwaggerPageShowsTheContractWhenSwitchedOn(t *testing.T) {
+	router := newRouter(downDatabase(t), auth.Service{}, true)
+
+	page := httptest.NewRecorder()
+	router.ServeHTTP(page, httptest.NewRequest("GET", "/api/docs", nil))
+	if page.Code != http.StatusOK || !strings.HasPrefix(page.Header().Get("Content-Type"), "text/html") {
+		t.Errorf("expected an HTML page, got %d %q", page.Code, page.Header().Get("Content-Type"))
+	}
+	if !strings.Contains(page.Body.String(), `"/api/docs/openapi.yaml"`) {
+		t.Error("the page doesn't load the contract")
+	}
+
+	want, err := os.ReadFile("openapi.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contract := httptest.NewRecorder()
+	router.ServeHTTP(contract, httptest.NewRequest("GET", "/api/docs/openapi.yaml", nil))
+	if contract.Code != http.StatusOK || contract.Body.String() != string(want) {
+		t.Errorf("expected exactly openapi.yaml, got %d and %d bytes", contract.Code, contract.Body.Len())
+	}
+}
+
+func TestTheSwaggerPageDoesNotExistWhenSwitchedOff(t *testing.T) {
+	router := newRouter(downDatabase(t), auth.Service{}, false)
+	for _, address := range []string{"/api/docs", "/api/docs/openapi.yaml"} {
+		rec := httptest.NewRecorder()
+
+		router.ServeHTTP(rec, httptest.NewRequest("GET", address, nil))
+
+		const notFound = `{"errors":[],"message":"Not found.","statusCode":404}`
+		if got := strings.TrimSpace(rec.Body.String()); rec.Code != http.StatusNotFound || got != notFound {
+			t.Errorf("expected the normal 404 for %s, got %d %s", address, rec.Code, got)
 		}
 	}
 }

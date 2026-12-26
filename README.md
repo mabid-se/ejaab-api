@@ -13,6 +13,8 @@ curl http://localhost:8080/health/ready   # also checks the database
 go test ./...                             # run every test
 ```
 
+To read and try the endpoints in the browser, put `API_DOCS=true` in `.env`, restart the server and open http://localhost:8080/api/docs. "Try it out" sends real requests: they change the database in your `.env` and send real emails.
+
 The tests need a local Postgres and `TEST_DATABASE_URL` (see `.env.example`). They refuse to use any other computer's database.
 
 ## Database
@@ -46,21 +48,22 @@ docker compose down                 # stop
 
 ## Files
 
-| File | What it does |
-|---|---|
-| `main.go` | Starts the server and connects URLs to functions |
-| `main_test.go` | Tests for `main.go` |
-| `internal/config/` | Reads the settings from environment variables |
-| `internal/httpx/` | The error format, request log and crash handling for every endpoint |
-| `internal/health/` | `GET /health/ready` |
-| `internal/auth/` | Sign-up and login with an emailed code |
-| `internal/admin/` | Admin login with an emailed code and an authenticator app |
-| `internal/notify/` | Sends emails through Resend |
-| `internal/settings/` | Platform settings read from the database, e.g. the open markets |
-| `internal/testdb/` | Gives each test its own temporary local database, never Neon |
-| `internal/db/` | Written by sqlc; don't edit by hand |
-| `sqlc.yaml` | Settings for sqlc |
-| `openapi.yaml` | The API contract; update it before writing an endpoint |
-| `docs/RESEND_SETUP.md` | How to set up Resend, which sends the login emails |
-| `migrations/` | Numbered SQL files that build the database |
-| `.github/workflows/test.yml` | Runs the tests on GitHub on every push |
+| File                         | What it does                                                                        |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `main.go`                    | Starts the server and connects URLs to functions                                    |
+| `main_test.go`               | Tests for `main.go`                                                                 |
+| `internal/config/`           | Reads the settings from environment variables                                       |
+| `internal/httpx/`            | The error format, request log and crash handling for every endpoint                 |
+| `internal/health/`           | `GET /health/ready`                                                                 |
+| `internal/auth/`             | Sign-up and login with an emailed code, refresh, logout, and the access token check |
+| `internal/admin/`            | Admin login with an emailed code and an authenticator app, and logout               |
+| `internal/apidocs/`          | The Swagger page at `/api/docs`, only when `API_DOCS=true`                          |
+| `internal/notify/`           | Sends emails through Resend                                                         |
+| `internal/settings/`         | Platform settings read from the database, e.g. the open markets                     |
+| `internal/testdb/`           | Gives each test its own temporary local database, never Neon                        |
+| `internal/db/`               | Written by sqlc; don't edit by hand                                                 |
+| `sqlc.yaml`                  | Settings for sqlc                                                                   |
+| `openapi.yaml`               | The API contract; update it before writing an endpoint                              |
+| `docs/RESEND_SETUP.md`       | How to set up Resend, which sends the login emails                                  |
+| `migrations/`                | Numbered SQL files that build the database                                          |
+| `.github/workflows/test.yml` | Runs the tests on GitHub on every push                                              |

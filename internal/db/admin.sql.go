@@ -61,6 +61,15 @@ func (q *Queries) DeleteAdminLogin(ctx context.Context, id pgtype.UUID) error {
 	return err
 }
 
+const deleteAdminSession = `-- name: DeleteAdminSession :exec
+DELETE FROM admin_sessions WHERE token_hash = $1
+`
+
+func (q *Queries) DeleteAdminSession(ctx context.Context, tokenHash []byte) error {
+	_, err := q.db.Exec(ctx, deleteAdminSession, tokenHash)
+	return err
+}
+
 const deleteOldAdminLogins = `-- name: DeleteOldAdminLogins :exec
 DELETE FROM admin_logins WHERE created_at < now() - interval '24 hours'
 `

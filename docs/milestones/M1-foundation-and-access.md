@@ -13,6 +13,7 @@
 
 **1. Base**
 - S1.1.3 API skeleton with health check, error format, logging. [F1.1]
+- S1.1.5 Swagger page for the API at `/api/docs`, off on live servers. [F1.1]
 - S1.5.1 Admin-configurable settings store (limits, periods, thresholds). [F1.5]
 
 **2. Unblock the other apps**

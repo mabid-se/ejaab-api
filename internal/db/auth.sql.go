@@ -86,6 +86,15 @@ func (q *Queries) DeleteOldLoginCodes(ctx context.Context) error {
 	return err
 }
 
+const deleteSession = `-- name: DeleteSession :exec
+DELETE FROM sessions WHERE refresh_token_hash = $1
+`
+
+func (q *Queries) DeleteSession(ctx context.Context, refreshTokenHash []byte) error {
+	_, err := q.db.Exec(ctx, deleteSession, refreshTokenHash)
+	return err
+}
+
 const getAccountID = `-- name: GetAccountID :one
 SELECT id FROM accounts WHERE email = $1 AND deleted_at IS NULL
 `
@@ -201,4 +210,21 @@ UPDATE login_codes SET used_at = now() WHERE id = $1
 func (q *Queries) MarkLoginCodeUsed(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, markLoginCodeUsed, id)
 	return err
+}
+
+const refreshSession = `-- name: RefreshSession :one
+UPDATE sessions SET expires_at = now() + interval '90 days'
+FROM accounts
+WHERE refresh_token_hash = $1 AND expires_at > now()
+  AND accounts.id = account_id AND deleted_at IS NULL
+RETURNING account_id
+`
+
+// Checks the token and restarts its 90 days in one command, so a logout at the
+// same moment can't be undone. Finds no row if the user must log in again.
+func (q *Queries) RefreshSession(ctx context.Context, refreshTokenHash []byte) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, refreshSession, refreshTokenHash)
+	var account_id pgtype.UUID
+	err := row.Scan(&account_id)
+	return account_id, err
 }

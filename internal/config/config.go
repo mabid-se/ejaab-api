@@ -18,6 +18,7 @@ type Config struct {
 	JWTSecret    []byte
 	ResendAPIKey string
 	EmailFrom    string
+	APIDocs      bool // true shows the Swagger page
 }
 
 // Load reads the settings and checks them.
@@ -61,5 +62,6 @@ func Load() (Config, error) {
 		JWTSecret:    []byte(jwtSecret),
 		ResendAPIKey: resendAPIKey,
 		EmailFrom:    emailFrom,
+		APIDocs:      os.Getenv("API_DOCS") == "true",
 	}, nil
 }

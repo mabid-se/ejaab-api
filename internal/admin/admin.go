@@ -10,7 +10,6 @@ import (
 	"crypto/sha256"
 	"encoding/base32"
 	"errors"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -40,6 +39,7 @@ func AddRoutes(mux *http.ServeMux, login auth.Service) {
 	mux.HandleFunc("POST /api/v1/admin/auth/email-code", s.RequestCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/email-code/verify", s.verifyEmailCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/authenticator/verify", s.verifyAppCode)
+	mux.HandleFunc("POST /api/v1/admin/auth/logout", s.logout)
 }
 
 // setup is what an admin needs to add Ejaab to an authenticator app.
@@ -58,7 +58,7 @@ func (s service) verifyEmailCode(w http.ResponseWriter, r *http.Request) {
 	}
 	token, newSetup, err := s.stepOne(r.Context(), email, code)
 	if err != nil {
-		writeServerError(w, "admin login step 1 failed", err)
+		httpx.WriteServerError(w, "admin login step 1 failed", err)
 		return
 	}
 	if token == "" {
@@ -102,7 +102,7 @@ func (s service) stepOne(ctx context.Context, email, code string) (token string,
 		}
 		token = newToken()
 		return q.CreateAdminLogin(ctx, db.CreateAdminLoginParams{
-			AdminID: admin.ID, TokenHash: hashToken(token), NewTotpKey: encrypted,
+			AdminID: admin.ID, TokenHash: auth.HashToken(token), NewTotpKey: encrypted,
 		})
 	})
 	if err != nil {
@@ -128,7 +128,7 @@ func (s service) verifyAppCode(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, errBadAppCode):
 		httpx.WriteFieldError(w, "code", "This code is wrong or already used. Please enter the newest code from your app.")
 	case err != nil:
-		writeServerError(w, "admin login step 2 failed", err)
+		httpx.WriteServerError(w, "admin login step 2 failed", err)
 	default:
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"token": token, "expiresAt": expiresAt.UTC()})
 	}
@@ -140,7 +140,7 @@ func (s service) stepTwo(ctx context.Context, loginToken, code string) (token st
 	codeOK := false
 	err = pgx.BeginFunc(ctx, s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		login, err := q.GetAdminLogin(ctx, hashToken(loginToken))
+		login, err := q.GetAdminLogin(ctx, auth.HashToken(loginToken))
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errStartAgain
 		}
@@ -172,7 +172,7 @@ func (s service) stepTwo(ctx context.Context, loginToken, code string) (token st
 		}
 		token = newToken()
 		ends, err := q.CreateAdminSession(ctx, db.CreateAdminSessionParams{
-			AdminID: login.AdminID, TokenHash: hashToken(token),
+			AdminID: login.AdminID, TokenHash: auth.HashToken(token),
 		})
 		expiresAt = ends.Time
 		return err
@@ -184,6 +184,16 @@ func (s service) stepTwo(ctx context.Context, loginToken, code string) (token st
 		return "", time.Time{}, errBadAppCode
 	}
 	return token, expiresAt, nil
+}
+
+// logout answers POST /api/v1/admin/auth/logout. An unknown token is a success
+// too: the admin is logged out either way.
+func (s service) logout(w http.ResponseWriter, r *http.Request) {
+	if err := db.New(s.Pool).DeleteAdminSession(r.Context(), auth.HashToken(auth.BearerToken(r))); err != nil {
+		httpx.WriteServerError(w, "admin logout failed", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // setupFor writes the key in the two forms that authenticator apps accept.
@@ -199,12 +209,6 @@ func setupFor(email string, key []byte) *setup {
 // newToken returns long random text that nobody can guess.
 func newToken() string {
 	return rand.Text() + rand.Text()
-}
-
-// hashToken scrambles a token. It is long and random, so a plain hash is enough.
-func hashToken(token string) []byte {
-	hash := sha256.Sum256([]byte(token))
-	return hash[:]
 }
 
 // encrypt hides an authenticator key. A hash would not do, because the server
@@ -237,9 +241,4 @@ func (s service) cipher() (cipher.AEAD, error) {
 	}
 	// "WithRandomNonce" makes equal values look different once encrypted.
 	return cipher.NewGCMWithRandomNonce(block)
-}
-
-func writeServerError(w http.ResponseWriter, what string, err error) {
-	slog.Error(what, "error", err)
-	httpx.WriteError(w, http.StatusInternalServerError, "Something went wrong. Please try again.")
 }

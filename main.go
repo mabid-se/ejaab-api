@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"log"
 	"net/http"
@@ -12,12 +13,19 @@ import (
 	"github.com/joho/godotenv"
 
 	"github.com/mabid-se/ejaab-api/internal/admin"
+	"github.com/mabid-se/ejaab-api/internal/apidocs"
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/config"
 	"github.com/mabid-se/ejaab-api/internal/health"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/notify"
 )
+
+// contract is openapi.yaml, copied into the program for the Swagger page. The
+// copy is made here because go:embed can't read a file from a parent folder.
+//
+//go:embed openapi.yaml
+var contract []byte
 
 // healthHandler answers "ok" so we can check the server is alive.
 //
@@ -31,13 +39,18 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 //
 // Go idea: this router is called a "mux". The HTTP method is part of the
 // pattern, so "GET /health" does not answer POST requests.
-func newRouter(pool *pgxpool.Pool, login auth.Service) http.Handler {
+func newRouter(pool *pgxpool.Pool, login auth.Service, showDocs bool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("GET /health/ready", health.Ready(pool))
 	mux.HandleFunc("POST /api/v1/auth/email-code", login.RequestCode)
 	mux.HandleFunc("POST /api/v1/auth/email-code/verify", login.VerifyCode)
+	mux.HandleFunc("POST /api/v1/auth/refresh", login.Refresh)
+	mux.HandleFunc("POST /api/v1/auth/logout", login.Logout)
 	admin.AddRoutes(mux, login)
+	if showDocs {
+		apidocs.AddRoutes(mux, contract)
+	}
 	return httpx.Wrap(mux)
 }
 
@@ -71,5 +84,5 @@ func main() {
 
 	// ListenAndServe keeps running until something goes wrong. It then returns
 	// the error, and log.Fatal prints it and stops the program.
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login)))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, cfg.APIDocs)))
 }
