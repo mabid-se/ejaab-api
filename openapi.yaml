@@ -221,7 +221,8 @@ paths:
       description: >-
         For logged-in users. Call it after login: when "type" is null, ask the
         user whether they are a candidate or a representative. When "type" is
-        candidate and "candidate" is null, ask for gender and date of birth.
+        candidate and "candidate" is null, ask for gender and date of birth. When
+        "country" is null, ask which country they live in.
       security:
         - accessToken: []
       responses:
@@ -231,7 +232,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [type, candidate]
+                required: [type, country, candidate]
                 properties:
                   type:
                     description: Null until the user has chosen
@@ -239,6 +240,12 @@ paths:
                     nullable: true
                     enum: [candidate, representative, null]
                     example: candidate
+                  country:
+                    description: Country of residence, an ISO 3166-1 code. Null until it is saved
+                    type: string
+                    nullable: true
+                    pattern: "^[A-Z]{2}$"
+                    example: PK
                   candidate:
                     description: Null until the candidate has saved these details
                     type: object
@@ -296,6 +303,50 @@ paths:
                 statusCode: 409
                 message: You can't change this after adding your details.
                 errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/account/country:
+    put:
+      operationId: setAccountCountry
+      summary: Save the country you live in
+      description: >-
+        For logged-in users, candidates and representatives. Only countries where
+        Ejaab is open are accepted. Any other country is refused with a 400 on
+        "country", and nothing is saved. Sending it again replaces the old country.
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [country]
+              properties:
+                country:
+                  description: Country of residence, not nationality. An ISO 3166-1 code in capitals
+                  type: string
+                  pattern: "^[A-Z]{2}$"
+                  example: PK
+      responses:
+        "204":
+          description: Saved
+        "400":
+          description: >-
+            The country is not open, or is missing or badly written ("Please
+            choose your country."). "errors" is empty when the body is not valid JSON
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: country
+                    message: Ejaab is not available in your country yet.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
         "500":
           $ref: "#/components/responses/ServerError"
   /api/v1/account/candidate:
