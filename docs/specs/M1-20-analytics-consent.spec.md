@@ -1,6 +1,6 @@
 # M1-20: Analytics consent
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -64,3 +64,18 @@ Log the cause of a `500`. Never log the answer with an account ID.
 | ------------ | ---------------------------- | ------------------------------------ |
 | AC-1 to AC-6 | HTTP with the local database | `internal/accounts/accounts_test.go` |
 | Real use     | Owner answers on `ejaab-dev` | By hand                              |
+
+Results (2026-12-27):
+
+| Criterion             | First run                                                                        | Now         |
+| --------------------- | -------------------------------------------------------------------------------- | ----------- |
+| AC-1                  | The field was missing from the answer                                            | pass        |
+| AC-2                  | `404`                                                                            | pass        |
+| AC-3                  | Passed at once. Failed when the old time was kept on purpose                     | pass        |
+| AC-4                  | Passed at once: no other endpoint reads the answer                               | pass        |
+| AC-5                  | `204`: a missing answer was saved as "no". Unreadable answers were already refused | pass      |
+| AC-6                  | Passed at once. Failed when the "deleted" rule was removed on purpose            | pass        |
+| Database down         | Passed at once                                                                   | pass        |
+| Endpoint is connected | `404` when the line in `main.go` was removed on purpose                          | pass        |
+| Migration             | By hand: up, down and up again on a local database that already had an account   | pass        |
+| Real use              | Owner, on `ejaab-dev`                                                            | not yet run |

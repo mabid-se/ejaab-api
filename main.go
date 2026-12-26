@@ -54,6 +54,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, showDocs bool) http.Handl
 	mux.HandleFunc("PUT /api/v1/account/type", login.ForUser(accounts.SetType(pool)))
 	mux.HandleFunc("PUT /api/v1/account/country", login.ForUser(accounts.SetCountry(pool)))
 	mux.HandleFunc("PUT /api/v1/account/candidate", login.ForUser(accounts.SetCandidate(pool)))
+	mux.HandleFunc("PUT /api/v1/account/analytics-consent", login.ForUser(accounts.SetAnalyticsConsent(pool)))
 	admin.AddRoutes(mux, login)
 	if showDocs {
 		apidocs.AddRoutes(mux, contract)

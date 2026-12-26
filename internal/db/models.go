@@ -9,14 +9,16 @@ import (
 )
 
 type Account struct {
-	ID        pgtype.UUID
-	Email     string
-	CreatedAt pgtype.Timestamptz
-	DeletedAt pgtype.Timestamptz
-	Type      pgtype.Text
-	Country   pgtype.Text
-	GoogleID  pgtype.Text
-	AppleID   pgtype.Text
+	ID                 pgtype.UUID
+	Email              string
+	CreatedAt          pgtype.Timestamptz
+	DeletedAt          pgtype.Timestamptz
+	Type               pgtype.Text
+	Country            pgtype.Text
+	GoogleID           pgtype.Text
+	AppleID            pgtype.Text
+	AnalyticsConsent   pgtype.Bool
+	AnalyticsConsentAt pgtype.Timestamptz
 }
 
 type AdminLogin struct {

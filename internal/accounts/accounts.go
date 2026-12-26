@@ -39,9 +39,11 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			candidate = map[string]any{"gender": account.Gender, "dateOfBirth": account.DateOfBirth}
 		}
 		// Type and Country are pgtype.Text, a text that can be empty in the
-		// database. They become null in the JSON when they are.
+		// database. They become null in the JSON when they are. AnalyticsConsent is
+		// pgtype.Bool, which does the same for true and false.
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"type": account.Type, "country": account.Country, "candidate": candidate,
+			"analyticsConsent": account.AnalyticsConsent,
 		})
 	}
 }
@@ -117,6 +119,34 @@ func SetCountry(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 		})
 		if err != nil {
 			httpx.WriteServerError(w, "country not saved", err)
+			return
+		}
+		if changed == 0 { // the account is deleted
+			auth.WriteLogInAgain(w)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// SetAnalyticsConsent answers PUT /api/v1/account/analytics-consent.
+func SetAnalyticsConsent(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		// Go idea: *bool is a pointer, which can also be nil (nothing). A plain bool
+		// is false when it is missing, so a missing answer would look like "no".
+		var body struct{ Allowed *bool }
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		if body.Allowed == nil {
+			httpx.WriteFieldError(w, "allowed", "Please choose yes or no.")
+			return
+		}
+		changed, err := db.New(pool).SetAnalyticsConsent(r.Context(), db.SetAnalyticsConsentParams{
+			ID: accountID, AnalyticsConsent: pgtype.Bool{Bool: *body.Allowed, Valid: true},
+		})
+		if err != nil {
+			httpx.WriteServerError(w, "analytics answer not saved", err)
 			return
 		}
 		if changed == 0 { // the account is deleted
