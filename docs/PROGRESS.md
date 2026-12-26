@@ -8,7 +8,7 @@ Update this file at the end of every slice.
 - **S1.1.3:** Error format, request log, crash handling, `GET /health/ready`, and sqlc with the first database connection.
 - **S1.5.1:** Settings store. `settings.OpenMarkets` reads the open markets from the database (Pakistan only at first).
 - **S1.2.1:** Sign-up and login with an emailed code, with limits. Tested with a real email on `ejaab-dev` (2026-12-26).
-- **S1.4.1:** Admin login with an emailed code, then an authenticator app. Not yet run on `ejaab-dev` or tried with a real authenticator app (owner).
+- **S1.4.1:** Admin login with an emailed code, then an authenticator app. Tested with a real email and authenticator app on `ejaab-dev` (2026-12-26).
 
 ## Next
 
