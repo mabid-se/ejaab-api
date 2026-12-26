@@ -11,18 +11,70 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getAccountType = `-- name: GetAccountType :one
-SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL
+const getAccount = `-- name: GetAccount :one
+SELECT accounts.type, candidates.gender, candidates.date_of_birth
+FROM accounts LEFT JOIN candidates ON candidates.account_id = accounts.id
+WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 `
 
-func (q *Queries) GetAccountType(ctx context.Context, id pgtype.UUID) (pgtype.Text, error) {
-	row := q.db.QueryRow(ctx, getAccountType, id)
+type GetAccountRow struct {
+	Type        pgtype.Text
+	Gender      pgtype.Text
+	DateOfBirth pgtype.Date
+}
+
+// LEFT JOIN also returns an account that has no candidate details yet. Its
+// gender and date of birth are then empty.
+func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (GetAccountRow, error) {
+	row := q.db.QueryRow(ctx, getAccount, id)
+	var i GetAccountRow
+	err := row.Scan(&i.Type, &i.Gender, &i.DateOfBirth)
+	return i, err
+}
+
+const hasCandidate = `-- name: HasCandidate :one
+SELECT EXISTS (SELECT 1 FROM candidates WHERE account_id = $1)
+`
+
+func (q *Queries) HasCandidate(ctx context.Context, accountID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasCandidate, accountID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const lockAccount = `-- name: LockAccount :one
+SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+`
+
+// FOR UPDATE makes any other request that locks this account wait until this
+// transaction ends, so the type can't change while details are being saved.
+func (q *Queries) LockAccount(ctx context.Context, id pgtype.UUID) (pgtype.Text, error) {
+	row := q.db.QueryRow(ctx, lockAccount, id)
 	var type_ pgtype.Text
 	err := row.Scan(&type_)
 	return type_, err
 }
 
-const setAccountType = `-- name: SetAccountType :execrows
+const saveCandidate = `-- name: SaveCandidate :exec
+INSERT INTO candidates (account_id, gender, date_of_birth) VALUES ($1, $2, $3)
+ON CONFLICT (account_id) DO UPDATE
+SET gender = excluded.gender, date_of_birth = excluded.date_of_birth
+`
+
+type SaveCandidateParams struct {
+	AccountID   pgtype.UUID
+	Gender      string
+	DateOfBirth pgtype.Date
+}
+
+// If the account already has details, the new ones replace them.
+func (q *Queries) SaveCandidate(ctx context.Context, arg SaveCandidateParams) error {
+	_, err := q.db.Exec(ctx, saveCandidate, arg.AccountID, arg.Gender, arg.DateOfBirth)
+	return err
+}
+
+const setAccountType = `-- name: SetAccountType :exec
 UPDATE accounts SET type = $2 WHERE id = $1 AND deleted_at IS NULL
 `
 
@@ -31,11 +83,7 @@ type SetAccountTypeParams struct {
 	Type pgtype.Text
 }
 
-// Returns how many accounts were changed: 0 if the account is deleted.
-func (q *Queries) SetAccountType(ctx context.Context, arg SetAccountTypeParams) (int64, error) {
-	result, err := q.db.Exec(ctx, setAccountType, arg.ID, arg.Type)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) SetAccountType(ctx context.Context, arg SetAccountTypeParams) error {
+	_, err := q.db.Exec(ctx, setAccountType, arg.ID, arg.Type)
+	return err
 }

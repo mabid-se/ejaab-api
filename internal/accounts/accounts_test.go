@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -30,6 +31,7 @@ func newApp(t *testing.T) *app {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/account", login.ForUser(Get(pool)))
 	mux.HandleFunc("PUT /api/v1/account/type", login.ForUser(SetType(pool)))
+	mux.HandleFunc("PUT /api/v1/account/candidate", login.ForUser(SetCandidate(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool}
 }
 
@@ -69,10 +71,17 @@ func expect(t *testing.T, res *httptest.ResponseRecorder, status int, body strin
 	}
 }
 
-// expectType reads the account and checks its type, written as JSON.
+// expectAccount reads the account and checks its candidate details and its type,
+// both written as JSON.
+func (a *app) expectAccount(t *testing.T, token, candidate, accountType string) {
+	t.Helper()
+	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"candidate":`+candidate+`,"type":`+accountType+`}`)
+}
+
+// expectType checks the type of an account without candidate details.
 func (a *app) expectType(t *testing.T, token, want string) {
 	t.Helper()
-	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"type":`+want+`}`)
+	a.expectAccount(t, token, "null", want)
 }
 
 func TestANewAccountHasNoType(t *testing.T) {
@@ -159,6 +168,7 @@ func TestOnlyALoggedInUserCanUseTheAccount(t *testing.T) {
 	for _, token := range []string{"", "not-a-token"} {
 		expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusUnauthorized, logInAgain)
 		expect(t, a.send("PUT", "/api/v1/account/type", token, `{"type":"candidate"}`), http.StatusUnauthorized, logInAgain)
+		expect(t, a.sendDetails(token, "male", "2001-03-15"), http.StatusUnauthorized, logInAgain)
 	}
 	a.expectType(t, ali, "null")
 }
@@ -192,4 +202,216 @@ func TestADatabaseFailureGivesAGeneralError(t *testing.T) {
 	const serverError = `{"errors":[],"message":"Something went wrong. Please try again.","statusCode":500}`
 	expect(t, a.send("GET", "/api/v1/account", ali, ""), http.StatusInternalServerError, serverError)
 	expect(t, a.send("PUT", "/api/v1/account/type", ali, `{"type":"candidate"}`), http.StatusInternalServerError, serverError)
+	expect(t, a.sendDetails(ali, "male", "2001-03-15"), http.StatusInternalServerError, serverError)
+}
+
+func (a *app) sendDetails(token, gender, dateOfBirth string) *httptest.ResponseRecorder {
+	return a.send("PUT", "/api/v1/account/candidate", token, `{"gender":"`+gender+`","dateOfBirth":"`+dateOfBirth+`"}`)
+}
+
+// saveDetails saves candidate details and checks that it succeeded.
+func (a *app) saveDetails(t *testing.T, token, gender, dateOfBirth string) {
+	t.Helper()
+	expect(t, a.sendDetails(token, gender, dateOfBirth), http.StatusNoContent, "")
+}
+
+func TestACandidateCanSaveTheirDetails(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.signUp(t, "hafsa@example.com")
+	a.choose(t, hafsa, "candidate")
+
+	a.saveDetails(t, hafsa, "female", "2000-05-31")
+
+	a.expectAccount(t, hafsa, `{"dateOfBirth":"2000-05-31","gender":"female"}`, `"candidate"`)
+}
+
+// day turns a date like 2026-12-26 into Go's time type.
+func day(t *testing.T, date string) time.Time {
+	t.Helper()
+	parsed, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return parsed
+}
+
+const (
+	badDate  = "Please enter a valid date of birth."
+	tooYoung = "You must be at least 18 to use Ejaab."
+)
+
+func TestOnlyAdultsAreAccepted(t *testing.T) {
+	cases := []struct{ name, today, dateOfBirth, want string }{
+		{"turns 18 today", "2026-12-26", "2008-12-26", ""},
+		{"turns 18 tomorrow", "2026-12-26", "2008-12-27", tooYoung},
+		{"born today", "2026-12-26", "2026-12-26", tooYoung},
+		{"born tomorrow", "2026-12-26", "2026-12-27", badDate},
+		{"exactly 100 years ago", "2026-12-26", "1926-12-26", ""},
+		{"over 100 years ago", "2026-12-26", "1926-12-25", badDate},
+		{"born on 29 February, 18 on 1 March", "2026-03-01", "2008-02-29", ""},
+		{"born on 29 February, still 17 on 28 February", "2026-02-28", "2008-02-29", tooYoung},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if _, got := checkDateOfBirth(c.dateOfBirth, day(t, c.today).Add(15*time.Hour)); got != c.want {
+				t.Errorf("expected %q, got %q", c.want, got)
+			}
+		})
+	}
+}
+
+// fieldError is the whole answer when one field is wrong.
+func fieldError(field, message string) string {
+	return `{"errors":[{"field":"` + field + `","message":"` + message + `"}],"message":"Please check the details you entered.","statusCode":400}`
+}
+
+func TestSomeoneUnder18IsRefusedAndCanCorrectTheDate(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.signUp(t, "ali@example.com")
+	a.choose(t, ali, "candidate")
+	seventeen := time.Now().UTC().AddDate(-17, 0, 0).Format(time.DateOnly)
+
+	expect(t, a.sendDetails(ali, "male", seventeen), http.StatusBadRequest, fieldError("dateOfBirth", tooYoung))
+	a.expectAccount(t, ali, "null", `"candidate"`)
+
+	a.saveDetails(t, ali, "male", "2001-03-15")
+	expect(t, a.sendDetails(ali, "male", seventeen), http.StatusBadRequest, fieldError("dateOfBirth", tooYoung))
+	a.expectAccount(t, ali, `{"dateOfBirth":"2001-03-15","gender":"male"}`, `"candidate"`)
+}
+
+func TestWrongDetailsAreRefused(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.signUp(t, "hafsa@example.com")
+	a.choose(t, hafsa, "candidate")
+
+	badGender := fieldError("gender", "Please choose male or female.")
+	badDateOfBirth := fieldError("dateOfBirth", badDate)
+	const notReadable = `{"errors":[],"message":"The request could not be read.","statusCode":400}`
+	cases := []struct{ name, body, want string }{
+		{"unknown gender", `{"gender":"other","dateOfBirth":"2000-05-31"}`, badGender},
+		{"capital letters", `{"gender":"Female","dateOfBirth":"2000-05-31"}`, badGender},
+		{"no gender", `{"dateOfBirth":"2000-05-31"}`, badGender},
+		{"both missing", `{}`, badGender},
+		{"no date", `{"gender":"female"}`, badDateOfBirth},
+		{"date that does not exist", `{"gender":"female","dateOfBirth":"2001-02-29"}`, badDateOfBirth},
+		{"another date format", `{"gender":"female","dateOfBirth":"31/05/2000"}`, badDateOfBirth},
+		{"over 100 years ago", `{"gender":"female","dateOfBirth":"1900-05-31"}`, badDateOfBirth},
+		{"not JSON", `female`, notReadable},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			expect(t, a.send("PUT", "/api/v1/account/candidate", hafsa, c.body), http.StatusBadRequest, c.want)
+			a.expectAccount(t, hafsa, "null", `"candidate"`)
+		})
+	}
+}
+
+func TestSavingDetailsAgainReplacesThem(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.signUp(t, "hafsa@example.com")
+	a.choose(t, hafsa, "candidate")
+
+	a.saveDetails(t, hafsa, "male", "2000-05-31")
+	a.saveDetails(t, hafsa, "female", "2000-05-13")
+
+	a.expectAccount(t, hafsa, `{"dateOfBirth":"2000-05-13","gender":"female"}`, `"candidate"`)
+}
+
+func TestOnlyACandidateCanSaveDetails(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	farhan := a.signUp(t, "farhan@example.com")
+
+	const notACandidate = `{"errors":[],"message":"Only a candidate can add these details.","statusCode":409}`
+	expect(t, a.sendDetails(farhan, "male", "1970-01-20"), http.StatusConflict, notACandidate)
+	a.expectAccount(t, farhan, "null", "null")
+
+	a.choose(t, farhan, "representative")
+	expect(t, a.sendDetails(farhan, "male", "1970-01-20"), http.StatusConflict, notACandidate)
+	a.expectAccount(t, farhan, "null", `"representative"`)
+}
+
+func TestADeletedAccountCannotSaveDetails(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.signUp(t, "ali@example.com")
+	a.choose(t, ali, "candidate")
+	if _, err := a.pool.Exec(t.Context(), "UPDATE accounts SET deleted_at = now()"); err != nil {
+		t.Fatal(err)
+	}
+
+	expect(t, a.sendDetails(ali, "male", "2001-03-15"), http.StatusUnauthorized, logInAgain)
+
+	var saved int
+	if err := a.pool.QueryRow(t.Context(), "SELECT count(*) FROM candidates").Scan(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if saved != 0 {
+		t.Error("details were saved for a deleted account")
+	}
+}
+
+func TestACandidateWithDetailsCannotBecomeARepresentative(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.signUp(t, "hafsa@example.com")
+	a.choose(t, hafsa, "candidate")
+	a.saveDetails(t, hafsa, "female", "2000-05-31")
+
+	expect(t, a.send("PUT", "/api/v1/account/type", hafsa, `{"type":"representative"}`), http.StatusConflict,
+		`{"errors":[],"message":"You can't change this after adding your details.","statusCode":409}`)
+	a.choose(t, hafsa, "candidate") // the same again is still a success
+
+	a.expectAccount(t, hafsa, `{"dateOfBirth":"2000-05-31","gender":"female"}`, `"candidate"`)
+}
+
+func TestDetailsAreOnlyYourOwn(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.signUp(t, "ali@example.com")
+	hafsa := a.signUp(t, "hafsa@example.com")
+	a.choose(t, ali, "candidate")
+	a.choose(t, hafsa, "candidate")
+
+	a.saveDetails(t, ali, "male", "2001-03-15")
+	a.expectAccount(t, hafsa, "null", `"candidate"`)
+
+	a.saveDetails(t, hafsa, "female", "2000-05-31")
+	a.saveDetails(t, ali, "male", "2001-03-16")
+	a.expectAccount(t, hafsa, `{"dateOfBirth":"2000-05-31","gender":"female"}`, `"candidate"`)
+	a.expectAccount(t, ali, `{"dateOfBirth":"2001-03-16","gender":"male"}`, `"candidate"`)
+}
+
+func TestSavingDetailsAndChangingTypeAtTheSameMoment(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.signUp(t, "hafsa@example.com")
+
+	for range 30 {
+		if _, err := a.pool.Exec(t.Context(), "DELETE FROM candidates"); err != nil {
+			t.Fatal(err)
+		}
+		a.choose(t, hafsa, "candidate")
+
+		// Go idea: "go" starts a function without waiting for it, so the two
+		// requests overlap. The WaitGroup then waits until both have finished.
+		var both sync.WaitGroup
+		both.Go(func() { a.sendDetails(hafsa, "female", "2000-05-31") })
+		both.Go(func() { a.send("PUT", "/api/v1/account/type", hafsa, `{"type":"representative"}`) })
+		both.Wait()
+
+		var broken bool
+		err := a.pool.QueryRow(t.Context(), `SELECT EXISTS (
+			SELECT 1 FROM accounts JOIN candidates ON account_id = accounts.id WHERE type = 'representative')`).Scan(&broken)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if broken {
+			t.Fatal("a representative has candidate details")
+		}
+	}
 }
