@@ -1,7 +1,7 @@
 -- name: GetAccount :one
 -- LEFT JOIN also returns an account that has no candidate details yet. Its
 -- gender and date of birth are then empty.
-SELECT accounts.type, accounts.country, candidates.gender, candidates.date_of_birth
+SELECT accounts.type, accounts.country, accounts.analytics_consent, candidates.gender, candidates.date_of_birth
 FROM accounts LEFT JOIN candidates ON candidates.account_id = accounts.id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL;
 
@@ -25,3 +25,8 @@ SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE;
 
 -- name: HasCandidate :one
 SELECT EXISTS (SELECT 1 FROM candidates WHERE account_id = $1);
+
+-- name: SetAnalyticsConsent :execrows
+-- Only the latest answer is kept, with the time it was given.
+UPDATE accounts SET analytics_consent = $2, analytics_consent_at = now()
+WHERE id = $1 AND deleted_at IS NULL;

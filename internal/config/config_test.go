@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -95,6 +96,49 @@ func TestOnlyTrueSwitchesTheSwaggerPageOn(t *testing.T) {
 
 		if err != nil || cfg.APIDocs != want {
 			t.Errorf("API_DOCS=%q: expected %v, got %v %v", value, want, cfg.APIDocs, err)
+		}
+	}
+}
+
+func TestGoogleIDsAreReadFromAListWithCommas(t *testing.T) {
+	for value, want := range map[string][]string{
+		"":                       nil,
+		" , ":                    nil,
+		"ejaab-web":              {"ejaab-web"},
+		"ejaab-web, ejaab-ios ,": {"ejaab-web", "ejaab-ios"},
+	} {
+		setGoodSettings(t)
+		t.Setenv("GOOGLE_CLIENT_IDS", value)
+
+		cfg, err := Load()
+
+		if err != nil || !slices.Equal(cfg.GoogleClientIDs, want) {
+			t.Errorf("%q: expected %q, got %q %v", value, want, cfg.GoogleClientIDs, err)
+		}
+	}
+}
+
+func TestAppleIDsAreSeparateFromGoogleIDs(t *testing.T) {
+	setGoodSettings(t)
+	t.Setenv("GOOGLE_CLIENT_IDS", "ejaab-web")
+	t.Setenv("APPLE_CLIENT_IDS", "app.ejaab, app.ejaab.web")
+
+	cfg, err := Load()
+
+	if err != nil || !slices.Equal(cfg.AppleClientIDs, []string{"app.ejaab", "app.ejaab.web"}) || !slices.Equal(cfg.GoogleClientIDs, []string{"ejaab-web"}) {
+		t.Errorf("got %q and %q %v", cfg.AppleClientIDs, cfg.GoogleClientIDs, err)
+	}
+}
+
+func TestTheLocationFileIsOptional(t *testing.T) {
+	for _, want := range []string{"", "C:/ejaab-data/dbip-city-lite.mmdb"} {
+		setGoodSettings(t)
+		t.Setenv("LOCATION_FILE", want)
+
+		cfg, err := Load()
+
+		if err != nil || cfg.LocationFile != want {
+			t.Errorf("expected %q, got %q %v", want, cfg.LocationFile, err)
 		}
 	}
 }

@@ -21,3 +21,18 @@ func TestTestsRefuseADatabaseOnAnotherComputer(t *testing.T) {
 		}
 	}
 }
+
+// Only this test checks that every migration can be undone. If every test did it,
+// Postgres would get so busy that other tests fail.
+func TestMigrationsRunUpDownAndUpAgain(t *testing.T) {
+	_, migrations := newSchema(t)
+	if _, err := migrations.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.DownTo(t.Context(), 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := migrations.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -4,6 +4,7 @@ package config
 import (
 	"errors"
 	"os"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -19,6 +20,11 @@ type Config struct {
 	ResendAPIKey string
 	EmailFrom    string
 	APIDocs      bool // true shows the Swagger page
+
+	GoogleClientIDs []string // empty: Google sign-in is off
+	AppleClientIDs  []string // empty: Apple sign-in is off
+
+	LocationFile string // empty: events are saved without a location
 }
 
 // Load reads the settings and checks them.
@@ -63,5 +69,22 @@ func Load() (Config, error) {
 		ResendAPIKey: resendAPIKey,
 		EmailFrom:    emailFrom,
 		APIDocs:      os.Getenv("API_DOCS") == "true",
+
+		GoogleClientIDs: readList("GOOGLE_CLIENT_IDS"),
+		AppleClientIDs:  readList("APPLE_CLIENT_IDS"),
+
+		LocationFile: os.Getenv("LOCATION_FILE"),
 	}, nil
+}
+
+// readList reads a setting that holds values with commas between them. An empty
+// value is skipped, so a stray comma can't switch a sign-in on.
+func readList(name string) []string {
+	var list []string
+	for _, value := range strings.Split(os.Getenv(name), ",") {
+		if value = strings.TrimSpace(value); value != "" {
+			list = append(list, value)
+		}
+	}
+	return list
 }

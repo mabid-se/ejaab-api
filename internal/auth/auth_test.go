@@ -38,6 +38,8 @@ type app struct {
 	mu      sync.Mutex // protects emails when requests arrive together
 	emails  []email    // every email that was sent
 	down    bool       // true makes the email server fail
+	google  *fakeProvider
+	apple   *fakeProvider
 }
 
 type email struct{ to, code string }
@@ -67,10 +69,20 @@ func newApp(t *testing.T) *app {
 	}))
 	t.Cleanup(server.Close)
 
-	service := Service{Pool: a.pool, Email: notify.Resend{URL: server.URL}, Secret: []byte(testSecret)}
+	a.google = newFakeProvider(t, NewGoogle([]string{"ejaab-web", "ejaab-ios"}))
+	a.apple = newFakeProvider(t, NewApple([]string{"app.ejaab"}))
+	service := Service{
+		Pool:   a.pool,
+		Email:  notify.Resend{URL: server.URL},
+		Google: a.google.settings,
+		Apple:  a.apple.settings,
+		Secret: []byte(testSecret),
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+codeURL, service.RequestCode)
 	mux.HandleFunc("POST "+verifyURL, service.VerifyCode)
+	mux.HandleFunc("POST "+googleURL, service.LogInWithGoogle)
+	mux.HandleFunc("POST "+appleURL, service.LogInWithApple)
 	mux.HandleFunc("POST "+refreshURL, service.Refresh)
 	mux.HandleFunc("POST "+logoutURL, service.Logout)
 	// An endpoint for logged-in users that exists only here. It answers with the

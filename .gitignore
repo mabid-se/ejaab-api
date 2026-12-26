@@ -3,6 +3,10 @@
 .env.*
 !.env.example
 
+# Location file (see docs/LOCATION_SETUP.md)
+*.mmdb
+*.mmdb.gz
+
 # Built program
 /ejaab-api
 *.exe

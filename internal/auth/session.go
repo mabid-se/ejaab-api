@@ -73,6 +73,19 @@ func (s Service) ForUser(next func(w http.ResponseWriter, r *http.Request, accou
 	}
 }
 
+// ForUserOrGuest is for an endpoint that also works without a login. A request
+// without a token reaches next with an empty account ID, whose Valid is false. A
+// bad token is still refused, so the app knows that it must refresh.
+func (s Service) ForUserOrGuest(next func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "" {
+			next(w, r, pgtype.UUID{})
+			return
+		}
+		s.ForUser(next)(w, r)
+	}
+}
+
 // readAccessToken checks the signature and the time, and returns the account.
 func (s Service) readAccessToken(token string) (pgtype.UUID, error) {
 	var claims jwt.RegisteredClaims

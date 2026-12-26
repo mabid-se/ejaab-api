@@ -12,16 +12,17 @@ import (
 )
 
 const getAccount = `-- name: GetAccount :one
-SELECT accounts.type, accounts.country, candidates.gender, candidates.date_of_birth
+SELECT accounts.type, accounts.country, accounts.analytics_consent, candidates.gender, candidates.date_of_birth
 FROM accounts LEFT JOIN candidates ON candidates.account_id = accounts.id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 `
 
 type GetAccountRow struct {
-	Type        pgtype.Text
-	Country     pgtype.Text
-	Gender      pgtype.Text
-	DateOfBirth pgtype.Date
+	Type             pgtype.Text
+	Country          pgtype.Text
+	AnalyticsConsent pgtype.Bool
+	Gender           pgtype.Text
+	DateOfBirth      pgtype.Date
 }
 
 // LEFT JOIN also returns an account that has no candidate details yet. Its
@@ -32,6 +33,7 @@ func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (GetAccountRow
 	err := row.Scan(
 		&i.Type,
 		&i.Country,
+		&i.AnalyticsConsent,
 		&i.Gender,
 		&i.DateOfBirth,
 	)
@@ -110,4 +112,23 @@ type SetAccountTypeParams struct {
 func (q *Queries) SetAccountType(ctx context.Context, arg SetAccountTypeParams) error {
 	_, err := q.db.Exec(ctx, setAccountType, arg.ID, arg.Type)
 	return err
+}
+
+const setAnalyticsConsent = `-- name: SetAnalyticsConsent :execrows
+UPDATE accounts SET analytics_consent = $2, analytics_consent_at = now()
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type SetAnalyticsConsentParams struct {
+	ID               pgtype.UUID
+	AnalyticsConsent pgtype.Bool
+}
+
+// Only the latest answer is kept, with the time it was given.
+func (q *Queries) SetAnalyticsConsent(ctx context.Context, arg SetAnalyticsConsentParams) (int64, error) {
+	result, err := q.db.Exec(ctx, setAnalyticsConsent, arg.ID, arg.AnalyticsConsent)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

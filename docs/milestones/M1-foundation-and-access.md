@@ -33,15 +33,15 @@
 
 - M1-14 ✅ Admin roles: Role-based access: six admin roles and their permissions. _(also in `ejaab-admin`)_ [F1.4: DEC-103, DEC-105]
 - M1-16 ✅ Admin users: Super Admin adds, removes and changes roles. _(also in `ejaab-admin`)_ [F1.4: DEC-103, DEC-105]
-- M1-15 Audit log: Audit log for all admin actions. _(also in `ejaab-admin`)_ [F1.4: DEC-103, DEC-105]
-- M1-18 Settings screen: Settings screen in admin, with audit logging of changes. _(also in `ejaab-admin`)_ [F1.5] **Needs M1-14 and M1-15.**
+- M1-15 ✅ Audit log: Audit log for all admin actions. _(also in `ejaab-admin`)_ [F1.4: DEC-103, DEC-105]
+- M1-18 ✅ Settings screen: Settings screen in admin, with audit logging of changes. _(also in `ejaab-admin`)_ [F1.5] **Needs M1-14 and M1-15.**
 
 **5. Remaining**
 
-- M1-07 Google sign-in. _(also in `ejaab-mobile`)_ [F1.2: DEC-106]
-- M1-08 Apple sign-in. _(also in `ejaab-mobile`)_ [F1.2: DEC-106]
-- M1-19 Event recording: Event recording service with approximate location from IP. [F1.6: DEC-119, DEC-126]
-- M1-20 Analytics consent: Analytics consent prompt for all users (DEC-181); safety/fraud events always on. _(also in `ejaab-mobile`)_ [F1.6: DEC-119, DEC-126]
+- M1-07 ✅ Google sign-in. _(also in `ejaab-mobile`)_ [F1.2: DEC-106]
+- M1-08 ✅ Apple sign-in. _(also in `ejaab-mobile`)_ [F1.2: DEC-106]
+- M1-19 ✅ Event recording: Event recording service with approximate location from IP. [F1.6: DEC-119, DEC-126]
+- M1-20 ✅ Analytics consent: Analytics consent prompt for all users (DEC-181); safety/fraud events always on. _(also in `ejaab-mobile`)_ [F1.6: DEC-119, DEC-126]
 
 ## Main rules
 

@@ -58,3 +58,21 @@ RETURNING account_id;
 
 -- name: DeleteSession :exec
 DELETE FROM sessions WHERE refresh_token_hash = $1;
+
+-- name: GetAccountIDByGoogleID :one
+SELECT id FROM accounts WHERE google_id = sqlc.arg(google_id)::text AND deleted_at IS NULL;
+
+-- name: ConnectGoogle :one
+-- Finds no row if the account is already connected to another Google account.
+UPDATE accounts SET google_id = sqlc.arg(google_id)::text
+WHERE email = $1 AND deleted_at IS NULL AND (google_id IS NULL OR google_id = sqlc.arg(google_id)::text)
+RETURNING id;
+
+-- name: GetAccountIDByAppleID :one
+SELECT id FROM accounts WHERE apple_id = sqlc.arg(apple_id)::text AND deleted_at IS NULL;
+
+-- name: ConnectApple :one
+-- Finds no row if the account is already connected to another Apple account.
+UPDATE accounts SET apple_id = sqlc.arg(apple_id)::text
+WHERE email = $1 AND deleted_at IS NULL AND (apple_id IS NULL OR apple_id = sqlc.arg(apple_id)::text)
+RETURNING id;

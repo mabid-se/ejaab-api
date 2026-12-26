@@ -45,6 +45,9 @@ func AddRoutes(mux *http.ServeMux, login auth.Service) {
 	mux.HandleFunc("POST /api/v1/admin/admins", s.requires(manageAdmins, s.addAdmin))
 	mux.HandleFunc("PATCH /api/v1/admin/admins/{id}", s.requires(manageAdmins, s.changeRole))
 	mux.HandleFunc("DELETE /api/v1/admin/admins/{id}", s.requires(manageAdmins, s.removeAdmin))
+	mux.HandleFunc("GET /api/v1/admin/audit-log", s.requires(viewAuditLog, s.listAuditLog))
+	mux.HandleFunc("GET /api/v1/admin/settings", s.requires(manageSettings, s.listSettings))
+	mux.HandleFunc("PUT /api/v1/admin/settings/{key}", s.requires(manageSettings, s.changeSetting))
 }
 
 // setup is what an admin needs to add Ejaab to an authenticator app.
@@ -173,6 +176,9 @@ func (s service) stepTwo(ctx context.Context, loginToken, code string) (token st
 			return err
 		}
 		if err := q.DeleteAdminLogin(ctx, login.ID); err != nil {
+			return err
+		}
+		if err := q.AddAuditEntry(ctx, db.AddAuditEntryParams{AdminID: login.AdminID, Action: loggedIn}); err != nil {
 			return err
 		}
 		token = newToken()

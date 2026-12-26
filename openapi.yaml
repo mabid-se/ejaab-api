@@ -130,19 +130,134 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [accessToken, refreshToken]
-                properties:
-                  accessToken:
-                    description: A JWT that lasts 15 minutes
-                    type: string
-                  refreshToken:
-                    description: Lasts 90 days, and 90 days again each time it is used to refresh
-                    type: string
+                $ref: "#/components/schemas/LoginTokens"
         "400":
           $ref: "#/components/responses/BadRequest"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/auth/google:
+    post:
+      operationId: logInWithGoogle
+      summary: Sign up or log in with Google
+      description: >-
+        Public. Opens the account with the same email, or creates it if there is none.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken:
+                  description: The signed proof that Google gives the app
+                  type: string
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginTokens"
+        "400":
+          description: >-
+            The proof is missing, expired, or not made by Google for our app
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: idToken
+                    message: Google sign-in did not work. Please try again.
+        "409":
+          description: >-
+            Google does not control this email address (for example Yahoo), or the
+            account belongs to a different Google account. Offer the emailed code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please log in with a code sent to your email instead.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          description: Google can't be reached, or is not set up on this server
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Google sign-in is not available right now. Please try again or use your email.
+                errors: []
+  /api/v1/auth/apple:
+    post:
+      operationId: logInWithApple
+      summary: Sign up or log in with Apple
+      description: >-
+        Public. Opens the account with the same email, or creates it if there is
+        none. "Hide My Email" works, but counts as a different email address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idToken]
+              properties:
+                idToken:
+                  description: The signed proof that Apple gives the app
+                  type: string
+      responses:
+        "200":
+          description: Logged in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginTokens"
+        "400":
+          description: >-
+            The proof is missing, expired, or not made by Apple for our app
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: idToken
+                    message: Apple sign-in did not work. Please try again.
+        "409":
+          description: >-
+            Apple sent no verified email at the first sign-in, or the account belongs
+            to a different Apple account. Offer the emailed code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please log in with a code sent to your email instead.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          description: Apple can't be reached, or is not set up on this server
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Apple sign-in is not available right now. Please try again or use your email.
+                errors: []
   /api/v1/auth/refresh:
     post:
       operationId: refreshAccessToken
@@ -222,7 +337,8 @@ paths:
         For logged-in users. Call it after login: when "type" is null, ask the
         user whether they are a candidate or a representative. When "type" is
         candidate and "candidate" is null, ask for gender and date of birth. When
-        "country" is null, ask which country they live in.
+        "country" is null, ask which country they live in. When
+        "analyticsConsent" is null, ask whether we may record how they use the app.
       security:
         - accessToken: []
       responses:
@@ -232,7 +348,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [type, country, candidate]
+                required: [type, country, candidate, analyticsConsent]
                 properties:
                   type:
                     description: Null until the user has chosen
@@ -260,6 +376,11 @@ paths:
                         type: string
                         format: date
                         example: "2000-05-31"
+                  analyticsConsent:
+                    description: Null until the user has answered
+                    type: boolean
+                    nullable: true
+                    example: true
         "401":
           $ref: "#/components/responses/NotLoggedIn"
         "500":
@@ -404,6 +525,102 @@ paths:
               example:
                 statusCode: 409
                 message: Only a candidate can add these details.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/account/analytics-consent:
+    put:
+      operationId: setAnalyticsConsent
+      summary: Allow or refuse analytics
+      description: >-
+        For logged-in users, at any time. Refusing blocks nothing else in the app.
+        Safety events, such as logins, are recorded either way.
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [allowed]
+              properties:
+                allowed:
+                  type: boolean
+      responses:
+        "204":
+          description: Saved. It replaces the earlier answer
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/events:
+    post:
+      operationId: recordEvents
+      summary: Record what a user or website visitor does
+      description: >-
+        Send events within about a minute, because the server uses its own time.
+        For a logged-in user, send the access token: their events are saved only
+        if they allowed analytics, and the answer is the same either way. For a
+        website visitor, send no token but a "guestId". Send a useful User-Agent,
+        such as "Ejaab/1.0.0 (Android 15; Pixel 8)". Sign-ups and logins are
+        recorded by the server itself.
+      security:
+        - accessToken: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                guestId:
+                  description: >-
+                    Only for website visitors. A random ID that the website
+                    creates after the visitor agrees to analytics, and deletes if
+                    they change their mind. Ignored when there is a token
+                  type: string
+                  format: uuid
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [name]
+                    properties:
+                      name:
+                        type: string
+                        enum: [app_opened, screen_viewed, action_done]
+                        example: screen_viewed
+                      detail:
+                        description: >-
+                          The screen or the action. Required for screen_viewed and
+                          action_done, and not allowed for app_opened. Never a
+                          name, an ID or text the user typed
+                        type: string
+                        pattern: "^[a-z0-9-]{1,50}$"
+                        example: home
+      responses:
+        "204":
+          description: Received
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: >-
+            The access token is wrong or expired, or there is neither a token nor
+            a guest ID. With a token, refresh once and repeat the request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 401
+                message: Please log in again.
                 errors: []
         "500":
           $ref: "#/components/responses/ServerError"
@@ -757,6 +974,164 @@ paths:
           $ref: "#/components/responses/OwnAdminAccount"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/admin/audit-log:
+    get:
+      operationId: listAuditLog
+      summary: Search the record of admin actions
+      description: >-
+        Needs the permission view_audit_log. Newest first, 50 on each page. The
+        filters can be used together.
+      security:
+        - adminToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: adminId
+          in: query
+          description: Only actions by this admin
+          schema:
+            type: string
+            format: uuid
+        - name: action
+          in: query
+          schema:
+            $ref: "#/components/schemas/AuditAction"
+        - name: from
+          in: query
+          description: The first day to include, in UTC
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          description: The last day to include, in UTC
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: One page of entries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEntry"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/settings:
+    get:
+      operationId: listSettings
+      summary: List the platform settings
+      description: >-
+        Needs the permission manage_settings. There are few settings, so all of
+        them are on page 1. New ones appear here when a feature adds them.
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Every setting
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Setting"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/settings/{key}:
+    parameters:
+      - name: key
+        in: path
+        required: true
+        description: The setting's key, from the list
+        schema:
+          type: string
+          example: open_markets
+    put:
+      operationId: changeSetting
+      summary: Change a platform setting
+      description: >-
+        Needs the permission manage_settings. Counts at once and is written to
+        the audit log. For open_markets, let the admin choose from a list of
+        country names: the API checks only the format, not whether a code exists.
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [value]
+              properties:
+                value:
+                  description: >-
+                    Always text. For open_markets, two-letter ISO 3166-1 codes in
+                    capitals, separated by commas
+                  type: string
+                  example: PK,GB
+      responses:
+        "200":
+          description: Saved. The same answer if the value was already this one
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Setting"
+        "400":
+          description: The value is empty or badly written
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: value
+                    message: Please enter at least one country code, such as PK,GB.
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: No setting has this key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Setting not found.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
 components:
   securitySchemes:
     accessToken:
@@ -874,6 +1249,70 @@ components:
             message: We could not send the email. Please try again.
             errors: []
   schemas:
+    LoginTokens:
+      type: object
+      required: [accessToken, refreshToken]
+      properties:
+        accessToken:
+          description: A JWT that lasts 15 minutes
+          type: string
+        refreshToken:
+          description: Lasts 90 days, and 90 days again each time it is used to refresh
+          type: string
+    Setting:
+      type: object
+      required: [key, value, updatedAt]
+      properties:
+        key:
+          type: string
+          example: open_markets
+        value:
+          type: string
+          example: PK
+        updatedAt:
+          type: string
+          format: date-time
+    AuditAction:
+      description: More actions are added as features are built
+      type: string
+      enum: [logged_in, admin_added, admin_role_changed, admin_removed, setting_changed]
+    AuditEntry:
+      type: object
+      required: [id, createdAt, admin, action, target, oldValue, newValue]
+      properties:
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        admin:
+          description: Who did it. Removed admins are still shown
+          type: object
+          required: [id, email]
+          properties:
+            id:
+              type: string
+              format: uuid
+            email:
+              type: string
+              format: email
+              example: sana@example.com
+        action:
+          $ref: "#/components/schemas/AuditAction"
+        target:
+          description: What was changed, such as the other admin's email or the setting's key
+          type: string
+          nullable: true
+          example: omar@example.com
+        oldValue:
+          type: string
+          nullable: true
+          example: moderator
+        newValue:
+          type: string
+          nullable: true
+          example: support
     Admin:
       type: object
       required: [id, email, role]
@@ -925,6 +1364,7 @@ components:
         - manage_option_lists
         - hard_delete
         - manage_admins
+        - view_audit_log
     # Every error from every endpoint looks like this.
     Error:
       type: object

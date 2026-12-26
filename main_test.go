@@ -78,13 +78,14 @@ func TestWrongAddressOrMethodGivesTheErrorFormat(t *testing.T) {
 }
 
 func TestLoginAddressesAreConnected(t *testing.T) {
+	login := auth.Service{Google: auth.NewGoogle(nil), Apple: auth.NewApple(nil)}
 	for _, address := range []string{
-		"/api/v1/auth/email-code", "/api/v1/auth/email-code/verify",
+		"/api/v1/auth/email-code", "/api/v1/auth/email-code/verify", "/api/v1/auth/google", "/api/v1/auth/apple",
 		"/api/v1/admin/auth/email-code", "/api/v1/admin/auth/email-code/verify", "/api/v1/admin/auth/authenticator/verify",
 	} {
 		rec := httptest.NewRecorder()
 
-		newRouter(downDatabase(t), auth.Service{}, false).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
+		newRouter(downDatabase(t), login, false).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
 
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("expected %s to refuse an empty request with 400, got %d", address, rec.Code)
@@ -112,6 +113,8 @@ func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
 		{"PUT", "/api/v1/account/type"},
 		{"PUT", "/api/v1/account/country"},
 		{"PUT", "/api/v1/account/candidate"},
+		{"PUT", "/api/v1/account/analytics-consent"},
+		{"POST", "/api/v1/events"},
 	} {
 		rec := httptest.NewRecorder()
 

@@ -9,12 +9,31 @@ import (
 )
 
 type Account struct {
+	ID                 pgtype.UUID
+	Email              string
+	CreatedAt          pgtype.Timestamptz
+	DeletedAt          pgtype.Timestamptz
+	Type               pgtype.Text
+	Country            pgtype.Text
+	GoogleID           pgtype.Text
+	AppleID            pgtype.Text
+	AnalyticsConsent   pgtype.Bool
+	AnalyticsConsentAt pgtype.Timestamptz
+}
+
+type ActivityEvent struct {
 	ID        pgtype.UUID
-	Email     string
-	CreatedAt pgtype.Timestamptz
-	DeletedAt pgtype.Timestamptz
-	Type      pgtype.Text
+	AccountID pgtype.UUID
+	GuestID   pgtype.UUID
+	Name      string
+	Kind      string
+	Detail    pgtype.Text
+	Count     int32
+	Device    pgtype.Text
 	Country   pgtype.Text
+	City      pgtype.Text
+	ShortIp   string
+	CreatedAt pgtype.Timestamptz
 }
 
 type AdminLogin struct {
@@ -42,6 +61,16 @@ type AdminUser struct {
 	CreatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz
 	Role         string
+}
+
+type AuditLog struct {
+	ID        pgtype.UUID
+	AdminID   pgtype.UUID
+	Action    string
+	Target    pgtype.Text
+	OldValue  pgtype.Text
+	NewValue  pgtype.Text
+	CreatedAt pgtype.Timestamptz
 }
 
 type Candidate struct {
