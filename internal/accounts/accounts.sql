@@ -1,6 +1,23 @@
--- name: GetAccountType :one
-SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL;
+-- name: GetAccount :one
+-- LEFT JOIN also returns an account that has no candidate details yet. Its
+-- gender and date of birth are then empty.
+SELECT accounts.type, candidates.gender, candidates.date_of_birth
+FROM accounts LEFT JOIN candidates ON candidates.account_id = accounts.id
+WHERE accounts.id = $1 AND accounts.deleted_at IS NULL;
 
--- name: SetAccountType :execrows
--- Returns how many accounts were changed: 0 if the account is deleted.
+-- name: SetAccountType :exec
 UPDATE accounts SET type = $2 WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: SaveCandidate :exec
+-- If the account already has details, the new ones replace them.
+INSERT INTO candidates (account_id, gender, date_of_birth) VALUES ($1, $2, $3)
+ON CONFLICT (account_id) DO UPDATE
+SET gender = excluded.gender, date_of_birth = excluded.date_of_birth;
+
+-- name: LockAccount :one
+-- FOR UPDATE makes any other request that locks this account wait until this
+-- transaction ends, so the type can't change while details are being saved.
+SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE;
+
+-- name: HasCandidate :one
+SELECT EXISTS (SELECT 1 FROM candidates WHERE account_id = $1);

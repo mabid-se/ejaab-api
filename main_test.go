@@ -110,6 +110,7 @@ func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
 	for _, c := range []struct{ method, address string }{
 		{"GET", "/api/v1/account"},
 		{"PUT", "/api/v1/account/type"},
+		{"PUT", "/api/v1/account/candidate"},
 	} {
 		rec := httptest.NewRecorder()
 

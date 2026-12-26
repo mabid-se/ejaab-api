@@ -5,6 +5,7 @@ package accounts
 import (
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -18,7 +19,7 @@ import (
 // Get answers GET /api/v1/account.
 func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		accountType, err := db.New(pool).GetAccountType(r.Context(), accountID)
+		account, err := db.New(pool).GetAccount(r.Context(), accountID)
 		// An access token still works for up to 15 minutes after its account is
 		// deleted, so a missing account is an ordinary case, not a server error.
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -29,9 +30,14 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			httpx.WriteServerError(w, "account not read", err)
 			return
 		}
-		// pgtype.Text is a text that can be empty in the database. It becomes
-		// null in the JSON when it is.
-		httpx.WriteJSON(w, http.StatusOK, map[string]pgtype.Text{"type": accountType})
+		// The candidate stays null in the JSON until the details are saved.
+		var candidate any
+		if account.Gender.Valid {
+			candidate = map[string]any{"gender": account.Gender, "dateOfBirth": account.DateOfBirth}
+		}
+		// account.Type is a pgtype.Text, a text that can be empty in the database.
+		// It becomes null in the JSON when it is.
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{"type": account.Type, "candidate": candidate})
 	}
 }
 
@@ -46,17 +52,97 @@ func SetType(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, ac
 			httpx.WriteFieldError(w, "type", "Please choose candidate or representative.")
 			return
 		}
-		changed, err := db.New(pool).SetAccountType(r.Context(), db.SetAccountTypeParams{
-			ID: accountID, Type: pgtype.Text{String: body.Type, Valid: true},
+		var hasDetails bool
+		err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
+			queries := db.New(tx)
+			if _, err := queries.LockAccount(r.Context(), accountID); err != nil {
+				return err
+			}
+			var err error
+			hasDetails, err = queries.HasCandidate(r.Context(), accountID)
+			if err != nil || hasDetails {
+				return err
+			}
+			return queries.SetAccountType(r.Context(), db.SetAccountTypeParams{
+				ID: accountID, Type: pgtype.Text{String: body.Type, Valid: true},
+			})
 		})
+		if errors.Is(err, pgx.ErrNoRows) { // the account is deleted
+			auth.WriteLogInAgain(w)
+			return
+		}
 		if err != nil {
 			httpx.WriteServerError(w, "account type not saved", err)
 			return
 		}
-		if changed == 0 {
-			auth.WriteLogInAgain(w)
+		// Only a candidate can have details, so choosing candidate again is fine.
+		if hasDetails && body.Type != "candidate" {
+			httpx.WriteError(w, http.StatusConflict, "You can't change this after adding your details.")
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+}
+
+// SetCandidate answers PUT /api/v1/account/candidate.
+func SetCandidate(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		var body struct{ Gender, DateOfBirth string }
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		if body.Gender != "male" && body.Gender != "female" {
+			httpx.WriteFieldError(w, "gender", "Please choose male or female.")
+			return
+		}
+		// "Today" is the date in UTC. Pakistan is 5 hours ahead, so nobody there is
+		// accepted before their birthday.
+		dateOfBirth, problem := checkDateOfBirth(body.DateOfBirth, time.Now().UTC())
+		if problem != "" {
+			httpx.WriteFieldError(w, "dateOfBirth", problem)
+			return
+		}
+		var accountType pgtype.Text
+		err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
+			queries := db.New(tx)
+			var err error
+			accountType, err = queries.LockAccount(r.Context(), accountID)
+			if err != nil || accountType.String != "candidate" {
+				return err
+			}
+			return queries.SaveCandidate(r.Context(), db.SaveCandidateParams{
+				AccountID: accountID, Gender: body.Gender, DateOfBirth: pgtype.Date{Time: dateOfBirth, Valid: true},
+			})
+		})
+		if errors.Is(err, pgx.ErrNoRows) { // the account is deleted
+			auth.WriteLogInAgain(w)
+			return
+		}
+		if err != nil {
+			httpx.WriteServerError(w, "candidate details not saved", err)
+			return
+		}
+		if accountType.String != "candidate" {
+			httpx.WriteError(w, http.StatusConflict, "Only a candidate can add these details.")
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}
+}
+
+// checkDateOfBirth reads a date like 2000-05-31. If it can't be accepted, it
+// also returns the message for the user.
+func checkDateOfBirth(text string, today time.Time) (time.Time, string) {
+	// Go idea: a date format is written as an example, always this same day:
+	// 2 January 2006.
+	dateOfBirth, err := time.Parse("2006-01-02", text)
+	today = today.Truncate(24 * time.Hour) // drop the time of day
+	if err != nil || dateOfBirth.After(today) || dateOfBirth.Before(today.AddDate(-100, 0, 0)) {
+		return dateOfBirth, "Please enter a valid date of birth."
+	}
+	// In a year without 29 February, AddDate moves that birthday to 1 March.
+	if dateOfBirth.AddDate(18, 0, 0).After(today) {
+		return dateOfBirth, "You must be at least 18 to use Ejaab."
+	}
+	return dateOfBirth, ""
 }

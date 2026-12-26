@@ -42,6 +42,14 @@ type AdminUser struct {
 	DeletedAt    pgtype.Timestamptz
 }
 
+type Candidate struct {
+	ID          pgtype.UUID
+	AccountID   pgtype.UUID
+	Gender      string
+	DateOfBirth pgtype.Date
+	CreatedAt   pgtype.Timestamptz
+}
+
 type LoginCode struct {
 	ID         pgtype.UUID
 	Email      string
