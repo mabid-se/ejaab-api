@@ -214,6 +214,65 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/account:
+    get:
+      operationId: getAccount
+      summary: Read your own account
+      description: >-
+        For logged-in users. Call it after login: when "type" is null, ask the
+        user whether they are a candidate or a representative.
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: The account of the logged-in user
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [type]
+                properties:
+                  type:
+                    description: Null until the user has chosen
+                    type: string
+                    nullable: true
+                    enum: [candidate, representative, null]
+                    example: candidate
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/account/type:
+    put:
+      operationId: setAccountType
+      summary: Choose candidate or representative
+      description: >-
+        For logged-in users. A candidate is the person the profile is about. A
+        representative helps someone else, such as a father for his son. The
+        user can still change a wrong choice. Later slices will stop that once
+        the user has saved data for the chosen type.
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [type]
+              properties:
+                type:
+                  type: string
+                  enum: [candidate, representative]
+      responses:
+        "204":
+          description: Saved. The same answer if this type was already chosen
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/v1/admin/auth/email-code:
     post:
       operationId: requestAdminEmailCode
@@ -369,6 +428,10 @@ paths:
           $ref: "#/components/responses/ServerError"
 components:
   securitySchemes:
+    accessToken:
+      description: The access token from login or refresh
+      type: http
+      scheme: bearer
     adminToken:
       description: The token from the last step of the admin login
       type: http
@@ -388,6 +451,18 @@ components:
             errors:
               - field: code
                 message: This code is wrong or has expired. Please ask for a new one.
+    NotLoggedIn:
+      description: >-
+        The access token is missing, expired or wrong, or the account is deleted.
+        Refresh once and repeat the request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 401
+            message: Please log in again.
+            errors: []
     ServerError:
       description: Something went wrong on the server
       content:

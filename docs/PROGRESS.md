@@ -11,12 +11,13 @@ Update this file at the end of every slice.
 - **S1.4.1:** Admin login with an emailed code, then an authenticator app. Tested with a real email and authenticator app on `ejaab-dev` (2026-12-26).
 - **S1.2.4:** Refresh, app logout, admin logout, and `auth.ForUser`, the check that protects endpoints for logged-in users. Tested with a real email on `ejaab-dev` (2026-12-26).
 - **S1.1.5:** Swagger page at `/api/docs`, only when `API_DOCS=true`. Tested in Chrome (2026-12-26).
+- **S1.3.1:** Account types. A logged-in user chooses candidate or representative, and the app can read it. Tested on a temporary local database (2026-12-26). Not yet on `ejaab-dev`: run `goose up` first.
 
 ## Next
 
 Do these in order. For each slice, publish the endpoints in `openapi.yaml` before writing the code, so mobile and admin can start.
 
-1. The rest of M1, from **S1.3.1**, in the order in `docs/milestones/M1-foundation-and-access.md`
+1. The rest of M1, from **S1.3.2**, in the order in `docs/milestones/M1-foundation-and-access.md`
 
 ## Waiting
 
