@@ -57,6 +57,7 @@ docker compose down                 # stop
 | `internal/health/`           | `GET /health/ready`                                                                 |
 | `internal/auth/`             | Sign-up and login with an emailed code, Google or Apple, refresh, logout, and the access token check |
 | `internal/accounts/`         | Reads the user's own account and saves its type, details, country and analytics answer |
+| `internal/activity/`         | Records what users and website visitors do, with their approximate location         |
 | `internal/admin/`            | Admin login with an emailed code and an authenticator app, logout, admin roles and admin users |
 | `internal/apidocs/`          | The Swagger page at `/api/docs`, only when `API_DOCS=true`                          |
 | `internal/notify/`           | Sends emails through Resend                                                         |
@@ -68,5 +69,6 @@ docker compose down                 # stop
 | `docs/RESEND_SETUP.md`       | How to set up Resend, which sends the login emails                                  |
 | `docs/GOOGLE_SETUP.md`       | How to set up Google sign-in                                                        |
 | `docs/APPLE_SETUP.md`        | How to set up Apple sign-in                                                         |
+| `docs/LOCATION_SETUP.md`     | How to install the location file                                                    |
 | `migrations/`                | Numbered SQL files that build the database                                          |
 | `.github/workflows/test.yml` | Runs the tests on GitHub on every push                                              |

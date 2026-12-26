@@ -42,9 +42,20 @@ func Open(t *testing.T, address string) *pgxpool.Pool {
 }
 
 // New gives a test its own empty copy of the database: a temporary
-// schema (a named group of tables), deleted when the test ends. It then runs
-// the real migrations up, down and up again.
+// schema (a named group of tables), deleted when the test ends. It is built with
+// the real migrations.
 func New(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	pool, migrations := newSchema(t)
+	if _, err := migrations.Up(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	return pool
+}
+
+// newSchema makes the temporary schema, without tables, and prepares the
+// migrations for it.
+func newSchema(t *testing.T) (*pgxpool.Pool, *goose.Provider) {
 	t.Helper()
 	schema := "test_" + rand.Text()
 	admin := Open(t, Address(t))
@@ -74,16 +85,7 @@ func New(t *testing.T) *pgxpool.Pool {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := migrations.Up(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := migrations.DownTo(t.Context(), 0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := migrations.Up(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	return pool
+	return pool, migrations
 }
 
 // isLocal says whether every server in the address is this computer.

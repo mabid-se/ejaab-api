@@ -13,6 +13,7 @@ import (
 	"github.com/joho/godotenv"
 
 	"github.com/mabid-se/ejaab-api/internal/accounts"
+	"github.com/mabid-se/ejaab-api/internal/activity"
 	"github.com/mabid-se/ejaab-api/internal/admin"
 	"github.com/mabid-se/ejaab-api/internal/apidocs"
 	"github.com/mabid-se/ejaab-api/internal/auth"
@@ -55,6 +56,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, showDocs bool) http.Handl
 	mux.HandleFunc("PUT /api/v1/account/country", login.ForUser(accounts.SetCountry(pool)))
 	mux.HandleFunc("PUT /api/v1/account/candidate", login.ForUser(accounts.SetCandidate(pool)))
 	mux.HandleFunc("PUT /api/v1/account/analytics-consent", login.ForUser(accounts.SetAnalyticsConsent(pool)))
+	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
 	admin.AddRoutes(mux, login)
 	if showDocs {
 		apidocs.AddRoutes(mux, contract)
@@ -87,6 +89,7 @@ func main() {
 		Email:  notify.Resend{URL: notify.ResendURL, APIKey: cfg.ResendAPIKey, From: cfg.EmailFrom},
 		Google: auth.NewGoogle(cfg.GoogleClientIDs),
 		Apple:  auth.NewApple(cfg.AppleClientIDs),
+		Places: activity.OpenPlaces(cfg.LocationFile),
 		Secret: cfg.JWTSecret,
 	}
 

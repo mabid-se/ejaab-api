@@ -1,6 +1,6 @@
 # M1-19: Event recording
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -88,3 +88,29 @@ At start, log once if the location file is missing or can't be read. Never log a
 | AC-1 to AC-10 | HTTP with the local database and a tiny test location file | `internal/activity/activity_test.go` |
 | AC-5          | HTTP login by email, Google and Apple                      | `internal/auth`                      |
 | Real use      | Owner logs in and sees the row on `ejaab-dev`              | By hand                              |
+
+Results (2026-12-27). "On purpose" means the rule was broken in a temporary copy to prove that the test notices:
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | Nothing was saved | pass |
+| AC-2 | Passed with the AC-1 code. Failed when the hour was changed to a day on purpose | pass |
+| AC-3 | Failed when the consent check was removed on purpose | pass |
+| AC-4 | `500` | pass |
+| AC-5 | No events, for all three login methods | pass |
+| AC-6 | Passed with the AC-1 code. Failed when the full address was kept on purpose | pass |
+| AC-7 | Passed with the AC-1 code. Crashed when the check for a missing file was removed on purpose | pass |
+| AC-8 | `204` | pass |
+| AC-9 | Failed when the limit, and then the lock, was removed on purpose | pass |
+| AC-10 | `500` without a guest ID, `204` for a deleted account | pass |
+| Endpoint is connected | `404` when the line in `main.go` was removed on purpose | pass |
+| Real location file | By hand: an address in Pakistan gave PK and Islamabad, one in the UK gave GB and London | pass |
+| Migration and server | By hand on a local database: up, down, up, then real requests | pass |
+| Real use | Owner, on `ejaab-dev` | not yet run |
+
+Decided while building:
+
+- A first login saves only `signed_up`, not `logged_in` as well.
+- A wrong event is named by its place, counted from 0, such as `events[2].detail`.
+- A deleted account gets `401`, like every other endpoint.
+- The country is saved as its two-letter code, such as `PK`.

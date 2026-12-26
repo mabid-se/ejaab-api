@@ -129,3 +129,16 @@ func TestAppleIDsAreSeparateFromGoogleIDs(t *testing.T) {
 		t.Errorf("got %q and %q %v", cfg.AppleClientIDs, cfg.GoogleClientIDs, err)
 	}
 }
+
+func TestTheLocationFileIsOptional(t *testing.T) {
+	for _, want := range []string{"", "C:/ejaab-data/dbip-city-lite.mmdb"} {
+		setGoodSettings(t)
+		t.Setenv("LOCATION_FILE", want)
+
+		cfg, err := Load()
+
+		if err != nil || cfg.LocationFile != want {
+			t.Errorf("expected %q, got %q %v", want, cfg.LocationFile, err)
+		}
+	}
+}

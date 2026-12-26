@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mabid-se/ejaab-api/internal/activity"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/notify"
@@ -47,7 +48,8 @@ type Service struct {
 	Email  notify.Resend
 	Google *Provider
 	Apple  *Provider
-	Secret []byte // signs access tokens and scrambles login codes
+	Places *activity.Places // finds the location of a login. It can be left out
+	Secret []byte           // signs access tokens and scrambles login codes
 
 	// ForAdmin is true for the admin login: only admins are emailed, and its
 	// codes and limits are separate from those of the app.
@@ -97,7 +99,7 @@ func (s Service) VerifyCode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	access, refresh, err := s.login(r.Context(), email, code)
+	access, refresh, err := s.login(r.Context(), email, code, s.Places.SourceOf(r))
 	// Go idea: errors.Is checks for one known error, also when it is wrapped
 	// inside another one.
 	if errors.Is(err, errBadCode) {
@@ -251,7 +253,7 @@ func secondsToWait(recent []db.ListRecentLoginCodesRow, email, ip string) int {
 
 // login checks the code, creates the account if it is new, and returns an
 // access token and a refresh token.
-func (s Service) login(ctx context.Context, email, code string) (access, refresh string, err error) {
+func (s Service) login(ctx context.Context, email, code string, from activity.Source) (access, refresh string, err error) {
 	// Go idea: BeginFunc runs this function in a transaction. If it returns an
 	// error, everything it changed in the database is undone.
 	codeOK := false
@@ -268,7 +270,7 @@ func (s Service) login(ctx context.Context, email, code string) (access, refresh
 		if err != nil {
 			return err
 		}
-		access, refresh, err = s.startSession(ctx, q, accountID)
+		access, refresh, err = s.startSession(ctx, q, accountID, from)
 		return err
 	})
 	if err != nil {
@@ -280,12 +282,16 @@ func (s Service) login(ctx context.Context, email, code string) (access, refresh
 	return access, refresh, nil
 }
 
-// startSession logs an account in, and returns its access token and refresh token.
-func (s Service) startSession(ctx context.Context, q *db.Queries, accountID pgtype.UUID) (access, refresh string, err error) {
+// startSession logs an account in, records that, and returns its access token and
+// refresh token. q must be in the transaction that found or created the account.
+func (s Service) startSession(ctx context.Context, q *db.Queries, accountID pgtype.UUID, from activity.Source) (access, refresh string, err error) {
 	// The apps never look inside a refresh token: it is only long random text.
 	refresh = rand.Text() + rand.Text()
 	err = q.CreateSession(ctx, db.CreateSessionParams{AccountID: accountID, RefreshTokenHash: HashToken(refresh)})
 	if err != nil {
+		return "", "", err
+	}
+	if err := activity.RecordLogin(ctx, q, accountID, from); err != nil {
 		return "", "", err
 	}
 	access, err = s.accessToken(accountID.String())

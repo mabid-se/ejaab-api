@@ -105,7 +105,7 @@ func (s Service) logInWithProof(w http.ResponseWriter, r *http.Request, p *Provi
 		if err != nil {
 			return err
 		}
-		access, refresh, err = s.startSession(r.Context(), q, accountID)
+		access, refresh, err = s.startSession(r.Context(), q, accountID, s.Places.SourceOf(r))
 		return err
 	})
 	if errors.Is(err, errUseCode) {

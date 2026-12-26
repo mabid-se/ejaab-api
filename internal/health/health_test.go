@@ -20,7 +20,14 @@ func getReady(pool *pgxpool.Pool) *httptest.ResponseRecorder {
 }
 
 func TestReadyWhenTheDatabaseWorks(t *testing.T) {
-	rec := getReady(testdb.Open(t, testdb.Address(t)))
+	pool := testdb.Open(t, testdb.Address(t))
+	// Connect first. While the other tests keep Postgres busy, connecting alone can
+	// take longer than the 3 seconds that Ready waits.
+	if err := pool.Ping(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := getReady(pool)
 
 	if rec.Code != http.StatusOK {
 		t.Errorf("expected status 200, got %d", rec.Code)

@@ -21,6 +21,21 @@ type Account struct {
 	AnalyticsConsentAt pgtype.Timestamptz
 }
 
+type ActivityEvent struct {
+	ID        pgtype.UUID
+	AccountID pgtype.UUID
+	GuestID   pgtype.UUID
+	Name      string
+	Kind      string
+	Detail    pgtype.Text
+	Count     int32
+	Device    pgtype.Text
+	Country   pgtype.Text
+	City      pgtype.Text
+	ShortIp   string
+	CreatedAt pgtype.Timestamptz
+}
+
 type AdminLogin struct {
 	ID         pgtype.UUID
 	AdminID    pgtype.UUID

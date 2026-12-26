@@ -23,6 +23,8 @@ type Config struct {
 
 	GoogleClientIDs []string // empty: Google sign-in is off
 	AppleClientIDs  []string // empty: Apple sign-in is off
+
+	LocationFile string // empty: events are saved without a location
 }
 
 // Load reads the settings and checks them.
@@ -70,6 +72,8 @@ func Load() (Config, error) {
 
 		GoogleClientIDs: readList("GOOGLE_CLIENT_IDS"),
 		AppleClientIDs:  readList("APPLE_CLIENT_IDS"),
+
+		LocationFile: os.Getenv("LOCATION_FILE"),
 	}, nil
 }
 
