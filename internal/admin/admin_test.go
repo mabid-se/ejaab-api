@@ -22,6 +22,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mabid-se/ejaab-api/internal/accounts"
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
@@ -39,6 +40,8 @@ const (
 	onlyUsersURL = "/only-for-users"
 	userCodeURL  = "/api/v1/auth/email-code"
 	userLoginURL = "/api/v1/auth/email-code/verify"
+
+	userCountryURL = "/api/v1/account/country"
 )
 
 // api is the app login and the admin login with their own database and a fake
@@ -79,6 +82,7 @@ func newAPI(t *testing.T) *api {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+userCodeURL, login.RequestCode)
 	mux.HandleFunc("POST "+userLoginURL, login.VerifyCode)
+	mux.HandleFunc("PUT "+userCountryURL, login.ForUser(accounts.SetCountry(a.pool)))
 	AddRoutes(mux, login)
 	// Two endpoints that exist only here. The first needs a permission, because
 	// no real endpoint does yet. The second is for users of the app.

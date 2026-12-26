@@ -19,9 +19,10 @@ const (
 	adminAdded       = "admin_added"
 	adminRoleChanged = "admin_role_changed"
 	adminRemoved     = "admin_removed"
+	settingChanged   = "setting_changed"
 )
 
-var allActions = []string{loggedIn, adminAdded, adminRoleChanged, adminRemoved}
+var allActions = []string{loggedIn, adminAdded, adminRoleChanged, adminRemoved, settingChanged}
 
 const auditPageSize = 50
 

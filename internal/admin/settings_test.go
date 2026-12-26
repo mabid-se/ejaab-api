@@ -1,0 +1,232 @@
+package admin
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"sync"
+	"testing"
+	"time"
+)
+
+const (
+	settingsURL    = "/api/v1/admin/settings"
+	openMarketsURL = settingsURL + "/open_markets"
+)
+
+// setting is one platform setting in an answer.
+type setting struct {
+	Key, Value string
+	UpdatedAt  time.Time
+}
+
+// readOpenMarkets opens the settings and returns the only one there is today.
+func (a *api) readOpenMarkets(t *testing.T, token string) setting {
+	t.Helper()
+	res := a.call("GET", settingsURL, "Bearer "+token)
+	var got struct {
+		Data []setting
+		Meta struct{ Page, PageSize, Total int }
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || res.Code != http.StatusOK {
+		t.Fatalf("expected 200 and settings, got %d %s", res.Code, res.Body)
+	}
+	if len(got.Data) != 1 || got.Data[0].Key != "open_markets" ||
+		got.Meta.Page != 1 || got.Meta.PageSize != 1 || got.Meta.Total != 1 {
+		t.Fatalf("expected only open_markets, got %s", res.Body)
+	}
+	return got.Data[0]
+}
+
+func TestAnAdminSeesEachSettingWithItsLastChange(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	changed := time.Date(2026, 12, 1, 9, 30, 0, 0, time.UTC)
+	a.exec(t, "UPDATE settings SET updated_at = $1", changed)
+
+	expectJSON(t, a.call("GET", settingsURL, "Bearer "+token), http.StatusOK,
+		`{"data":[{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":1,"total":1}}`)
+}
+
+func TestACountryThatAnAdminOpensCanBeChosenAtOnce(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	res := a.post(userLoginURL, "email", "hafsa@example.com", "code", a.ask(t, userCodeURL, "hafsa@example.com"))
+	var hafsa struct{ AccessToken string }
+	if err := json.Unmarshal(res.Body.Bytes(), &hafsa); err != nil || hafsa.AccessToken == "" {
+		t.Fatalf("expected an app token, got %d %s", res.Code, res.Body)
+	}
+	chooseUK := func() *httptest.ResponseRecorder {
+		return a.send("PUT", userCountryURL, "Bearer "+hafsa.AccessToken, `{"country":"GB"}`)
+	}
+	expectError(t, chooseUK(), http.StatusBadRequest, "country", "Ejaab is not available in your country yet.")
+	before := a.readOpenMarkets(t, token)
+
+	saved := a.send("PUT", openMarketsURL, "Bearer "+token, `{"value":"PK,GB"}`)
+
+	after := a.readOpenMarkets(t, token)
+	if after.Value != "PK,GB" || !after.UpdatedAt.After(before.UpdatedAt) {
+		t.Errorf("expected PK,GB and a later time than %v, got %+v", before.UpdatedAt, after)
+	}
+	expectJSON(t, saved, http.StatusOK,
+		`{"key":"open_markets","value":"PK,GB","updatedAt":"`+after.UpdatedAt.Format(time.RFC3339Nano)+`"}`)
+	if res := chooseUK(); res.Code != http.StatusNoContent {
+		t.Errorf("expected 204, got %d %s", res.Code, res.Body)
+	}
+}
+
+// saveOpenMarkets changes the setting and expects that to work.
+func (a *api) saveOpenMarkets(t *testing.T, token, value string) {
+	t.Helper()
+	res := a.send("PUT", openMarketsURL, "Bearer "+token, `{"value":"`+value+`"}`)
+	if res.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d %s", res.Code, res.Body)
+	}
+}
+
+func TestAChangedSettingIsInTheAuditLog(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+
+	a.saveOpenMarkets(t, token, "PK,GB")
+
+	got := a.readLog(t, token, "?action=setting_changed")
+	if len(got.Data) != 1 {
+		t.Fatalf("expected 1 entry, got %+v", got)
+	}
+	expectEntry(t, got.Data[0], "sana@example.com", "setting_changed", "open_markets", "PK", "PK,GB")
+}
+
+func TestABadlyWrittenSettingIsRefused(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	before := a.readOpenMarkets(t, token)
+
+	for _, body := range []string{
+		`{}`, `{"value":""}`, `{"value":"Pakistan"}`, `{"value":"pk"}`, `{"value":"PK,,GB"}`, `{"value":"PK, GB"}`, `{"value":"PK\n"}`,
+	} {
+		expectError(t, a.send("PUT", openMarketsURL, "Bearer "+token, body),
+			http.StatusBadRequest, "value", "Please enter at least one country code, such as PK,GB.")
+	}
+	expectError(t, a.send("PUT", openMarketsURL, "Bearer "+token, `{"value":["PK"]}`),
+		http.StatusBadRequest, "", "The request could not be read.")
+
+	a.expectNothingChanged(t, token, before)
+}
+
+// expectNothingChanged checks that the setting is as before, with an empty log.
+func (a *api) expectNothingChanged(t *testing.T, token string, before setting) {
+	t.Helper()
+	if after := a.readOpenMarkets(t, token); after != before {
+		t.Errorf("expected %+v, got %+v", before, after)
+	}
+	if got := a.readLog(t, token, ""); len(got.Data) != 0 {
+		t.Errorf("expected an empty log, got %+v", got.Data)
+	}
+}
+
+func TestSavingTheSameValueChangesNothing(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	before := a.readOpenMarkets(t, token)
+
+	a.saveOpenMarkets(t, token, "PK")
+
+	a.expectNothingChanged(t, token, before)
+}
+
+func TestTwoChangesAtTheSameMomentAreBothInTheLog(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.addAdmins(t, "bilal", "admin")
+	sana, bilal := a.logIn(t, "sana@example.com"), a.logIn(t, "bilal@example.com")
+
+	for range 30 { // the requests must overlap, so one try could miss a mistake
+		a.exec(t, "DELETE FROM audit_log")
+		a.exec(t, "UPDATE settings SET value = 'PK'")
+
+		var group sync.WaitGroup
+		for token, body := range map[string]string{sana: `{"value":"PK,GB"}`, bilal: `{"value":"PK,AE"}`} {
+			group.Go(func() {
+				if res := a.send("PUT", openMarketsURL, "Bearer "+token, body); res.Code != http.StatusOK {
+					t.Errorf("expected 200, got %d %s", res.Code, res.Body)
+				}
+			})
+		}
+		group.Wait()
+
+		got := a.readLog(t, sana, "").Data // the newest first
+		if len(got) != 2 {
+			t.Fatalf("expected 2 entries, got %+v", got)
+		}
+		if *got[1].OldValue != "PK" || *got[0].OldValue != *got[1].NewValue || *got[0].NewValue != a.readOpenMarkets(t, sana).Value {
+			t.Fatalf("expected one change after the other, got %s to %s, then %s to %s",
+				*got[1].OldValue, *got[1].NewValue, *got[0].OldValue, *got[0].NewValue)
+		}
+	}
+}
+
+func TestAnUnknownSettingCannotBeChanged(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	before := a.readOpenMarkets(t, token)
+
+	for _, value := range []string{"PK", ""} {
+		expectError(t, a.send("PUT", settingsURL+"/no_such_setting", "Bearer "+token, `{"value":"`+value+`"}`),
+			http.StatusNotFound, "", "Setting not found.")
+	}
+
+	a.expectNothingChanged(t, token, before)
+}
+
+func TestOnlySuperAdminsAndAdminsManageSettings(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.addAdmins(t, "omar", "moderator")
+	sana, omar := a.logIn(t, "sana@example.com"), a.logIn(t, "omar@example.com")
+	before := a.readOpenMarkets(t, sana)
+
+	for _, role := range []string{"senior_moderator", "moderator", "verification_officer", "support"} {
+		a.exec(t, "UPDATE admin_users SET role = $1 WHERE email = 'omar@example.com'", role)
+		expectError(t, a.call("GET", settingsURL, "Bearer "+omar), http.StatusForbidden, "", notAllowed)
+		expectError(t, a.send("PUT", openMarketsURL, "Bearer "+omar, `{"value":"PK,GB"}`), http.StatusForbidden, "", notAllowed)
+	}
+	expectError(t, a.call("GET", settingsURL, ""), http.StatusUnauthorized, "", logInAgain)
+	expectError(t, a.send("PUT", openMarketsURL, "", `{"value":"PK,GB"}`), http.StatusUnauthorized, "", logInAgain)
+	a.expectNothingChanged(t, sana, before)
+
+	a.exec(t, "UPDATE admin_users SET role = 'admin' WHERE email = 'omar@example.com'")
+	a.saveOpenMarkets(t, omar, "PK,GB")
+	if got := a.readOpenMarkets(t, omar); got.Value != "PK,GB" {
+		t.Errorf("expected PK,GB, got %+v", got)
+	}
+}
+
+func TestASettingThatCannotBeSavedInTheLogDoesNotChange(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	before := a.readOpenMarkets(t, token)
+	a.exec(t, `CREATE FUNCTION refuse() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE 'refused by the test'; END $$`)
+	a.exec(t, "CREATE TRIGGER refuse BEFORE INSERT ON audit_log FOR EACH STATEMENT EXECUTE FUNCTION refuse()")
+
+	res := a.send("PUT", openMarketsURL, "Bearer "+token, `{"value":"PK,GB"}`)
+
+	expectError(t, res, http.StatusInternalServerError, "", "Something went wrong. Please try again.")
+	a.expectNothingChanged(t, token, before)
+}
+
+func TestAFailedSettingsReadIsReported(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	a.exec(t, "ALTER TABLE settings RENAME TO settings_away") // so only the settings fail, not the login check
+
+	expectError(t, a.call("GET", settingsURL, "Bearer "+token), http.StatusInternalServerError, "", "Something went wrong. Please try again.")
+}

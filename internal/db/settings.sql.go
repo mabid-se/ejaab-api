@@ -9,6 +9,25 @@ import (
 	"context"
 )
 
+const changeSetting = `-- name: ChangeSetting :one
+UPDATE settings SET value = $2, updated_at = clock_timestamp() WHERE key = $1
+RETURNING key, value, updated_at
+`
+
+type ChangeSettingParams struct {
+	Key   string
+	Value string
+}
+
+// clock_timestamp() is the moment of the change. now() would be the start of the
+// transaction, which can be earlier if it had to wait for another one.
+func (q *Queries) ChangeSetting(ctx context.Context, arg ChangeSettingParams) (Setting, error) {
+	row := q.db.QueryRow(ctx, changeSetting, arg.Key, arg.Value)
+	var i Setting
+	err := row.Scan(&i.Key, &i.Value, &i.UpdatedAt)
+	return i, err
+}
+
 const getSetting = `-- name: GetSetting :one
 SELECT value FROM settings WHERE key = $1
 `
@@ -18,4 +37,41 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
 	var value string
 	err := row.Scan(&value)
 	return value, err
+}
+
+const listSettings = `-- name: ListSettings :many
+SELECT key, value, updated_at FROM settings ORDER BY key
+`
+
+func (q *Queries) ListSettings(ctx context.Context) ([]Setting, error) {
+	rows, err := q.db.Query(ctx, listSettings)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Setting
+	for rows.Next() {
+		var i Setting
+		if err := rows.Scan(&i.Key, &i.Value, &i.UpdatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockSetting = `-- name: LockSetting :one
+SELECT key, value, updated_at FROM settings WHERE key = $1 FOR UPDATE
+`
+
+// FOR UPDATE makes changes to the same setting wait for each other, so each one
+// sees the value that the last one saved.
+func (q *Queries) LockSetting(ctx context.Context, key string) (Setting, error) {
+	row := q.db.QueryRow(ctx, lockSetting, key)
+	var i Setting
+	err := row.Scan(&i.Key, &i.Value, &i.UpdatedAt)
+	return i, err
 }

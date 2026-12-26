@@ -1,6 +1,6 @@
 # M1-18: Settings screen
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -70,3 +70,18 @@ Log the cause of a `500`.
 | ------------ | ------------------------------------------------ | --------------------------------- |
 | AC-1 to AC-8 | HTTP with the local database; AC-6 sends both together | `internal/admin/settings_test.go` |
 | Real use     | Owner adds and removes a country on `ejaab-dev`  | By hand                           |
+
+Results on 2026-12-27. Each test was seen failing first, then passing, except where noted:
+
+| Criterion              | Failed with                                                        | Now         |
+| ---------------------- | ------------------------------------------------------------------ | ----------- |
+| AC-1, AC-2             | `404`                                                              | pass        |
+| AC-3                   | The audit log did not know `setting_changed`                       | pass        |
+| AC-4                   | `200`, and the bad value was saved                                 | pass        |
+| AC-5                   | A new change time                                                  | pass        |
+| AC-6                   | No entries. Also failed when the lock was removed on purpose       | pass        |
+| AC-7                   | `500`                                                              | pass        |
+| AC-8                   | Passed at once. Failed when the permission was removed on purpose  | pass        |
+| Entry can't be saved   | `200`, and the setting changed                                     | pass        |
+| Settings can't be read | Passed at once                                                     | pass        |
+| Real use               | Owner, on `ejaab-dev`                                              | not yet run |

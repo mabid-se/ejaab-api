@@ -17,6 +17,7 @@ Update this file at the end of every slice.
 - **M1-14:** Admin roles. Six roles with a fixed permission table, the check that protects admin endpoints, and `GET /api/v1/admin/me`. Not yet tried on `ejaab-dev`: run `goose up` first.
 - **M1-16:** Admin users. A Super Admin lists, adds and removes admins and changes their roles. Not yet tried on `ejaab-dev`.
 - **M1-15:** Audit log. Admin logins and changes to admins are recorded, and Super Admins and Admins can search the record. Not yet tried on `ejaab-dev`: run `goose up` first.
+- **M1-18:** Settings screen (the API part). Super Admins and Admins see and change the open markets, and each change is in the audit log. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -24,11 +25,10 @@ Do these in order. For each slice, publish the endpoints in `openapi.yaml` befor
 
 The rest of M1, one new session per slice, in this order:
 
-1. M1-18 Settings screen
-2. M1-07 Google sign-in
-3. M1-08 Apple sign-in
-4. M1-20 Analytics consent (before M1-19, so nothing is recorded without a consent check)
-5. M1-19 Event recording
+1. M1-07 Google sign-in
+2. M1-08 Apple sign-in
+3. M1-20 Analytics consent (before M1-19, so nothing is recorded without a consent check)
+4. M1-19 Event recording
 
 ## Owner steps at the end of M1
 
@@ -39,6 +39,7 @@ The owner does these once, after the last slice (agreed 2026-12-27). At the end 
 3. M1-16: add, change, remove and re-add an admin.
 4. M1-15: open the audit log and check that the login and those changes are there.
 5. M1-15: in the master `ADMIN_DASHBOARD.md` §2, add a row for `view_audit_log` (Super Admin and Admin).
+6. M1-18: change the open markets from `PK` to `PK,GB` and back to `PK`, then check that both changes are in the audit log.
 
 ## Waiting
 

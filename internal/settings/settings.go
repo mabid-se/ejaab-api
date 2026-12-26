@@ -13,6 +13,15 @@ import (
 // countryList matches two-letter codes in capitals with commas between: PK,GB
 var countryList = regexp.MustCompile(`^[A-Z]{2}(,[A-Z]{2})*$`)
 
+// Problem says what is wrong with a new value, or "" if it can be saved. Every
+// new setting needs its check here.
+func Problem(key, value string) string {
+	if key == "open_markets" && !countryList.MatchString(value) {
+		return "Please enter at least one country code, such as PK,GB."
+	}
+	return ""
+}
+
 // OpenMarkets returns the countries where people can register, e.g. ["PK"].
 // If the setting can't be read it returns an error and no countries, so nobody
 // can register by mistake.
