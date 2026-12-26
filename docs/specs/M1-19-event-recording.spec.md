@@ -1,6 +1,6 @@
 # M1-19: Event recording
 
-Status: draft
+Status: approved
 
 ## Goal
 

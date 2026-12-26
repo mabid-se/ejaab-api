@@ -556,6 +556,74 @@ paths:
           $ref: "#/components/responses/NotLoggedIn"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/events:
+    post:
+      operationId: recordEvents
+      summary: Record what a user or website visitor does
+      description: >-
+        Send events within about a minute, because the server uses its own time.
+        For a logged-in user, send the access token: their events are saved only
+        if they allowed analytics, and the answer is the same either way. For a
+        website visitor, send no token but a "guestId". Send a useful User-Agent,
+        such as "Ejaab/1.0.0 (Android 15; Pixel 8)". Sign-ups and logins are
+        recorded by the server itself.
+      security:
+        - accessToken: []
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                guestId:
+                  description: >-
+                    Only for website visitors. A random ID that the website
+                    creates after the visitor agrees to analytics, and deletes if
+                    they change their mind. Ignored when there is a token
+                  type: string
+                  format: uuid
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [name]
+                    properties:
+                      name:
+                        type: string
+                        enum: [app_opened, screen_viewed, action_done]
+                        example: screen_viewed
+                      detail:
+                        description: >-
+                          The screen or the action. Required for screen_viewed and
+                          action_done, and not allowed for app_opened. Never a
+                          name, an ID or text the user typed
+                        type: string
+                        pattern: "^[a-z0-9-]{1,50}$"
+                        example: home
+      responses:
+        "204":
+          description: Received
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          description: >-
+            The access token is wrong or expired, or there is neither a token nor
+            a guest ID. With a token, refresh once and repeat the request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 401
+                message: Please log in again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/v1/admin/auth/email-code:
     post:
       operationId: requestAdminEmailCode
