@@ -13,6 +13,8 @@ curl http://localhost:8080/health/ready   # also checks the database
 go test ./...                             # run every test
 ```
 
+To read and try the endpoints in the browser, put `API_DOCS=true` in `.env`, restart the server and open http://localhost:8080/api/docs. "Try it out" sends real requests: they change the database in your `.env` and send real emails.
+
 The tests need a local Postgres and `TEST_DATABASE_URL` (see `.env.example`). They refuse to use any other computer's database.
 
 ## Database
@@ -55,6 +57,7 @@ docker compose down                 # stop
 | `internal/health/`           | `GET /health/ready`                                                                 |
 | `internal/auth/`             | Sign-up and login with an emailed code, refresh, logout, and the access token check |
 | `internal/admin/`            | Admin login with an emailed code and an authenticator app, and logout               |
+| `internal/apidocs/`          | The Swagger page at `/api/docs`, only when `API_DOCS=true`                          |
 | `internal/notify/`           | Sends emails through Resend                                                         |
 | `internal/settings/`         | Platform settings read from the database, e.g. the open markets                     |
 | `internal/testdb/`           | Gives each test its own temporary local database, never Neon                        |

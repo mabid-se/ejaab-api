@@ -85,3 +85,16 @@ func TestGoodSettingsAreAccepted(t *testing.T) {
 		t.Error("the login settings were not read")
 	}
 }
+
+func TestOnlyTrueSwitchesTheSwaggerPageOn(t *testing.T) {
+	for value, want := range map[string]bool{"true": true, "": false, "false": false, "1": false, "yes": false} {
+		setGoodSettings(t)
+		t.Setenv("API_DOCS", value)
+
+		cfg, err := Load()
+
+		if err != nil || cfg.APIDocs != want {
+			t.Errorf("API_DOCS=%q: expected %v, got %v %v", value, want, cfg.APIDocs, err)
+		}
+	}
+}
