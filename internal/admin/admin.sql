@@ -33,3 +33,7 @@ VALUES ($1, $2, now() + interval '12 hours') RETURNING expires_at;
 
 -- name: DeleteAdminSession :exec
 DELETE FROM admin_sessions WHERE token_hash = $1;
+
+-- name: GetLoggedInAdmin :one
+SELECT email, role FROM admin_sessions JOIN admin_users ON admin_users.id = admin_id
+WHERE token_hash = $1 AND expires_at > now() AND deleted_at IS NULL;

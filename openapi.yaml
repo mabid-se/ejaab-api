@@ -560,6 +560,41 @@ paths:
           description: Logged out. The same answer if it was already logged out
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/admin/me:
+    get:
+      operationId: getAdminMe
+      summary: Read who is logged in to the admin dashboard, and what they may do
+      description: >-
+        For every logged-in admin. Use "permissions" to show or hide menus and
+        buttons. The API still checks every request itself. A changed role counts
+        from the next request, without a new login.
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: The logged-in admin
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [email, role, permissions]
+                properties:
+                  email:
+                    type: string
+                    format: email
+                    example: omar@example.com
+                  role:
+                    $ref: "#/components/schemas/AdminRole"
+                  permissions:
+                    description: Everything this role may do
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminPermission"
+                    example: [view_users]
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "500":
+          $ref: "#/components/responses/ServerError"
 components:
   securitySchemes:
     accessToken:
@@ -589,6 +624,18 @@ components:
       description: >-
         The access token is missing, expired or wrong, or the account is deleted.
         Refresh once and repeat the request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 401
+            message: Please log in again.
+            errors: []
+    AdminNotLoggedIn:
+      description: >-
+        The admin token is missing, unknown, logged out or over 12 hours old, or
+        the admin was removed. It can't be renewed: go back to the login
       content:
         application/json:
           schema:
@@ -635,6 +682,31 @@ components:
             message: We could not send the email. Please try again.
             errors: []
   schemas:
+    AdminRole:
+      type: string
+      enum: [super_admin, admin, senior_moderator, moderator, verification_officer, support]
+      example: support
+    AdminPermission:
+      description: >-
+        "warn_users" includes 7-day restrictions, and "ban_users" includes 30-day
+        suspensions
+      type: string
+      enum:
+        - view_id_documents
+        - review_identity
+        - review_profiles
+        - view_reported_chats
+        - view_sect_reports
+        - warn_users
+        - ban_users
+        - review_appeals
+        - view_user_activity
+        - view_users
+        - open_safety_archive
+        - manage_settings
+        - manage_option_lists
+        - hard_delete
+        - manage_admins
     # Every error from every endpoint looks like this.
     Error:
       type: object

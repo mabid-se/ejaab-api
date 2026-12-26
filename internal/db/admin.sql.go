@@ -126,6 +126,23 @@ func (q *Queries) GetAdminLogin(ctx context.Context, tokenHash []byte) (GetAdmin
 	return i, err
 }
 
+const getLoggedInAdmin = `-- name: GetLoggedInAdmin :one
+SELECT email, role FROM admin_sessions JOIN admin_users ON admin_users.id = admin_id
+WHERE token_hash = $1 AND expires_at > now() AND deleted_at IS NULL
+`
+
+type GetLoggedInAdminRow struct {
+	Email string
+	Role  string
+}
+
+func (q *Queries) GetLoggedInAdmin(ctx context.Context, tokenHash []byte) (GetLoggedInAdminRow, error) {
+	row := q.db.QueryRow(ctx, getLoggedInAdmin, tokenHash)
+	var i GetLoggedInAdminRow
+	err := row.Scan(&i.Email, &i.Role)
+	return i, err
+}
+
 const saveAppCodeUse = `-- name: SaveAppCodeUse :exec
 UPDATE admin_users SET totp_key = $2, totp_last_step = $3 WHERE id = $1
 `

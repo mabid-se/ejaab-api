@@ -41,6 +41,7 @@ type AdminUser struct {
 	TotpLastStep int64
 	CreatedAt    pgtype.Timestamptz
 	DeletedAt    pgtype.Timestamptz
+	Role         string
 }
 
 type Candidate struct {

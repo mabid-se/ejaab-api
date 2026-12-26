@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/base32"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -17,9 +18,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/auth"
+	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
@@ -30,6 +34,9 @@ const (
 	verifyURL    = "/api/v1/admin/auth/email-code/verify"
 	appCodeURL   = "/api/v1/admin/auth/authenticator/verify"
 	logoutURL    = "/api/v1/admin/auth/logout"
+	meURL        = "/api/v1/admin/me"
+	banURL       = "/only-for-admins-who-may-ban"
+	onlyUsersURL = "/only-for-users"
 	userCodeURL  = "/api/v1/auth/email-code"
 	userLoginURL = "/api/v1/auth/email-code/verify"
 )
@@ -42,6 +49,7 @@ type api struct {
 	mu      sync.Mutex // protects codes when requests arrive together
 	codes   []string   // every code that was emailed
 	down    bool       // true makes the email server fail
+	bans    int        // how often the ban endpoint did its work
 }
 
 var sixDigits = regexp.MustCompile(`\b[0-9]{6}\b`)
@@ -72,8 +80,14 @@ func newAPI(t *testing.T) *api {
 	mux.HandleFunc("POST "+userCodeURL, login.RequestCode)
 	mux.HandleFunc("POST "+userLoginURL, login.VerifyCode)
 	AddRoutes(mux, login)
+	// Two endpoints that exist only here. The first needs a permission, because
+	// no real endpoint does yet. The second is for users of the app.
+	mux.HandleFunc("POST "+banURL, service{login}.requires(banUsers,
+		func(w http.ResponseWriter, r *http.Request, admin db.GetLoggedInAdminRow) { a.bans++ }))
+	mux.HandleFunc("GET "+onlyUsersURL, login.ForUser(
+		func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {}))
 	a.handler = httpx.Wrap(mux)
-	a.exec(t, "INSERT INTO admin_users (email) VALUES ('sana@example.com')")
+	a.exec(t, "INSERT INTO admin_users (email, role) VALUES ('sana@example.com', 'super_admin')")
 	return a
 }
 
@@ -149,7 +163,7 @@ func expectError(t *testing.T, res *httptest.ResponseRecorder, status int, field
 func TestOnlyAnAdminIsEmailedACodeButTheAnswerIsTheSame(t *testing.T) {
 	t.Parallel()
 	a := newAPI(t)
-	a.exec(t, "INSERT INTO admin_users (email, deleted_at) VALUES ('omar@example.com', now())")
+	a.exec(t, "INSERT INTO admin_users (email, role, deleted_at) VALUES ('omar@example.com', 'moderator', now())")
 
 	// ask checks that everyone gets exactly the same answer.
 	if a.ask(t, codeURL, "SANA@example.com") == "" {
@@ -597,25 +611,20 @@ func TestLogsHoldNoPrivateData(t *testing.T) {
 	code := phone(t, first.Setup.Key, 0)
 	token := a.enterAppCode(t, first.LoginToken, code)
 
-	if !strings.Contains(logs.String(), "login code not sent") {
-		t.Error("expected the failed email in the log")
+	a.expectOK(t, token)
+	a.pool.Close()
+	a.call("GET", meURL, "Bearer "+token)
+
+	for _, cause := range []string{"login code not sent", "admin token not checked"} {
+		if !strings.Contains(logs.String(), cause) {
+			t.Errorf("expected %q in the log", cause)
+		}
 	}
 	for _, private := range []string{"sana", a.codes[0], first.LoginToken, first.Setup.Key, code, token} {
 		if strings.Contains(logs.String(), private) {
 			t.Errorf("%q must not be in the log", private)
 		}
 	}
-}
-
-// logout logs out with this Authorization header.
-func (a *api) logout(authorization string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest("POST", logoutURL, nil)
-	if authorization != "" {
-		req.Header.Set("Authorization", authorization)
-	}
-	rec := httptest.NewRecorder()
-	a.handler.ServeHTTP(rec, req)
-	return rec
 }
 
 func TestLoggingOutDeletesOnlyThisAdminToken(t *testing.T) {
@@ -628,19 +637,15 @@ func TestLoggingOutDeletesOnlyThisAdminToken(t *testing.T) {
 
 	// The second time, the token is already logged out.
 	for _, header := range []string{"Bearer " + token, "Bearer " + token, "Bearer unknown", ""} {
-		res := a.logout(header)
+		res := a.call("POST", logoutURL, header)
 		if res.Code != http.StatusNoContent || res.Body.Len() != 0 {
 			t.Errorf("expected 204 and no body, got %d %s", res.Code, res.Body)
 		}
 	}
 
-	// No endpoint checks the admin token until M1-14, so look in the database.
-	const find = "SELECT count(*) FROM admin_sessions WHERE token_hash = sha256(convert_to($1, 'UTF8'))"
-	if a.count(t, find, token) != 0 {
-		t.Error("the token still works after logout")
-	}
-	if a.count(t, find, other) != 1 {
-		t.Error("the other login must stay")
+	expectError(t, a.call("GET", meURL, "Bearer "+token), http.StatusUnauthorized, "", logInAgain)
+	if res := a.call("GET", meURL, "Bearer "+other); res.Code != http.StatusOK {
+		t.Errorf("the other login must stay, got %d %s", res.Code, res.Body)
 	}
 }
 
@@ -649,5 +654,200 @@ func TestAFailedAdminLogoutIsReported(t *testing.T) {
 	a := newAPI(t)
 	a.pool.Close()
 
-	expectError(t, a.logout("Bearer any"), http.StatusInternalServerError, "", "Something went wrong. Please try again.")
+	expectError(t, a.call("POST", logoutURL, "Bearer any"), http.StatusInternalServerError, "", "Something went wrong. Please try again.")
+}
+
+func TestAnAdminNeedsAKnownRole(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	for name, sql := range map[string]string{
+		"no role":      "INSERT INTO admin_users (email) VALUES ('omar@example.com')",
+		"empty role":   "INSERT INTO admin_users (email, role) VALUES ('omar@example.com', NULL)",
+		"unknown role": "INSERT INTO admin_users (email, role) VALUES ('omar@example.com', 'owner')",
+	} {
+		// 23502 is Postgres's code for a missing value, 23514 for a failed CHECK.
+		var refused *pgconn.PgError
+		_, err := a.pool.Exec(t.Context(), sql)
+		if !errors.As(err, &refused) || (refused.Code != "23502" && refused.Code != "23514") {
+			t.Errorf("%s: expected the database to refuse it, got %v", name, err)
+		}
+	}
+}
+
+// logIn gives an admin a token without the two login steps, which have their
+// own tests.
+func (a *api) logIn(t *testing.T, email string) string {
+	t.Helper()
+	token := "token-of-" + email
+	a.exec(t, `INSERT INTO admin_sessions (admin_id, token_hash, expires_at)
+		SELECT id, sha256(convert_to($1, 'UTF8')), now() + interval '12 hours' FROM admin_users WHERE email = $2`, token, email)
+	return token
+}
+
+// call sends a request without a body and with this Authorization header.
+func (a *api) call(method, url, authorization string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, url, nil)
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
+	rec := httptest.NewRecorder()
+	a.handler.ServeHTTP(rec, req)
+	return rec
+}
+
+// expectMe checks the whole answer of GET /api/v1/admin/me.
+func (a *api) expectMe(t *testing.T, token, email, role string, permissions ...string) {
+	t.Helper()
+	res := a.call("GET", meURL, "Bearer "+token)
+	want, _ := json.Marshal(map[string]any{"email": email, "role": role, "permissions": permissions})
+	if got := strings.TrimSpace(res.Body.String()); res.Code != http.StatusOK || got != string(want) {
+		t.Errorf("expected 200 %s, got %d %s", want, res.Code, got)
+	}
+}
+
+func TestASuperAdminSeesWhoTheyAreAndEveryPermission(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	first := a.enterCode(t)
+	token := a.enterAppCode(t, first.LoginToken, phone(t, first.Setup.Key, 0)) // a real login
+
+	a.expectMe(t, token, "sana@example.com", "super_admin",
+		"view_id_documents", "review_identity", "review_profiles", "view_reported_chats", "view_sect_reports",
+		"warn_users", "ban_users", "review_appeals", "view_user_activity", "view_users", "open_safety_archive",
+		"manage_settings", "manage_option_lists", "hard_delete", "manage_admins")
+}
+
+func TestEachRoleHasExactlyItsPermissions(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	// Written out by hand from the table in the spec, column by column.
+	for role, permissions := range map[string][]string{
+		"super_admin": {"view_id_documents", "review_identity", "review_profiles", "view_reported_chats",
+			"view_sect_reports", "warn_users", "ban_users", "review_appeals", "view_user_activity", "view_users",
+			"open_safety_archive", "manage_settings", "manage_option_lists", "hard_delete", "manage_admins"},
+		"admin": {"view_id_documents", "review_identity", "review_profiles", "view_reported_chats",
+			"view_sect_reports", "warn_users", "ban_users", "review_appeals", "view_user_activity", "view_users",
+			"open_safety_archive", "manage_settings", "manage_option_lists"},
+		"senior_moderator": {"review_profiles", "view_reported_chats", "view_sect_reports", "warn_users",
+			"ban_users", "review_appeals", "view_user_activity", "view_users", "open_safety_archive"},
+		"moderator":            {"review_profiles", "view_reported_chats", "warn_users", "view_user_activity", "view_users"},
+		"verification_officer": {"view_id_documents", "review_identity", "view_users"},
+		"support":              {"view_users"},
+	} {
+		a.exec(t, "UPDATE admin_users SET role = $1", role)
+		a.expectMe(t, token, "sana@example.com", role, permissions...)
+	}
+}
+
+const (
+	notAllowed = "You do not have permission to do this."
+	logInAgain = "Please log in again."
+)
+
+func TestOnlyARoleWithThePermissionCanBan(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.exec(t, "INSERT INTO admin_users (email, role) VALUES ('omar@example.com', 'moderator')")
+
+	expectError(t, a.call("POST", banURL, "Bearer "+a.logIn(t, "omar@example.com")), http.StatusForbidden, "", notAllowed)
+	if a.bans != 0 {
+		t.Error("a moderator banned somebody")
+	}
+
+	res := a.call("POST", banURL, "Bearer "+a.logIn(t, "sana@example.com"))
+	if res.Code != http.StatusOK || a.bans != 1 {
+		t.Errorf("expected a super admin to ban once, got %d and %d bans", res.Code, a.bans)
+	}
+}
+
+func TestAChangedRoleCountsFromTheNextRequest(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.exec(t, "INSERT INTO admin_users (email, role) VALUES ('omar@example.com', 'senior_moderator')")
+	token := a.logIn(t, "omar@example.com")
+	if res := a.call("POST", banURL, "Bearer "+token); res.Code != http.StatusOK {
+		t.Fatalf("expected a senior moderator to ban, got %d %s", res.Code, res.Body)
+	}
+
+	a.exec(t, "UPDATE admin_users SET role = 'support' WHERE email = 'omar@example.com'")
+
+	expectError(t, a.call("POST", banURL, "Bearer "+token), http.StatusForbidden, "", notAllowed)
+	a.expectMe(t, token, "omar@example.com", "support", "view_users")
+}
+
+func TestARemovedAdminIsRefusedAtOnce(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	a.expectOK(t, token)
+
+	a.exec(t, "UPDATE admin_users SET deleted_at = now()")
+
+	a.expectLogInAgain(t, "Bearer "+token)
+}
+
+func TestAnAdminTokenThatCannotBeUsedIsRefused(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	for _, header := range []string{"", "Bearer ", "Bearer unknown", token} { // the last one has no "Bearer"
+		a.expectLogInAgain(t, header)
+	}
+
+	a.exec(t, "UPDATE admin_sessions SET expires_at = expires_at - interval '11 hours 59 minutes'")
+	a.expectOK(t, token)
+	a.exec(t, "UPDATE admin_sessions SET expires_at = expires_at - interval '1 minute'")
+	a.expectLogInAgain(t, "Bearer "+token)
+}
+
+func TestAppAndAdminTokensDoNotWorkForEachOther(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	res := a.post(userLoginURL, "email", "hafsa@example.com", "code", a.ask(t, userCodeURL, "hafsa@example.com"))
+	var hafsa struct{ AccessToken, RefreshToken string }
+	if err := json.Unmarshal(res.Body.Bytes(), &hafsa); err != nil || hafsa.AccessToken == "" || hafsa.RefreshToken == "" {
+		t.Fatalf("expected app tokens, got %d %s", res.Code, res.Body)
+	}
+	if res := a.call("GET", onlyUsersURL, "Bearer "+hafsa.AccessToken); res.Code != http.StatusOK {
+		t.Fatalf("the app token must work in the app, got %d", res.Code)
+	}
+
+	a.expectLogInAgain(t, "Bearer "+hafsa.AccessToken)
+	a.expectLogInAgain(t, "Bearer "+hafsa.RefreshToken)
+
+	admin := a.logIn(t, "sana@example.com")
+	expectError(t, a.call("GET", onlyUsersURL, "Bearer "+admin), http.StatusUnauthorized, "", logInAgain)
+}
+
+func TestAnAdminIsNotLetInWhenTheDatabaseIsDown(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	a.pool.Close()
+
+	for method, url := range map[string]string{"GET": meURL, "POST": banURL} {
+		expectError(t, a.call(method, url, "Bearer any"), http.StatusInternalServerError, "", "Something went wrong. Please try again.")
+	}
+	if a.bans != 0 {
+		t.Error("the endpoint did its work")
+	}
+}
+
+// expectOK checks that the token still opens an admin endpoint.
+func (a *api) expectOK(t *testing.T, token string) {
+	t.Helper()
+	if res := a.call("GET", meURL, "Bearer "+token); res.Code != http.StatusOK {
+		t.Errorf("expected 200, got %d %s", res.Code, res.Body)
+	}
+}
+
+// expectLogInAgain checks that both kinds of admin endpoint refuse this header.
+func (a *api) expectLogInAgain(t *testing.T, authorization string) {
+	t.Helper()
+	bans := a.bans
+	expectError(t, a.call("GET", meURL, authorization), http.StatusUnauthorized, "", logInAgain)
+	expectError(t, a.call("POST", banURL, authorization), http.StatusUnauthorized, "", logInAgain)
+	if a.bans != bans {
+		t.Error("the endpoint did its work")
+	}
 }
