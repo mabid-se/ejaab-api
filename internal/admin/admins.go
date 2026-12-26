@@ -49,7 +49,7 @@ func (s service) listAdmins(w http.ResponseWriter, r *http.Request, _ db.GetLogg
 }
 
 // addAdmin answers POST /api/v1/admin/admins.
-func (s service) addAdmin(w http.ResponseWriter, r *http.Request, _ db.GetLoggedInAdminRow) {
+func (s service) addAdmin(w http.ResponseWriter, r *http.Request, caller db.GetLoggedInAdminRow) {
 	var body struct{ Email, Role string }
 	if !httpx.ReadJSON(w, r, &body) {
 		return
@@ -75,7 +75,12 @@ func (s service) addAdmin(w http.ResponseWriter, r *http.Request, _ db.GetLogged
 		if err := q.DeleteAdminLogins(r.Context(), row.ID); err != nil {
 			return err
 		}
-		return q.DeleteAdminSessions(r.Context(), row.ID)
+		if err := q.DeleteAdminSessions(r.Context(), row.ID); err != nil {
+			return err
+		}
+		return q.AddAuditEntry(r.Context(), db.AddAuditEntryParams{
+			AdminID: caller.ID, Action: adminAdded, Target: row.Email, NewValue: row.Role,
+		})
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.WriteFieldError(w, "email", "This person is already an admin.")
@@ -100,9 +105,21 @@ func (s service) changeRole(w http.ResponseWriter, r *http.Request, caller db.Ge
 	}
 	var changed adminJSON
 	ok := s.changeAdmin(w, r, caller, func(q *db.Queries, id pgtype.UUID) error {
+		oldRole, err := q.GetAdminRole(r.Context(), id)
+		if err != nil {
+			return err
+		}
 		row, err := q.ChangeAdminRole(r.Context(), db.ChangeAdminRoleParams{ID: id, Role: body.Role})
+		if err != nil {
+			return err
+		}
 		changed = adminJSON(row)
-		return err
+		if row.Role == oldRole {
+			return nil // nothing changed, so there is nothing to record
+		}
+		return q.AddAuditEntry(r.Context(), db.AddAuditEntryParams{
+			AdminID: caller.ID, Action: adminRoleChanged, Target: row.Email, OldValue: oldRole, NewValue: row.Role,
+		})
 	})
 	if ok {
 		httpx.WriteJSON(w, http.StatusOK, changed)
@@ -119,10 +136,16 @@ func (s service) removeAdmin(w http.ResponseWriter, r *http.Request, caller db.G
 		if err := q.DeleteAdminLogins(r.Context(), id); err != nil {
 			return err
 		}
-		if _, err := q.RemoveAdmin(r.Context(), id); err != nil {
+		removed, err := q.RemoveAdmin(r.Context(), id)
+		if err != nil {
 			return err
 		}
-		return q.DeleteAdminSessions(r.Context(), id)
+		if err := q.DeleteAdminSessions(r.Context(), id); err != nil {
+			return err
+		}
+		return q.AddAuditEntry(r.Context(), db.AddAuditEntryParams{
+			AdminID: caller.ID, Action: adminRemoved, Target: removed.Email, OldValue: removed.Role,
+		})
 	})
 	if ok {
 		w.WriteHeader(http.StatusNoContent)

@@ -16,6 +16,7 @@ Update this file at the end of every slice.
 - **M1-12:** Country of residence. Only open countries are accepted (Pakistan only at first). Tested by the owner on `ejaab-dev` (2026-12-26).
 - **M1-14:** Admin roles. Six roles with a fixed permission table, the check that protects admin endpoints, and `GET /api/v1/admin/me`. Not yet tried on `ejaab-dev`: run `goose up` first.
 - **M1-16:** Admin users. A Super Admin lists, adds and removes admins and changes their roles. Not yet tried on `ejaab-dev`.
+- **M1-15:** Audit log. Admin logins and changes to admins are recorded, and Super Admins and Admins can search the record. Not yet tried on `ejaab-dev`: run `goose up` first.
 
 ## Next
 
@@ -23,12 +24,11 @@ Do these in order. For each slice, publish the endpoints in `openapi.yaml` befor
 
 The rest of M1, one new session per slice, in this order:
 
-1. M1-15 Audit log
-2. M1-18 Settings screen
-3. M1-07 Google sign-in
-4. M1-08 Apple sign-in
-5. M1-20 Analytics consent (before M1-19, so nothing is recorded without a consent check)
-6. M1-19 Event recording
+1. M1-18 Settings screen
+2. M1-07 Google sign-in
+3. M1-08 Apple sign-in
+4. M1-20 Analytics consent (before M1-19, so nothing is recorded without a consent check)
+5. M1-19 Event recording
 
 ## Waiting
 

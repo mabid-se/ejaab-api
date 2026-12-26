@@ -1,6 +1,6 @@
 # M1-15: Audit log
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -74,3 +74,20 @@ Log the cause of a `500`. Entries go to the database only, never to the server l
 | ------------ | ------------------------------------------ | ------------------------------ |
 | AC-1 to AC-9 | HTTP with the local database               | `internal/admin/audit_test.go` |
 | Real use     | Owner changes a role and sees the entry    | By hand                        |
+
+Results on 2026-12-27. Each test was seen failing first, then passing, except where noted:
+
+| Criterion     | Failed with                                                                       | Now         |
+| ------------- | --------------------------------------------------------------------------------- | ----------- |
+| AC-1, AC-9    | `404`                                                                             | pass        |
+| AC-2          | Passed at once. Failed when the entry was saved before the checks on purpose      | pass        |
+| AC-3          | Passed at once. Failed when the entry was saved outside the transaction on purpose | pass        |
+| AC-4          | No entry                                                                          | pass        |
+| AC-5          | All 60 on one page                                                                | pass        |
+| AC-6          | Filters were ignored                                                              | pass        |
+| AC-7          | Passed at once. Failed when removed admins were left out on purpose               | pass        |
+| AC-8          | `200` for a bad filter                                                            | pass        |
+| Database down | Passed at once                                                                    | pass        |
+| Real use      | Owner, on `ejaab-dev`                                                             | not yet run |
+
+Choices made while building: saving the role an admin already has adds no entry, like AC-5 of M1-18, and an empty filter (`?action=`) counts as no filter.

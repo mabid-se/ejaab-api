@@ -194,6 +194,17 @@ func (q *Queries) GetAdminLogin(ctx context.Context, tokenHash []byte) (GetAdmin
 	return i, err
 }
 
+const getAdminRole = `-- name: GetAdminRole :one
+SELECT role FROM admin_users WHERE id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) GetAdminRole(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getAdminRole, id)
+	var role string
+	err := row.Scan(&role)
+	return role, err
+}
+
 const getLoggedInAdmin = `-- name: GetLoggedInAdmin :one
 SELECT admin_users.id, email, role FROM admin_sessions JOIN admin_users ON admin_users.id = admin_id
 WHERE token_hash = $1 AND expires_at > now() AND deleted_at IS NULL
@@ -254,14 +265,19 @@ func (q *Queries) LockAdmins(ctx context.Context) error {
 }
 
 const removeAdmin = `-- name: RemoveAdmin :one
-UPDATE admin_users SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING id
+UPDATE admin_users SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING email, role
 `
 
-func (q *Queries) RemoveAdmin(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+type RemoveAdminRow struct {
+	Email string
+	Role  string
+}
+
+func (q *Queries) RemoveAdmin(ctx context.Context, id pgtype.UUID) (RemoveAdminRow, error) {
 	row := q.db.QueryRow(ctx, removeAdmin, id)
-	var id_2 pgtype.UUID
-	err := row.Scan(&id_2)
-	return id_2, err
+	var i RemoveAdminRow
+	err := row.Scan(&i.Email, &i.Role)
+	return i, err
 }
 
 const saveAppCodeUse = `-- name: SaveAppCodeUse :exec

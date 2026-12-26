@@ -44,6 +44,16 @@ type AdminUser struct {
 	Role         string
 }
 
+type AuditLog struct {
+	ID        pgtype.UUID
+	AdminID   pgtype.UUID
+	Action    string
+	Target    pgtype.Text
+	OldValue  pgtype.Text
+	NewValue  pgtype.Text
+	CreatedAt pgtype.Timestamptz
+}
+
 type Candidate struct {
 	ID          pgtype.UUID
 	AccountID   pgtype.UUID

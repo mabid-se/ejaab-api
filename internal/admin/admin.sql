@@ -50,11 +50,14 @@ ON CONFLICT (email) DO UPDATE
     WHERE admin_users.deleted_at IS NOT NULL
 RETURNING id, email, role;
 
+-- name: GetAdminRole :one
+SELECT role FROM admin_users WHERE id = $1 AND deleted_at IS NULL;
+
 -- name: ChangeAdminRole :one
 UPDATE admin_users SET role = $2 WHERE id = $1 AND deleted_at IS NULL RETURNING id, email, role;
 
 -- name: RemoveAdmin :one
-UPDATE admin_users SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING id;
+UPDATE admin_users SET deleted_at = now() WHERE id = $1 AND deleted_at IS NULL RETURNING email, role;
 
 -- name: DeleteAdminLogins :exec
 DELETE FROM admin_logins WHERE admin_id = $1;

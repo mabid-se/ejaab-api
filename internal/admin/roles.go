@@ -46,6 +46,7 @@ const (
 	manageOptionLists permission = "manage_option_lists"
 	hardDelete        permission = "hard_delete"
 	manageAdmins      permission = "manage_admins"
+	viewAuditLog      permission = "view_audit_log"
 )
 
 // matrix says which roles have each permission. It is a copy of the table in
@@ -69,6 +70,7 @@ var matrix = []struct {
 	{manageOptionLists, []string{superAdmin, plainAdmin}},
 	{hardDelete, []string{superAdmin}},
 	{manageAdmins, []string{superAdmin}},
+	{viewAuditLog, []string{superAdmin, plainAdmin}}, // from the M1-15 spec
 }
 
 // permissionsOf returns everything a role may do.

@@ -725,7 +725,7 @@ func TestASuperAdminSeesWhoTheyAreAndEveryPermission(t *testing.T) {
 	a.expectMe(t, token, "sana@example.com", "super_admin",
 		"view_id_documents", "review_identity", "review_profiles", "view_reported_chats", "view_sect_reports",
 		"warn_users", "ban_users", "review_appeals", "view_user_activity", "view_users", "open_safety_archive",
-		"manage_settings", "manage_option_lists", "hard_delete", "manage_admins")
+		"manage_settings", "manage_option_lists", "hard_delete", "manage_admins", "view_audit_log")
 }
 
 func TestEachRoleHasExactlyItsPermissions(t *testing.T) {
@@ -736,10 +736,11 @@ func TestEachRoleHasExactlyItsPermissions(t *testing.T) {
 	for role, permissions := range map[string][]string{
 		"super_admin": {"view_id_documents", "review_identity", "review_profiles", "view_reported_chats",
 			"view_sect_reports", "warn_users", "ban_users", "review_appeals", "view_user_activity", "view_users",
-			"open_safety_archive", "manage_settings", "manage_option_lists", "hard_delete", "manage_admins"},
+			"open_safety_archive", "manage_settings", "manage_option_lists", "hard_delete", "manage_admins",
+			"view_audit_log"},
 		"admin": {"view_id_documents", "review_identity", "review_profiles", "view_reported_chats",
 			"view_sect_reports", "warn_users", "ban_users", "review_appeals", "view_user_activity", "view_users",
-			"open_safety_archive", "manage_settings", "manage_option_lists"},
+			"open_safety_archive", "manage_settings", "manage_option_lists", "view_audit_log"},
 		"senior_moderator": {"review_profiles", "view_reported_chats", "view_sect_reports", "warn_users",
 			"ban_users", "review_appeals", "view_user_activity", "view_users", "open_safety_archive"},
 		"moderator":            {"review_profiles", "view_reported_chats", "warn_users", "view_user_activity", "view_users"},
