@@ -116,6 +116,8 @@ type Candidate struct {
 	Revert                    pgtype.Bool
 	Smoking                   pgtype.Text
 	WhoCanInvite              string
+	AlbumVisibility           string
+	BlurUntilAccepted         bool
 }
 
 type CandidateLanguage struct {
@@ -150,6 +152,7 @@ type Photo struct {
 	Position    int32
 	CreatedAt   pgtype.Timestamptz
 	RemovedAt   pgtype.Timestamptz
+	Visibility  pgtype.Text
 }
 
 type Preference struct {

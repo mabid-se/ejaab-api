@@ -51,10 +51,12 @@ func newAppWith(t *testing.T, r2 *fakeR2, photos storage.Bucket) *app {
 	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(DeletePreference(pool)))
 	mux.HandleFunc("GET /api/v1/profile/privacy", login.ForUser(GetPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/invitations", login.ForUser(SetWhoCanInvite(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(SetPhotoPrivacy(pool)))
 	mux.HandleFunc("GET /api/v1/profile/photos", login.ForUser(ListPhotos(pool, photos)))
 	mux.HandleFunc("POST /api/v1/profile/photos", login.ForUser(AddPhoto(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(OrderPhotos(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/photos/{id}", login.ForUser(DeletePhoto(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/photos/{id}/visibility", login.ForUser(SetPhotoVisibility(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2}
 }
 

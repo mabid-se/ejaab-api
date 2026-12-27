@@ -1,6 +1,6 @@
 # M2-14: Photo privacy
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -68,3 +68,19 @@ Log the cause of a `500`.
 | AC-1 to AC-8 | HTTP with the local database; AC-8 sends both together | `internal/profiles` |
 | The stricter level counts | The function alone, every combination | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- A missing `visibility` is refused. Only `null` follows the album, because following it can open the photo.
+- A missing `blurUntilAccepted` is refused too, so photos never lose their blur by accident.
+- The answer to a new photo (`POST /api/v1/profile/photos`) also has `visibility`, as `openapi.yaml` already shows.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | The settings had no `photos`, and photos no `visibility` | pass |
+| AC-2 to AC-8 | `404`: the endpoints did not exist | pass |
+| The stricter level counts | Written just before the function, so it was not run without it | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

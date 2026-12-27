@@ -104,7 +104,7 @@ func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (G
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, accounts.country AS sign_up_country, cities.name AS city_name,
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, accounts.country AS sign_up_country, cities.name AS city_name,
     EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo
 FROM candidates
 JOIN accounts ON accounts.id = candidates.account_id
@@ -166,6 +166,8 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.Revert,
 		&i.Candidate.Smoking,
 		&i.Candidate.WhoCanInvite,
+		&i.Candidate.AlbumVisibility,
+		&i.Candidate.BlurUntilAccepted,
 		&i.SignUpCountry,
 		&i.CityName,
 		&i.HasPhoto,
@@ -241,23 +243,28 @@ func (q *Queries) ListChosenOptions(ctx context.Context, ids []pgtype.UUID) ([]L
 }
 
 const listPhotos = `-- name: ListPhotos :many
-SELECT id FROM photos WHERE candidate_id = $1 AND removed_at IS NULL ORDER BY position
+SELECT id, visibility FROM photos WHERE candidate_id = $1 AND removed_at IS NULL ORDER BY position
 `
 
+type ListPhotosRow struct {
+	ID         pgtype.UUID
+	Visibility pgtype.Text
+}
+
 // The main photo is first.
-func (q *Queries) ListPhotos(ctx context.Context, candidateID pgtype.UUID) ([]pgtype.UUID, error) {
+func (q *Queries) ListPhotos(ctx context.Context, candidateID pgtype.UUID) ([]ListPhotosRow, error) {
 	rows, err := q.db.Query(ctx, listPhotos, candidateID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []pgtype.UUID
+	var items []ListPhotosRow
 	for rows.Next() {
-		var id pgtype.UUID
-		if err := rows.Scan(&id); err != nil {
+		var i ListPhotosRow
+		if err := rows.Scan(&i.ID, &i.Visibility); err != nil {
 			return nil, err
 		}
-		items = append(items, id)
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -297,7 +304,7 @@ func (q *Queries) ListPreferences(ctx context.Context, candidateID pgtype.UUID) 
 }
 
 const lockCandidate = `-- name: LockCandidate :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, accounts.country AS sign_up_country
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, accounts.country AS sign_up_country
 FROM candidates JOIN accounts ON accounts.id = candidates.account_id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 FOR UPDATE OF candidates
@@ -355,6 +362,8 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.Candidate.Revert,
 		&i.Candidate.Smoking,
 		&i.Candidate.WhoCanInvite,
+		&i.Candidate.AlbumVisibility,
+		&i.Candidate.BlurUntilAccepted,
 		&i.SignUpCountry,
 	)
 	return i, err
@@ -538,6 +547,39 @@ func (q *Queries) SaveMaritalStatusAndChildren(ctx context.Context, arg SaveMari
 		arg.AcceptPartnerWithChildren,
 	)
 	return err
+}
+
+const savePhotoPrivacy = `-- name: SavePhotoPrivacy :exec
+UPDATE candidates SET album_visibility = $2, blur_until_accepted = $3 WHERE id = $1
+`
+
+type SavePhotoPrivacyParams struct {
+	ID                pgtype.UUID
+	AlbumVisibility   string
+	BlurUntilAccepted bool
+}
+
+func (q *Queries) SavePhotoPrivacy(ctx context.Context, arg SavePhotoPrivacyParams) error {
+	_, err := q.db.Exec(ctx, savePhotoPrivacy, arg.ID, arg.AlbumVisibility, arg.BlurUntilAccepted)
+	return err
+}
+
+const savePhotoVisibility = `-- name: SavePhotoVisibility :execrows
+UPDATE photos SET visibility = $3 WHERE id = $1 AND candidate_id = $2 AND removed_at IS NULL
+`
+
+type SavePhotoVisibilityParams struct {
+	ID          pgtype.UUID
+	CandidateID pgtype.UUID
+	Visibility  pgtype.Text
+}
+
+func (q *Queries) SavePhotoVisibility(ctx context.Context, arg SavePhotoVisibilityParams) (int64, error) {
+	result, err := q.db.Exec(ctx, savePhotoVisibility, arg.ID, arg.CandidateID, arg.Visibility)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const savePreference = `-- name: SavePreference :exec

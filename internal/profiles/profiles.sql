@@ -95,9 +95,12 @@ DELETE FROM preferences WHERE candidate_id = $1 AND field = ANY(@fields::text[])
 -- name: SaveWhoCanInvite :exec
 UPDATE candidates SET who_can_invite = $2 WHERE id = $1;
 
+-- name: SavePhotoPrivacy :exec
+UPDATE candidates SET album_visibility = $2, blur_until_accepted = $3 WHERE id = $1;
+
 -- name: ListPhotos :many
 -- The main photo is first.
-SELECT id FROM photos WHERE candidate_id = $1 AND removed_at IS NULL ORDER BY position;
+SELECT id, visibility FROM photos WHERE candidate_id = $1 AND removed_at IS NULL ORDER BY position;
 
 -- name: CountNewPhotos :one
 -- Removed photos count too, so nobody can add and remove photos without end.
@@ -111,6 +114,9 @@ SELECT $1, $2, coalesce(max(position), 0) + 1 FROM photos WHERE candidate_id = $
 -- name: OrderPhotos :exec
 -- Each photo gets the place that its ID has in the list.
 UPDATE photos SET position = array_position(@ids::uuid[], id) WHERE candidate_id = $1 AND removed_at IS NULL;
+
+-- name: SavePhotoVisibility :execrows
+UPDATE photos SET visibility = $3 WHERE id = $1 AND candidate_id = $2 AND removed_at IS NULL;
 
 -- name: RemovePhoto :execrows
 UPDATE photos SET removed_at = now() WHERE id = $1 AND candidate_id = $2 AND removed_at IS NULL;

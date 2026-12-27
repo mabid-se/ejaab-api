@@ -131,10 +131,12 @@ func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
 		{"DELETE", "/api/v1/profile/preferences/age"},
 		{"GET", "/api/v1/profile/privacy"},
 		{"PUT", "/api/v1/profile/privacy/invitations"},
+		{"PUT", "/api/v1/profile/privacy/photos"},
 		{"GET", "/api/v1/profile/photos"},
 		{"POST", "/api/v1/profile/photos"},
 		{"PUT", "/api/v1/profile/photos/order"},
 		{"DELETE", "/api/v1/profile/photos/22222222-2222-4222-8222-222222222222"},
+		{"PUT", "/api/v1/profile/photos/22222222-2222-4222-8222-222222222222/visibility"},
 	} {
 		rec := httptest.NewRecorder()
 

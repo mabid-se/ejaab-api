@@ -36,19 +36,22 @@ func ListPhotos(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseW
 			httpx.WriteServerError(w, "profile not read", err)
 			return
 		}
-		ids, err := queries.ListPhotos(r.Context(), profile.Candidate.ID)
+		photos, err := queries.ListPhotos(r.Context(), profile.Candidate.ID)
 		if err != nil {
 			httpx.WriteServerError(w, "photos not read", err)
 			return
 		}
 		list := []map[string]any{} // not nil, so the apps never receive null
-		for _, id := range ids {
-			link, err := bucket.Link(r.Context(), id.String())
+		for _, photo := range photos {
+			link, err := bucket.Link(r.Context(), photo.ID.String())
 			if err != nil {
 				writeStorageError(w, "photo link not made", err)
 				return
 			}
-			list = append(list, map[string]any{"id": id, "url": link})
+			list = append(list, map[string]any{
+				"id": photo.ID, "url": link,
+				"visibility": photoVisibility(profile.Candidate.AlbumVisibility, photo.Visibility),
+			})
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"data": list, "meta": map[string]int{"page": 1, "pageSize": len(list), "total": len(list)},
@@ -92,11 +95,13 @@ func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 		// Go idea: a context tells work to stop, for example when the user is gone.
 		// WithoutCancel makes a copy that doesn't.
 		ctx := context.WithoutCancel(r.Context())
+		var visibility string
 		err = changeProfile(ctx, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			// Another photo may have taken the last place while this one was stored.
 			if err := checkRoomForPhoto(ctx, tx, candidate); err != nil {
 				return err
 			}
+			visibility = candidate.AlbumVisibility // a new photo follows the album
 			return db.New(tx).AddPhoto(ctx, db.AddPhotoParams{ID: id, CandidateID: candidate.ID})
 		})
 		if err != nil {
@@ -107,7 +112,7 @@ func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 			writeChangeError(w, r, pool, accountID, err)
 			return
 		}
-		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": id, "url": link})
+		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": id, "url": link, "visibility": visibility})
 	}
 }
 
@@ -197,7 +202,8 @@ func OrderPhotos(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 			var order []pgtype.UUID
 			for _, text := range body.IDs {
 				var id pgtype.UUID
-				if id.Scan(text) != nil || !slices.Contains(photos, id) || slices.Contains(order, id) {
+				isThis := func(photo db.ListPhotosRow) bool { return photo.ID == id }
+				if id.Scan(text) != nil || !slices.ContainsFunc(photos, isThis) || slices.Contains(order, id) {
 					return wrong
 				}
 				order = append(order, id)
@@ -222,6 +228,51 @@ func DeletePhoto(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 			return err
 		})
 	}
+}
+
+// SetPhotoVisibility answers PUT /api/v1/profile/photos/{id}/visibility.
+func SetPhotoVisibility(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		// null follows the album, which can open the photo. So a missing answer must
+		// not count as null: it keeps this empty text, which is refused below.
+		noAnswer := ""
+		body := struct{ Visibility *string }{&noAnswer}
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+			var own pgtype.Text // empty follows the album
+			if body.Visibility != nil {
+				own = pgtype.Text{String: *body.Visibility, Valid: true}
+				if !slices.Contains(visibilityLevels, own.String) {
+					return wrongAnswer{"visibility", optionProblem}
+				}
+				if photoVisibility(candidate.AlbumVisibility, own) != own.String {
+					return wrongAnswer{"visibility", "A photo can't be more open than your album."}
+				}
+			}
+			var id pgtype.UUID
+			if id.Scan(r.PathValue("id")) != nil { // not written like an ID
+				return errNoSuchPhoto
+			}
+			saved, err := db.New(tx).SavePhotoVisibility(ctx, db.SavePhotoVisibilityParams{
+				ID: id, CandidateID: candidate.ID, Visibility: own,
+			})
+			if err == nil && saved == 0 {
+				return errNoSuchPhoto
+			}
+			return err
+		})
+	}
+}
+
+// photoVisibility returns who sees a photo: the stricter of the album's level and
+// the photo's own level (DEC-013). A photo without its own level follows the album.
+func photoVisibility(album string, own pgtype.Text) string {
+	if own.Valid && slices.Index(visibilityLevels, own.String) > slices.Index(visibilityLevels, album) {
+		return own.String
+	}
+	return album
 }
 
 // writeStorageError logs why the file storage failed and asks the user to try again.

@@ -74,10 +74,12 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos storage.Bucket, sh
 	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(profiles.DeletePreference(pool)))
 	mux.HandleFunc("GET /api/v1/profile/privacy", login.ForUser(profiles.GetPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/invitations", login.ForUser(profiles.SetWhoCanInvite(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(profiles.SetPhotoPrivacy(pool)))
 	mux.HandleFunc("GET /api/v1/profile/photos", login.ForUser(profiles.ListPhotos(pool, photos)))
 	mux.HandleFunc("POST /api/v1/profile/photos", login.ForUser(profiles.AddPhoto(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(profiles.OrderPhotos(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/photos/{id}", login.ForUser(profiles.DeletePhoto(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/photos/{id}/visibility", login.ForUser(profiles.SetPhotoVisibility(pool)))
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
 	admin.AddRoutes(mux, login)
 	if showDocs {

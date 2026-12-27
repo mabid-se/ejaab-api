@@ -81,7 +81,7 @@ func picture(t *testing.T, width, height int) string {
 	return file.String()
 }
 
-type photo struct{ ID, URL string }
+type photo struct{ ID, URL, Visibility string }
 
 // addPhoto adds a photo and expects that to work.
 func (a *app) addPhoto(t *testing.T, token string) photo {
@@ -417,6 +417,7 @@ func TestOnlyALoggedInCandidateHasPhotos(t *testing.T) {
 	requests := []struct{ method, url, body string }{
 		{"GET", photosURL, ""}, {"POST", photosURL, picture(t, 400, 400)}, {"PUT", photosURL + "/order", `{"ids":[]}`},
 		{"DELETE", photosURL + "/22222222-2222-4222-8222-222222222222", ""},
+		{"PUT", photosURL + "/22222222-2222-4222-8222-222222222222/visibility", `{"visibility":"only_me"}`},
 	}
 
 	for _, token := range []string{a.signUp(t, "hafsa", "candidate"), a.signUp(t, "farhan", "representative")} {
