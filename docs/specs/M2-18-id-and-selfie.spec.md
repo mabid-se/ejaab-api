@@ -1,6 +1,6 @@
 # M2-18: ID document and selfie
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -72,3 +72,22 @@ Log why storage failed, with the file ID only. Never log a document type, countr
 | --- | --- | --- |
 | AC-1 to AC-9 | HTTP with the local database and a fake R2 server | `internal/verification` |
 | Real R2 | Owner, after the setup | By hand |
+
+Decided while building:
+
+- The selfie can be sent before a document is chosen.
+- Choosing the same document again keeps its images. Another document keeps the selfie.
+- If the document changes while an image is being stored, that image is refused with `409`, because it shows the old document.
+- An unknown `kind` gives `404` "Not found.", now also in `openapi.yaml`.
+- If R2 doesn't answer when an old file must be deleted, the change is saved and the file ID is in the log. Nothing tries again by itself.
+- The fake R2 of the photo tests moved to `internal/testr2`, so both tests use it.
+- One more test package made all tests together use too many Postgres connections. `internal/testdb` now closes one connection per test early.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-9 | The endpoints were empty: `200` with nothing in it | pass |
+| The document changes during an upload | Written after the code, so it never failed | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real R2 | Owner, step 5 of `docs/R2_SETUP.md` | not yet run |

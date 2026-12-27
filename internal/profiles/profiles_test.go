@@ -15,6 +15,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
+	"github.com/mabid-se/ejaab-api/internal/testr2"
 )
 
 const testSecret = "fake-secret-that-is-32-characters"
@@ -23,16 +24,16 @@ const testSecret = "fake-secret-that-is-32-characters"
 type app struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
-	r2      *fakeR2
+	r2      *testr2.Fake
 }
 
 func newApp(t *testing.T) *app {
 	t.Helper()
-	r2, photos := newFakeR2(t)
+	r2, photos := testr2.New(t)
 	return newAppWith(t, r2, photos)
 }
 
-func newAppWith(t *testing.T, r2 *fakeR2, photos storage.Bucket) *app {
+func newAppWith(t *testing.T, r2 *testr2.Fake, photos storage.Bucket) *app {
 	t.Helper()
 	pool := testdb.New(t)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}

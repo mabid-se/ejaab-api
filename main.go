@@ -24,6 +24,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/options"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
+	"github.com/mabid-se/ejaab-api/internal/verification"
 	"github.com/mabid-se/ejaab-api/internal/whatsapp"
 )
 
@@ -45,7 +46,7 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 //
 // Go idea: this router is called a "mux". The HTTP method is part of the
 // pattern, so "GET /health" does not answer POST requests.
-func newRouter(pool *pgxpool.Pool, login auth.Service, photos storage.Bucket, wa whatsapp.Service, showDocs bool) http.Handler {
+func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.Bucket, wa whatsapp.Service, showDocs bool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("GET /health/ready", health.Ready(pool))
@@ -90,6 +91,9 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos storage.Bucket, wa
 	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(profiles.OrderPhotos(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/photos/{id}", login.ForUser(profiles.DeletePhoto(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/photos/{id}/visibility", login.ForUser(profiles.SetPhotoVisibility(pool)))
+	mux.HandleFunc("GET /api/v1/identity", login.ForUser(verification.GetIdentity(pool)))
+	mux.HandleFunc("PUT /api/v1/identity/document", login.ForUser(verification.SetDocument(pool, idImages)))
+	mux.HandleFunc("PUT /api/v1/identity/images/{kind}", login.ForUser(verification.SetImage(pool, idImages)))
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
 	mux.HandleFunc("GET /api/v1/webhooks/whatsapp", wa.CheckWebhook)
 	mux.HandleFunc("POST /api/v1/webhooks/whatsapp", wa.ReceiveMessage)
@@ -130,6 +134,7 @@ func main() {
 	}
 
 	photos := storage.NewBucket(storage.EUAddress(cfg.R2AccountID), cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2PhotosBucket)
+	idImages := storage.NewBucket(storage.EUAddress(cfg.R2AccountID), cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2IDBucket)
 
 	wa := whatsapp.Service{
 		Pool: pool, Number: config.WhatsAppNumber, AppSecret: cfg.WhatsAppAppSecret, VerifyToken: cfg.WhatsAppVerifyToken,
@@ -139,5 +144,5 @@ func main() {
 
 	// ListenAndServe keeps running until something goes wrong. It then returns
 	// the error, and log.Fatal prints it and stops the program.
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, wa, cfg.APIDocs)))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, idImages, wa, cfg.APIDocs)))
 }

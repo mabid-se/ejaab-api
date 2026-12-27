@@ -3,6 +3,8 @@ package profiles
 import (
 	"net/http"
 	"testing"
+
+	"github.com/mabid-se/ejaab-api/internal/testr2"
 )
 
 const onlyCandidateMessage = `{"errors":[],"message":"Only the candidate can change this.","statusCode":403}`
@@ -108,7 +110,7 @@ func TestNobodyOpensOrChangesACancelledDraft(t *testing.T) {
 				expect(t, a.send("GET", url, farhan, ""), http.StatusConflict, noProfile)
 			}
 			expect(t, a.send("PUT", careerURL, farhan, `{"smoking":"never"}`), http.StatusConflict, noProfile)
-			expect(t, a.send("POST", photosURL, farhan, picture(t, 400, 400)), http.StatusConflict, noProfile)
+			expect(t, a.send("POST", photosURL, farhan, testr2.Picture(t, 400, 400)), http.StatusConflict, noProfile)
 		})
 	}
 }

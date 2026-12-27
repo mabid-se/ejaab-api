@@ -137,6 +137,17 @@ type FieldVisibility struct {
 	Level       string
 }
 
+type IdentityFile struct {
+	CandidateID     pgtype.UUID
+	DocumentType    pgtype.Text
+	DocumentCountry pgtype.Text
+	FrontFile       pgtype.UUID
+	BackFile        pgtype.UUID
+	SelfieFile      pgtype.UUID
+	SentAt          []pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+}
+
 type LoginCode struct {
 	ID         pgtype.UUID
 	Email      string

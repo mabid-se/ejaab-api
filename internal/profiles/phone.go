@@ -89,7 +89,7 @@ func StartPhoneVerification(pool *pgxpool.Pool, wa whatsapp.Service) func(w http
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		link, codeHash := wa.NewCode()
 		var expiresAt pgtype.Timestamptz
-		err := changeProfile(r.Context(), pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err := ChangeProfile(r.Context(), pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			if !wa.Available() {
 				return errWhatsAppOff
 			}

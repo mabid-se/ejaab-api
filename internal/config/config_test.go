@@ -131,8 +131,8 @@ func TestAppleIDsAreSeparateFromGoogleIDs(t *testing.T) {
 }
 
 func TestTheFileStorageIsOptional(t *testing.T) {
-	names := []string{"R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_PHOTOS_BUCKET"}
-	for _, want := range [][]string{{"", "", "", ""}, {"fake-account", "fake-key", "fake-secret", "fake-photos"}} {
+	names := []string{"R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_PHOTOS_BUCKET", "R2_ID_BUCKET"}
+	for _, want := range [][]string{{"", "", "", "", ""}, {"fake-account", "fake-key", "fake-secret", "fake-photos", "fake-ids"}} {
 		setGoodSettings(t)
 		for i, name := range names {
 			t.Setenv(name, want[i])
@@ -140,7 +140,7 @@ func TestTheFileStorageIsOptional(t *testing.T) {
 
 		cfg, err := Load()
 
-		if got := []string{cfg.R2AccountID, cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2PhotosBucket}; err != nil || !slices.Equal(got, want) {
+		if got := []string{cfg.R2AccountID, cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2PhotosBucket, cfg.R2IDBucket}; err != nil || !slices.Equal(got, want) {
 			t.Errorf("expected %q, got %q %v", want, got, err)
 		}
 	}

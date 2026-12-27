@@ -62,6 +62,9 @@ func newSchema(t *testing.T) (*pgxpool.Pool, *goose.Provider) {
 	if _, err := admin.Exec(t.Context(), `CREATE SCHEMA "`+schema+`"`); err != nil {
 		t.Fatal(err)
 	}
+	// This closes the connection until the end of the test. Otherwise many tests
+	// together need more connections than Postgres allows.
+	admin.Reset()
 
 	cfg := admin.Config() // a copy of the same local address
 	cfg.ConnConfig.RuntimeParams["search_path"] = `"` + schema + `"`

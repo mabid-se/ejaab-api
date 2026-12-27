@@ -1593,6 +1593,16 @@ paths:
                 statusCode: 403
                 message: Only the candidate can take the selfie.
                 errors: []
+        "404":
+          description: No such kind of image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Not found.
+                errors: []
         "409":
           description: >-
             No document was chosen, a passport has no back, or there is no profile yet

@@ -23,7 +23,7 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		profile, err := db.New(pool).GetProfile(r.Context(), accountID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			writeNoProfile(w, r, pool, accountID)
+			WriteNoProfile(w, r, pool, accountID)
 			return
 		}
 		if err != nil {
@@ -56,8 +56,8 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 	}
 }
 
-// writeNoProfile answers when an account has no candidate.
-func writeNoProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID) {
+// WriteNoProfile answers when an account has no candidate.
+func WriteNoProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID) {
 	_, err := db.New(pool).GetAccount(r.Context(), accountID)
 	if errors.Is(err, pgx.ErrNoRows) { // the account is deleted
 		auth.WriteLogInAgain(w)
@@ -113,22 +113,22 @@ func (e conflict) Error() string { return string(e) }
 // optionProblem is the message for an answer that is not in its list.
 const optionProblem = "Please choose one of the options."
 
-// errNoProfile says that the account has no candidate, or is deleted. It is not
+// ErrNoProfile says that the account has no candidate, or is deleted. It is not
 // pgx.ErrNoRows, because a missing setting gives that error too.
-var errNoProfile = errors.New("the account has no profile")
+var ErrNoProfile = errors.New("the account has no profile")
 
-// changeProfile runs a change to the profile of a candidate, or the one that a
+// ChangeProfile runs a change to the profile of a candidate, or the one that a
 // representative manages. Every change uses it, so
 // who may change a profile is decided only here. If save returns an error, nothing
 // is saved.
-func changeProfile(
+func ChangeProfile(
 	ctx context.Context, pool *pgxpool.Pool, accountID pgtype.UUID,
 	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
 ) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		locked, err := db.New(tx).LockCandidate(ctx, accountID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errNoProfile
+			return ErrNoProfile
 		}
 		if err != nil {
 			return err
@@ -155,7 +155,7 @@ func onlyCandidate(
 	}
 }
 
-// writeChangeError answers when changeProfile returned an error.
+// writeChangeError answers when ChangeProfile returned an error.
 func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, err error) {
 	// Go idea: errors.As looks for an error of this type, and copies it into wrong.
 	var wrong wrongAnswer
@@ -175,8 +175,8 @@ func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 		httpx.WriteError(w, http.StatusForbidden, "Only the candidate can change this.")
 	case errors.Is(err, errWhatsAppOff):
 		httpx.WriteError(w, http.StatusServiceUnavailable, "WhatsApp verification is not available right now.")
-	case errors.Is(err, errNoProfile):
-		writeNoProfile(w, r, pool, accountID)
+	case errors.Is(err, ErrNoProfile):
+		WriteNoProfile(w, r, pool, accountID)
 	default:
 		httpx.WriteServerError(w, "profile not saved", err)
 	}
@@ -188,7 +188,7 @@ func saveSection(
 	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID,
 	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
 ) {
-	if err := changeProfile(r.Context(), pool, accountID, save); err != nil {
+	if err := ChangeProfile(r.Context(), pool, accountID, save); err != nil {
 		writeChangeError(w, r, pool, accountID, err)
 		return
 	}

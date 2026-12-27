@@ -29,7 +29,7 @@ func ListPhotos(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseW
 		queries := db.New(pool)
 		profile, err := queries.GetProfile(r.Context(), accountID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			writeNoProfile(w, r, pool, accountID)
+			WriteNoProfile(w, r, pool, accountID)
 			return
 		}
 		if err != nil {
@@ -63,9 +63,9 @@ func ListPhotos(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseW
 func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		// Reading stops with an error at the limit, so a huge file can't fill the memory.
-		sent, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, maxPhotoBytes))
+		sent, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxPhotoBytes))
 		// The limits are checked first, because opening a picture is much more work.
-		if err := changeProfile(r.Context(), pool, accountID, checkRoomForPhoto); err != nil {
+		if err := ChangeProfile(r.Context(), pool, accountID, checkRoomForPhoto); err != nil {
 			writeChangeError(w, r, pool, accountID, err)
 			return
 		}
@@ -73,7 +73,7 @@ func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 			writeChangeError(w, r, pool, accountID, photoProblem)
 			return
 		}
-		picture, err := cleanPhoto(sent)
+		picture, err := CleanPhoto(sent)
 		if err != nil {
 			writeChangeError(w, r, pool, accountID, err)
 			return
@@ -96,7 +96,7 @@ func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 		// WithoutCancel makes a copy that doesn't.
 		ctx := context.WithoutCancel(r.Context())
 		var visibility string
-		err = changeProfile(ctx, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err = ChangeProfile(ctx, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			// Another photo may have taken the last place while this one was stored.
 			if err := checkRoomForPhoto(ctx, tx, candidate); err != nil {
 				return err
@@ -117,7 +117,7 @@ func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 }
 
 const (
-	maxPhotoBytes      = 3 << 20 // 3 MB
+	MaxPhotoBytes      = 3 << 20 // 3 MB
 	minPhotoSide       = 400     // pixels
 	maxPhotoSide       = 4096
 	maxNewPhotosPerDay = 30
@@ -161,9 +161,9 @@ func checkRoomForPhoto(ctx context.Context, tx pgx.Tx, candidate db.Candidate) e
 // Go idea: a Mutex is a lock. Lock waits until nobody else has it.
 var onePhoto sync.Mutex
 
-// cleanPhoto checks a picture and saves it again as a new JPEG. The new file has
+// CleanPhoto checks a picture and saves it again as a new JPEG. The new file has
 // only the picture itself, not the hidden data, such as where it was taken.
-func cleanPhoto(sent []byte) ([]byte, error) {
+func CleanPhoto(sent []byte) ([]byte, error) {
 	// The size is read first, without opening the whole picture.
 	size, err := jpeg.DecodeConfig(bytes.NewReader(sent))
 	if err != nil || min(size.Width, size.Height) < minPhotoSide || max(size.Width, size.Height) > maxPhotoSide {

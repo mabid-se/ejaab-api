@@ -22,7 +22,7 @@ func GetPrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 		queries := db.New(pool)
 		profile, err := queries.GetProfile(r.Context(), accountID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			writeNoProfile(w, r, pool, accountID)
+			WriteNoProfile(w, r, pool, accountID)
 			return
 		}
 		if err != nil {

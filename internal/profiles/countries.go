@@ -22,3 +22,6 @@ var countries = func() map[string]bool {
 	}
 	return codes
 }()
+
+// IsCountry says whether a text is the two-letter code of a country.
+func IsCountry(code string) bool { return countries[code] }

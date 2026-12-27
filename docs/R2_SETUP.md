@@ -55,6 +55,13 @@ You need an account with a candidate profile. Until the app has the photo screen
 
 The file stays in R2 after step 5. That is normal: M7-10 deletes the files of removed photos later.
 
+Then test the ID bucket. Use a made-up picture, never a real ID:
+
+1. `PUT /api/v1/identity/document` with `{"type":"passport","country":"PK"}`: the answer is `204`.
+2. `PUT /api/v1/identity/images/front`: choose a JPEG picture. The answer is `204`.
+3. Look in the bucket `ejaab-dev-ids` in Cloudflare: there is one file.
+4. Send another picture in the same way: there is still one file, with a new name.
+
 ## Before launch
 
 Create two new buckets and a new key for real users, such as `ejaab-prod-photos` and `ejaab-prod-ids`. Never use the `dev` ones for real people.
@@ -63,7 +70,7 @@ Create two new buckets and a new key for real users, such as `ejaab-prod-photos`
 
 | What you see | Cause and fix |
 |---|---|
-| `503` when adding a photo | A value in `.env` is missing or wrong. Check step 4 and restart the API |
+| `503` when adding a photo or ID image | A value in `.env` is missing or wrong. Check step 4 and restart the API |
 | The log says "access denied" | The key doesn't have both buckets, or not **Object Read & Write**. Make a new key |
 | The log says "no such bucket" | The name is wrong, or the bucket was not created for the European Union. Create it again |
 

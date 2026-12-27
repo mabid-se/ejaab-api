@@ -16,77 +16,17 @@ import (
 	"testing"
 
 	"github.com/mabid-se/ejaab-api/internal/storage"
+	"github.com/mabid-se/ejaab-api/internal/testr2"
 )
 
 const photosURL = "/api/v1/profile/photos"
-
-// fakeR2 keeps files in memory. Like R2, it only opens a file with a signed link.
-type fakeR2 struct {
-	mu    sync.Mutex // the tests also send requests at the same moment
-	files map[string][]byte
-	down  bool // true refuses everything
-}
-
-func newFakeR2(t *testing.T) (*fakeR2, storage.Bucket) {
-	t.Helper()
-	r2 := &fakeR2{files: map[string][]byte{}}
-	server := httptest.NewServer(r2)
-	t.Cleanup(server.Close)
-	return r2, storage.NewBucket(server.URL, "fake-key", "fake-secret", "photos")
-}
-
-func (r2 *fakeR2) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	body, _ := io.ReadAll(r.Body)
-	r2.mu.Lock()
-	defer r2.mu.Unlock()
-	file, found := strings.CutPrefix(r.URL.Path, "/photos/")
-	signed := r.Header.Get("Authorization") != "" || r.URL.Query().Get("X-Amz-Signature") != ""
-	switch {
-	case r2.down || !found || !signed:
-		w.WriteHeader(http.StatusForbidden)
-	case r.Method == "PUT":
-		if r.Header.Get("Content-Type") != "image/jpeg" {
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-		r2.files[file] = body
-	case r.Method == "DELETE":
-		delete(r2.files, file)
-		w.WriteHeader(http.StatusNoContent)
-	case r.Method == "GET" && r2.files[file] != nil:
-		w.Write(r2.files[file])
-	default:
-		w.WriteHeader(http.StatusNotFound)
-	}
-}
-
-// count returns how many files are stored.
-func (r2 *fakeR2) count() int {
-	r2.mu.Lock()
-	defer r2.mu.Unlock()
-	return len(r2.files)
-}
-
-// picture makes a JPEG of this size in one colour.
-func picture(t *testing.T, width, height int) string {
-	t.Helper()
-	img := image.NewGray(image.Rect(0, 0, width, height))
-	for i := range img.Pix {
-		img.Pix[i] = 200
-	}
-	var file bytes.Buffer
-	if err := jpeg.Encode(&file, img, nil); err != nil {
-		t.Fatal(err)
-	}
-	return file.String()
-}
 
 type photo struct{ ID, URL, Visibility string }
 
 // addPhoto adds a photo and expects that to work.
 func (a *app) addPhoto(t *testing.T, token string) photo {
 	t.Helper()
-	return readPhoto(t, a.send("POST", photosURL, token, picture(t, 400, 400)))
+	return readPhoto(t, a.send("POST", photosURL, token, testr2.Picture(t, 400, 400)))
 }
 
 func readPhoto(t *testing.T, res *httptest.ResponseRecorder) photo {
@@ -148,7 +88,7 @@ func TestACandidateAddsAPhotoAndOpensItWithALink(t *testing.T) {
 	hafsa := a.candidate(t, "hafsa", "female")
 	a.expectPhotos(t, hafsa)
 
-	added := readPhoto(t, a.send("POST", photosURL, hafsa, picture(t, 640, 480)))
+	added := readPhoto(t, a.send("POST", photosURL, hafsa, testr2.Picture(t, 640, 480)))
 
 	list := a.photos(t, hafsa)
 	if len(list) != 1 || list[0].ID != added.ID {
@@ -176,11 +116,7 @@ func TestThePlaceAndTimeInsideAPhotoAreRemoved(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	hafsa := a.candidate(t, "hafsa", "female")
-	const hidden = "Exif\x00\x00 31.5204 N 74.3587 E 2026:12:01 09:30:00"
-	// A JPEG starts with two bytes. Hidden data comes after them, as a block with
-	// the mark FF E1 and its length.
-	plain := picture(t, 400, 400)
-	photo := plain[:2] + "\xff\xe1\x00" + string([]byte{byte(len(hidden) + 2)}) + hidden + plain[2:] + "after the end"
+	photo := testr2.WithHiddenData(testr2.Picture(t, 400, 400))
 
 	added := readPhoto(t, a.send("POST", photosURL, hafsa, photo))
 
@@ -203,14 +139,14 @@ func TestAPhotoMustBeAJPEGOfTheRightSize(t *testing.T) {
 	if err := png.Encode(&asPNG, image.NewGray(image.Rect(0, 0, 500, 500))); err != nil {
 		t.Fatal(err)
 	}
-	good := picture(t, 400, 400)
+	good := testr2.Picture(t, 400, 400)
 	const threeMB = 3 * 1024 * 1024
 	fill := func(size int) string { return good + strings.Repeat("x", size-len(good)) }
 
 	for name, body := range map[string]string{
 		"empty": "", "text": "not a picture", "PNG": asPNG.String(), "only half": good[:len(good)/2],
-		"too narrow": picture(t, 399, 400), "too low": picture(t, 400, 399),
-		"too wide": picture(t, 4097, 400), "too high": picture(t, 400, 4097), "over 3 MB": fill(threeMB + 1),
+		"too narrow": testr2.Picture(t, 399, 400), "too low": testr2.Picture(t, 400, 399),
+		"too wide": testr2.Picture(t, 4097, 400), "too high": testr2.Picture(t, 400, 4097), "over 3 MB": fill(threeMB + 1),
 	} {
 		t.Run(name, func(t *testing.T) {
 			expectFieldError(t, a.send("POST", photosURL, hafsa, body), "photo",
@@ -218,11 +154,11 @@ func TestAPhotoMustBeAJPEGOfTheRightSize(t *testing.T) {
 		})
 	}
 	a.expectPhotos(t, hafsa)
-	if n := a.r2.count(); n != 0 {
+	if n := len(a.r2.Files()); n != 0 {
 		t.Errorf("expected no stored files, got %d", n)
 	}
 
-	for _, body := range []string{good, picture(t, 4096, 400), picture(t, 400, 4096), fill(threeMB)} {
+	for _, body := range []string{good, testr2.Picture(t, 4096, 400), testr2.Picture(t, 400, 4096), fill(threeMB)} {
 		readPhoto(t, a.send("POST", photosURL, hafsa, body))
 	}
 }
@@ -245,7 +181,7 @@ func TestACandidateCanHaveUpTo16PhotosAndAdminsCanChangeThat(t *testing.T) {
 	a := newApp(t)
 	hafsa, ali := a.candidate(t, "hafsa", "female"), a.candidate(t, "ali", "male")
 	a.addPhotoRows(t, "hafsa", 15, false, "2 days")
-	small := picture(t, 400, 400)
+	small := testr2.Picture(t, 400, 400)
 
 	a.addPhoto(t, hafsa)
 	expect(t, a.send("POST", photosURL, hafsa, small), http.StatusConflict, tooManyPhotos(16))
@@ -267,12 +203,12 @@ func TestTwoPhotosAtTheSameMomentCantBothTakeTheLastPlace(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	hafsa := a.candidate(t, "hafsa", "female")
-	small := picture(t, 400, 400)
+	small := testr2.Picture(t, 400, 400)
 
 	for range 15 { // the requests must overlap, so one try could miss a mistake
 		a.exec(t, "DELETE FROM photos")
 		a.addPhotoRows(t, "hafsa", 15, false, "2 days")
-		before := a.r2.count()
+		before := len(a.r2.Files())
 
 		codes := make([]int, 2)
 		var group sync.WaitGroup
@@ -287,7 +223,7 @@ func TestTwoPhotosAtTheSameMomentCantBothTakeTheLastPlace(t *testing.T) {
 		if n := len(a.photos(t, hafsa)); n != 16 {
 			t.Fatalf("expected 16 photos, got %d", n)
 		}
-		if n := a.r2.count() - before; n != 1 {
+		if n := len(a.r2.Files()) - before; n != 1 {
 			t.Fatalf("expected no file of the refused photo, got %d new files", n)
 		}
 	}
@@ -370,12 +306,12 @@ func TestNobodyRemovesThePhotoOfSomeoneElse(t *testing.T) {
 func TestWhenTheStorageFailsNothingIsSavedAndTheRestWorks(t *testing.T) {
 	t.Parallel()
 	const tryAgain = `{"errors":[],"message":"Photos are not available right now. Please try again.","statusCode":503}`
-	small := picture(t, 400, 400)
+	small := testr2.Picture(t, 400, 400)
 
 	t.Run("R2 refuses", func(t *testing.T) {
 		a := newApp(t)
 		hafsa := a.candidate(t, "hafsa", "female")
-		a.r2.down = true
+		a.r2.Refuse("PUT")
 		expect(t, a.send("POST", photosURL, hafsa, small), http.StatusServiceUnavailable, tryAgain)
 		a.expectPhotos(t, hafsa)
 		if n := a.query(t, "SELECT count(*)::text FROM photos"); n != "0" {
@@ -403,9 +339,9 @@ func TestACandidateCanAdd30PhotosIn24Hours(t *testing.T) {
 
 	a.addPhoto(t, hafsa) // number 30
 
-	expect(t, a.send("POST", photosURL, hafsa, picture(t, 400, 400)), http.StatusTooManyRequests,
+	expect(t, a.send("POST", photosURL, hafsa, testr2.Picture(t, 400, 400)), http.StatusTooManyRequests,
 		`{"errors":[],"message":"Too many photos today. Please try again tomorrow.","statusCode":429}`)
-	if n := a.r2.count(); n != 1 {
+	if n := len(a.r2.Files()); n != 1 {
 		t.Errorf("expected only the file of the 30th photo, got %d", n)
 	}
 	a.addPhoto(t, ali)
@@ -415,7 +351,7 @@ func TestOnlyALoggedInCandidateHasPhotos(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	requests := []struct{ method, url, body string }{
-		{"GET", photosURL, ""}, {"POST", photosURL, picture(t, 400, 400)}, {"PUT", photosURL + "/order", `{"ids":[]}`},
+		{"GET", photosURL, ""}, {"POST", photosURL, testr2.Picture(t, 400, 400)}, {"PUT", photosURL + "/order", `{"ids":[]}`},
 		{"DELETE", photosURL + "/22222222-2222-4222-8222-222222222222", ""},
 		{"PUT", photosURL + "/22222222-2222-4222-8222-222222222222/visibility", `{"visibility":"only_me"}`},
 	}
@@ -430,7 +366,7 @@ func TestOnlyALoggedInCandidateHasPhotos(t *testing.T) {
 			t.Errorf("expected 401, got %d %s", res.Code, res.Body)
 		}
 	}
-	if n := a.r2.count(); n != 0 {
+	if n := len(a.r2.Files()); n != 0 {
 		t.Errorf("expected no stored files, got %d", n)
 	}
 }
