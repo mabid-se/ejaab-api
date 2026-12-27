@@ -22,7 +22,7 @@ A candidate writes "About me", "About my family" and "What I'm looking for". Tex
 
 ## Affected modules
 
-`internal/profiles`, one migration, `openapi.yaml`. Uses the contact check from M2-02 and completes its rules. No new dependency.
+`internal/profiles`, one migration, `openapi.yaml`. Uses the contact check from M2-02 (`internal/profiles/contact.go`), which already has all the rules below. No new dependency.
 
 ## API contract
 

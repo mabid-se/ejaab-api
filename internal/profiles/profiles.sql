@@ -18,9 +18,21 @@ UPDATE candidates
 SET first_name = $2, last_name = $3, nationalities = $4, origin = $5, country = $6, city_id = $7
 WHERE id = $1;
 
--- name: GetCity :one
--- A city with the code of its country. Users don't see it when the city or its
--- whole country is hidden.
-SELECT countries.name AS country, (cities.hidden OR countries.hidden)::boolean AS hidden
-FROM options AS cities JOIN options AS countries ON countries.id = cities.parent_id
-WHERE cities.id = $1 AND cities.list = 'city';
+-- name: GetListOption :one
+-- An option of one list, with the name of its parent, or '' on the first level.
+-- Users don't see it when the option or its parent is hidden.
+SELECT coalesce(parents.name, '')::text AS parent_name,
+    (options.hidden OR coalesce(parents.hidden, false))::boolean AS hidden
+FROM options LEFT JOIN options AS parents ON parents.id = options.parent_id
+WHERE options.id = $1 AND options.list = $2;
+
+-- name: ListChosenOptions :many
+-- The names of the options in a profile. parent_name is '' on the first level.
+SELECT options.id, options.name, coalesce(parents.name, '')::text AS parent_name
+FROM options LEFT JOIN options AS parents ON parents.id = options.parent_id
+WHERE options.id = ANY(@ids::uuid[]);
+
+-- name: SaveEducationAndWork :exec
+UPDATE candidates
+SET education_level_id = $2, field_of_study_id = $3, profession_id = $4, job_title = $5
+WHERE id = $1;

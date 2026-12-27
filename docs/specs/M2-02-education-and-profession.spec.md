@@ -1,6 +1,6 @@
 # M2-02: Education and profession
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -58,3 +58,22 @@ Log the cause of a `500`. Never log an answer.
 | --- | --- | --- |
 | AC-1 to AC-6 | HTTP with the local database | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- The contact check already has all the rules of M2-04, because AC-4 needs them.
+- Two years, such as `2012-2016`, are left out before the digits are counted, so "BSc 2012-2016. 2 years of work" is accepted.
+- Web addresses that end in `.net` are only found with `www.`, `http` or a `/` after them, because "ASP.NET developer" is a normal job title. `.me`, `.io` and `.ly` need the `/` too.
+- An option is also hidden when its first-level option is hidden, as with cities.
+- A job title is one line: line breaks become spaces, and spaces around it are removed.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-3, AC-6 | Nothing was saved, and the section was not in the profile | pass |
+| AC-4 | The job title was saved, and the check found nothing | pass |
+| AC-5 | Wrong answers were saved or gave `500` | pass |
+| Only a logged-in candidate | Passed at once, because the shared function already had it | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

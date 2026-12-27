@@ -2,7 +2,6 @@ package profiles
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -132,22 +131,15 @@ func checkCountry(ctx context.Context, tx pgx.Tx, country string, candidate db.C
 	return nil
 }
 
-// checkCity finds the chosen city, which must be in the chosen country. A hidden
-// city is only allowed if the candidate already has it.
+// checkCity finds the chosen city, which must be in the chosen country.
 func checkCity(ctx context.Context, tx pgx.Tx, text, country string, candidate db.Candidate) (pgtype.UUID, error) {
 	wrong := wrongAnswer{"cityId", "Please choose a city from the list."}
-	var id pgtype.UUID
-	if id.Scan(text) != nil { // not written like an ID
-		return id, wrong
-	}
-	city, err := db.New(tx).GetCity(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return id, wrong
-	}
+	// The first level of the cities is the country code.
+	id, cityCountry, err := findOption(ctx, tx, "city", text, candidate.CityID, wrong)
 	if err != nil {
 		return id, err
 	}
-	if city.Country != country || (city.Hidden && id != candidate.CityID) {
+	if cityCountry != country {
 		return id, wrong
 	}
 	return id, nil

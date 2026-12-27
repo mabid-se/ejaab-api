@@ -11,28 +11,34 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getCity = `-- name: GetCity :one
-SELECT countries.name AS country, (cities.hidden OR countries.hidden)::boolean AS hidden
-FROM options AS cities JOIN options AS countries ON countries.id = cities.parent_id
-WHERE cities.id = $1 AND cities.list = 'city'
+const getListOption = `-- name: GetListOption :one
+SELECT coalesce(parents.name, '')::text AS parent_name,
+    (options.hidden OR coalesce(parents.hidden, false))::boolean AS hidden
+FROM options LEFT JOIN options AS parents ON parents.id = options.parent_id
+WHERE options.id = $1 AND options.list = $2
 `
 
-type GetCityRow struct {
-	Country string
-	Hidden  bool
+type GetListOptionParams struct {
+	ID   pgtype.UUID
+	List string
 }
 
-// A city with the code of its country. Users don't see it when the city or its
-// whole country is hidden.
-func (q *Queries) GetCity(ctx context.Context, id pgtype.UUID) (GetCityRow, error) {
-	row := q.db.QueryRow(ctx, getCity, id)
-	var i GetCityRow
-	err := row.Scan(&i.Country, &i.Hidden)
+type GetListOptionRow struct {
+	ParentName string
+	Hidden     bool
+}
+
+// An option of one list, with the name of its parent, or ” on the first level.
+// Users don't see it when the option or its parent is hidden.
+func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (GetListOptionRow, error) {
+	row := q.db.QueryRow(ctx, getListOption, arg.ID, arg.List)
+	var i GetListOptionRow
+	err := row.Scan(&i.ParentName, &i.Hidden)
 	return i, err
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, accounts.country AS sign_up_country, cities.name AS city_name
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, accounts.country AS sign_up_country, cities.name AS city_name
 FROM candidates
 JOIN accounts ON accounts.id = candidates.account_id
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
@@ -61,14 +67,51 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.Origin,
 		&i.Candidate.Country,
 		&i.Candidate.CityID,
+		&i.Candidate.EducationLevelID,
+		&i.Candidate.FieldOfStudyID,
+		&i.Candidate.ProfessionID,
+		&i.Candidate.JobTitle,
 		&i.SignUpCountry,
 		&i.CityName,
 	)
 	return i, err
 }
 
+const listChosenOptions = `-- name: ListChosenOptions :many
+SELECT options.id, options.name, coalesce(parents.name, '')::text AS parent_name
+FROM options LEFT JOIN options AS parents ON parents.id = options.parent_id
+WHERE options.id = ANY($1::uuid[])
+`
+
+type ListChosenOptionsRow struct {
+	ID         pgtype.UUID
+	Name       string
+	ParentName string
+}
+
+// The names of the options in a profile. parent_name is ” on the first level.
+func (q *Queries) ListChosenOptions(ctx context.Context, ids []pgtype.UUID) ([]ListChosenOptionsRow, error) {
+	rows, err := q.db.Query(ctx, listChosenOptions, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChosenOptionsRow
+	for rows.Next() {
+		var i ListChosenOptionsRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.ParentName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockCandidate = `-- name: LockCandidate :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, accounts.country AS sign_up_country
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, accounts.country AS sign_up_country
 FROM candidates JOIN accounts ON accounts.id = candidates.account_id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 FOR UPDATE OF candidates
@@ -95,6 +138,10 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.Candidate.Origin,
 		&i.Candidate.Country,
 		&i.Candidate.CityID,
+		&i.Candidate.EducationLevelID,
+		&i.Candidate.FieldOfStudyID,
+		&i.Candidate.ProfessionID,
+		&i.Candidate.JobTitle,
 		&i.SignUpCountry,
 	)
 	return i, err
@@ -125,6 +172,31 @@ func (q *Queries) SaveBasics(ctx context.Context, arg SaveBasicsParams) error {
 		arg.Origin,
 		arg.Country,
 		arg.CityID,
+	)
+	return err
+}
+
+const saveEducationAndWork = `-- name: SaveEducationAndWork :exec
+UPDATE candidates
+SET education_level_id = $2, field_of_study_id = $3, profession_id = $4, job_title = $5
+WHERE id = $1
+`
+
+type SaveEducationAndWorkParams struct {
+	ID               pgtype.UUID
+	EducationLevelID pgtype.UUID
+	FieldOfStudyID   pgtype.UUID
+	ProfessionID     pgtype.UUID
+	JobTitle         pgtype.Text
+}
+
+func (q *Queries) SaveEducationAndWork(ctx context.Context, arg SaveEducationAndWorkParams) error {
+	_, err := q.db.Exec(ctx, saveEducationAndWork,
+		arg.ID,
+		arg.EducationLevelID,
+		arg.FieldOfStudyID,
+		arg.ProfessionID,
+		arg.JobTitle,
 	)
 	return err
 }

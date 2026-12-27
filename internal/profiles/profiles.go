@@ -31,9 +31,15 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 		}
 		candidate := profile.Candidate
 		candidate.Country = residence(candidate, profile.SignUpCountry)
+		educationAndWork, err := readEducationAndWork(r.Context(), pool, candidate)
+		if err != nil {
+			httpx.WriteServerError(w, "chosen options not read", err)
+			return
+		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"basics":  readBasics(candidate, profile.CityName),
-			"missing": missing(candidate),
+			"basics":           readBasics(candidate, profile.CityName),
+			"educationAndWork": educationAndWork,
+			"missing":          missing(candidate),
 		})
 	}
 }
@@ -106,6 +112,28 @@ func saveSection(
 	default:
 		httpx.WriteServerError(w, "profile not saved", err)
 	}
+}
+
+// findOption finds the option that a candidate chose from a list, and the name of
+// its parent. It returns wrong if the list doesn't have the option, or if it is
+// hidden and not the candidate's current answer.
+func findOption(
+	ctx context.Context, tx pgx.Tx, list, text string, current pgtype.UUID, wrong wrongAnswer,
+) (id pgtype.UUID, parentName string, err error) {
+	if id.Scan(text) != nil { // not written like an ID
+		return id, "", wrong
+	}
+	option, err := db.New(tx).GetListOption(ctx, db.GetListOptionParams{ID: id, List: list})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return id, "", wrong
+	}
+	if err != nil {
+		return id, "", err
+	}
+	if option.Hidden && id != current {
+		return id, "", wrong
+	}
+	return id, option.ParentName, nil
 }
 
 // ageOn returns someone's age on a day. A birthday on 29 February moves to 1

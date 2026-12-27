@@ -18,7 +18,7 @@
 **2. Profile fields**
 
 - M2-01 ✅ Basic profile fields: Basic fields: name, nationality (multiple), origin, residence country/city. _(also in `ejaab-mobile`)_ [F2.1: DEC-091 to DEC-095]
-- M2-02 Education and profession: Education and profession two-level lists (DEC-092). _(also in `ejaab-mobile`)_ [F2.1: DEC-091 to DEC-095]
+- M2-02 ✅ Education and profession: Education and profession two-level lists (DEC-092). _(also in `ejaab-mobile`)_ [F2.1: DEC-091 to DEC-095]
 - M2-03 Languages and height: Languages with level; height (cm, ft/in display). _(also in `ejaab-mobile`)_ [F2.1: DEC-091 to DEC-095]
 - M2-04 Free-text sections: Three free-text sections with contact-detail blocking (DEC-095). _(also in `ejaab-mobile`)_ [F2.1: DEC-091 to DEC-095]
 

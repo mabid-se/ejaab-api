@@ -61,6 +61,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, showDocs bool) http.Handl
 	mux.HandleFunc("GET /api/v1/option-lists/{list}", login.ForUser(options.Get(pool)))
 	mux.HandleFunc("GET /api/v1/profile", login.ForUser(profiles.Get(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/basics", login.ForUser(profiles.SetBasics(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/education-and-work", login.ForUser(profiles.SetEducationAndWork(pool)))
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
 	admin.AddRoutes(mux, login)
 	if showDocs {
