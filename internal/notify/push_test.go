@@ -143,7 +143,10 @@ func TestAPhoneThatExpoNoLongerKnowsIsForgotten(t *testing.T) {
 	logs := captureLog(t)
 	url, requests := fakeServer(t, 200, `{"data":[`+phoneGone+`,`+delivered+`]}`)
 
-	Service{Pool: pool, ExpoURL: url}.Send(hafsa, ProfileChanged)
+	// SendNow, because the phone is only deleted after the log line.
+	if err := (Service{Pool: pool, ExpoURL: url}).SendNow(hafsa, ProfileChanged); err != nil {
+		t.Fatal(err)
+	}
 
 	next(t, "a notification", requests)
 	line := next(t, "a log line", logs)
