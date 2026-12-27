@@ -90,3 +90,18 @@ func TestABadlyWrittenValueIsAnError(t *testing.T) {
 		})
 	}
 }
+
+func TestABrokenMandatoryLimitIsAnError(t *testing.T) {
+	pool := testdb.New(t)
+	for _, change := range []string{
+		"UPDATE settings SET value = '0' WHERE key = 'max_mandatory_preferences'",
+		"DELETE FROM settings WHERE key = 'max_mandatory_preferences'",
+	} {
+		if _, err := pool.Exec(t.Context(), change); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := MaxMandatoryPreferences(t.Context(), pool); err == nil || !strings.Contains(err.Error(), "max_mandatory_preferences") {
+			t.Errorf("after %s: expected an error that names the setting, got %d, %v", change, got, err)
+		}
+	}
+}

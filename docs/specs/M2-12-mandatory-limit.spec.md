@@ -1,6 +1,6 @@
 # M2-12: Limit on Mandatory preferences
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -55,3 +55,23 @@ Log the cause of a `500`.
 | AC-1 to AC-6 | HTTP with the local database; AC-6 sends both together | `internal/profiles` |
 | AC-4, AC-7 | HTTP with the local database | `internal/admin` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- The message always shows the limit, as agreed. So in AC-5, Ali has 5 but reads "You already have 3 Mandatory preferences".
+- A wrong value is reported before the limit, so the user first corrects the preference itself.
+- If the setting is missing or badly written, the result is `500`. The API never guesses a limit.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | A missing level was refused | pass |
+| AC-2, AC-5 | Another Mandatory preference was accepted | pass |
+| AC-3 | Only `maxMandatory` was missing: editing already worked | pass |
+| AC-4 | There was no `maxMandatory`, and no limit at 7 | pass |
+| AC-6 | Both were saved | pass |
+| AC-7 | Every wrong limit was accepted | pass |
+| A broken setting is an error | Written after the code | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

@@ -33,12 +33,13 @@ Update this file at the end of every slice.
 - **M2-08:** Career and lifestyle. A candidate saves their career plan, what they expect of their partner's career, when they want to marry, whether they are a revert, and smoking. All are optional, and men and women get the same questions. Not yet tried on `ejaab-dev`.
 - **M2-09:** Partner preferences. A candidate says what they look for in 27 fields, each Mandatory or Preferred, and can remove it again. Marriage timeline, family role, movement and madhhab can only be Preferred. Seven fields first need the candidate's own answer. Not yet tried on `ejaab-dev`.
 - **M2-10:** "Prefer not to say" warning. The apps show the text from `openapi.yaml`, so the API needed no code.
+- **M2-12:** Mandatory limit. A preference without a level is Preferred, and a candidate can have at most 5 Mandatory ones. Super Admins and Admins can change the 5 to any number from 1 to 20, and each change is in the audit log. Not yet tried on `ejaab-dev`.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. M2-09 is on the branch `M2-09-PartnerPreferences`, and M2-12 starts from it.
+**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. M2-12 is on the branch `M2-12-MandatoryLimit`, and M2-11 starts from it.
 
 1. M2-16 ✅ Option lists
 2. M2-01 ✅ Basic profile fields
@@ -50,7 +51,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 8. M2-07 ✅ Family and relocation
 9. M2-08 ✅ Career and lifestyle
 10. M2-09 ✅ Partner preferences, with M2-10 ✅ "Prefer not to say" warning
-11. M2-12 Mandatory limit
+11. M2-12 ✅ Mandatory limit
 12. M2-11 Who can invite
 13. M2-13 Photo upload
 14. M2-14 Photo privacy
@@ -71,7 +72,7 @@ Each slice adds its steps here. None of them stops the building.
 
 1. M2-13 and M2-18: the owner did steps 1 to 4 of `docs/R2_SETUP.md` on 2026-12-27 (both EU buckets, the key and `.env`). Still to do after M2-13 is built: step 5, the test with a real photo.
 2. M2-25: get a WhatsApp Business number and put it in `internal/config/constants.go`. The guide comes with that slice. Until then a made-up number is used and the feature is off.
-3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 and M2-09 only add a new table, M2-01, M2-02, M2-04, M2-05, M2-06, M2-07 and M2-08 only new, empty columns, and M2-03 both, so no data can be lost.
+3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 and M2-09 only add a new table, M2-01, M2-02, M2-04, M2-05, M2-06, M2-07 and M2-08 only new, empty columns, M2-03 both, and M2-12 only the new setting, so no data can be lost.
 4. M2-16: read the starting options in `migrations/00014_create_options.sql`. Wrong or missing ones can be changed later in the dashboard.
 
 ## Test with the apps
@@ -85,6 +86,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 3. M1-18: change the open markets from `PK` to `PK,GB` and back to `PK`.
 4. M1-15: check that the login and all those changes are in the audit log.
 5. M2-16: add a profession, rename it, hide it and show it again.
+6. M2-12: change the Mandatory limit from 5 to 7 and back to 5. Then try 21: it must be refused.
 
 **When `ejaab-mobile` has the screens:**
 
@@ -102,6 +104,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 12. M2-08: answer all five questions and read them again. Then empty the revert answer: it must be empty, not "No".
 13. M2-09: prefer an age of 25 to 30 as Mandatory and "never smokes" as Preferred, and read them again. Then prefer a living arrangement, and empty your own living arrangement answer: that preference must be gone.
 14. M2-10: choose "Prefer not to say" for sect. The app must show the warning, and the answer must still be saved.
+15. M2-12: make five preferences Mandatory, then a sixth: it must be refused with a message. Change one to Preferred and try again: it must work.
 
 **Before the API goes live:**
 

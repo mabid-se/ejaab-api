@@ -3,6 +3,7 @@ package profiles
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"slices"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/settings"
 )
 
 // preferenceField says what a preference about one field may hold. Only one of
@@ -92,6 +94,11 @@ func ListPreferences(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Req
 			httpx.WriteServerError(w, "preferences not read", err)
 			return
 		}
+		limit, err := settings.MaxMandatoryPreferences(r.Context(), pool)
+		if err != nil {
+			httpx.WriteServerError(w, "limit on Mandatory preferences not read", err)
+			return
+		}
 		list := []map[string]any{} // not nil, so the apps never receive null
 		for _, row := range rows {
 			preference := map[string]any{"field": row.Field, "level": row.Level}
@@ -104,7 +111,7 @@ func ListPreferences(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Req
 			list = append(list, preference)
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"data": list, "meta": map[string]int{"page": 1, "pageSize": len(list), "total": len(list)},
+			"data": list, "maxMandatory": limit, "meta": map[string]int{"page": 1, "pageSize": len(list), "total": len(list)},
 		})
 	}
 }
@@ -121,6 +128,9 @@ func SetPreference(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reque
 		var body preferenceInput
 		if !httpx.ReadJSON(w, r, &body) {
 			return
+		}
+		if body.Level == "" {
+			body.Level = "preferred" // Mandatory hides people, so it must be a clear choice (DEC-185)
 		}
 		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			if err := checkPreference(name, candidate.Gender, body); err != nil {
@@ -147,9 +157,43 @@ func SetPreference(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reque
 					}
 				}
 			}
+			if body.Level == "mandatory" {
+				if err := checkMandatoryLimit(ctx, tx, candidate.ID, name); err != nil {
+					return err
+				}
+			}
 			return db.New(tx).SavePreference(ctx, preference)
 		})
 	}
+}
+
+// checkMandatoryLimit returns a conflict if the candidate can't make this field
+// Mandatory because too many others already are. A field that is Mandatory now can
+// always stay so, also after an admin lowers the limit. saveSection has locked the
+// candidate, so two new preferences can't both take the last place.
+func checkMandatoryLimit(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, name string) error {
+	limit, err := settings.MaxMandatoryPreferences(ctx, tx)
+	if err != nil {
+		return err
+	}
+	saved, err := db.New(tx).ListPreferences(ctx, candidateID)
+	if err != nil {
+		return err
+	}
+	count := 0
+	for _, preference := range saved {
+		if preference.Level != "mandatory" {
+			continue
+		}
+		if preference.Field == name {
+			return nil
+		}
+		count++
+	}
+	if count >= limit {
+		return conflict(fmt.Sprintf("You already have %d Mandatory preferences. Please change one to Preferred first.", limit))
+	}
+	return nil
 }
 
 // wholeNumber turns one side of a range into what the database saves: NULL when

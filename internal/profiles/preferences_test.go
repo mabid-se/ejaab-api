@@ -3,15 +3,17 @@ package profiles
 import (
 	"errors"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 )
 
 const (
 	preferencesURL = "/api/v1/profile/preferences"
-	noPreferences  = `{"data":[],"meta":{"page":1,"pageSize":0,"total":0}}`
+	noPreferences  = `{"data":[],"maxMandatory":5,"meta":{"page":1,"pageSize":0,"total":0}}`
 	notFound       = `{"errors":[],"message":"Not found.","statusCode":404}`
 	answerFirst    = `{"errors":[],"message":"Please answer this question about yourself first.","statusCode":409}`
 )
@@ -28,7 +30,7 @@ func (a *app) expectPreferences(t *testing.T, token string, want ...string) {
 	t.Helper()
 	count := strconv.Itoa(len(want))
 	expect(t, a.send("GET", preferencesURL, token, ""), http.StatusOK,
-		`{"data":[`+strings.Join(want, ",")+`],"meta":{"page":1,"pageSize":`+count+`,"total":`+count+`}}`)
+		`{"data":[`+strings.Join(want, ",")+`],"maxMandatory":5,"meta":{"page":1,"pageSize":`+count+`,"total":`+count+`}}`)
 }
 
 func TestACandidateSavesTheirPreferencesAndReadsThemBack(t *testing.T) {
@@ -88,6 +90,155 @@ func TestOnlyALoggedInCandidateHasPreferences(t *testing.T) {
 	}
 }
 
+func TestAPreferenceWithoutALevelIsPreferred(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.candidate(t, "hafsa", "female")
+	a.prefer(t, hafsa, "smoking", `{"level":"mandatory","values":["never"]}`)
+
+	a.prefer(t, hafsa, "smoking", `{"values":["never"]}`)
+	a.prefer(t, hafsa, "madhhab", `{"level":null,"values":["hanafi"]}`)
+
+	a.expectPreferences(t, hafsa, `{"field":"madhhab","level":"preferred","values":["hanafi"]}`,
+		`{"field":"smoking","level":"preferred","values":["never"]}`)
+}
+
+// someMandatory are valid Mandatory preferences. The first five fill the limit.
+var someMandatory = []struct{ field, body string }{
+	{"age", `{"level":"mandatory","min":25}`},
+	{"country", `{"level":"mandatory","values":["PK"]}`},
+	{"heightCm", `{"level":"mandatory","min":150}`},
+	{"prayer", `{"level":"mandatory","values":["always"]}`},
+	{"sect", `{"level":"mandatory","values":["sunni"]}`},
+	{"smoking", `{"level":"mandatory","values":["never"]}`},
+	{"revert", `{"level":"mandatory","values":["true"]}`},
+}
+
+// withMandatory signs up Ali and saves the first few of someMandatory.
+func (a *app) withMandatory(t *testing.T, count int) (token string) {
+	t.Helper()
+	ali := a.candidate(t, "ali", "male")
+	for _, preference := range someMandatory[:count] {
+		a.prefer(t, ali, preference.field, preference.body)
+	}
+	return ali
+}
+
+// expectTooMany checks that another Mandatory preference was refused.
+func expectTooMany(t *testing.T, res *httptest.ResponseRecorder, limit string) {
+	t.Helper()
+	expect(t, res, http.StatusConflict, `{"errors":[],"message":"You already have `+limit+
+		` Mandatory preferences. Please change one to Preferred first.","statusCode":409}`)
+}
+
+func TestASixthMandatoryPreferenceIsRefusedAndNothingChanges(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.withMandatory(t, 5)
+	a.prefer(t, ali, "smoking", `{"level":"preferred","values":["never"]}`)
+	before := a.send("GET", preferencesURL, ali, "").Body.String()
+
+	expectTooMany(t, a.send("PUT", preferencesURL+"/revert", ali, `{"level":"mandatory","values":["true"]}`), "5")
+	expectTooMany(t, a.send("PUT", preferencesURL+"/smoking", ali, `{"level":"mandatory","values":["trying_to_quit"]}`), "5") // from Preferred
+	expectFieldError(t, a.send("PUT", preferencesURL+"/city", ali, `{"level":"mandatory","values":["not an ID"]}`),
+		"values", "Please choose from the options.") // a wrong value is reported before the limit
+
+	if after := a.send("GET", preferencesURL, ali, "").Body.String(); after != before {
+		t.Errorf("expected %s, got %s", before, after)
+	}
+
+	// Hafsa has her own five, and one that becomes Preferred makes room for another.
+	a.prefer(t, a.candidate(t, "hafsa", "female"), "smoking", `{"level":"mandatory","values":["never"]}`)
+	a.prefer(t, ali, "age", `{"level":"preferred","min":25}`)
+	a.prefer(t, ali, "smoking", `{"level":"mandatory","values":["never"]}`)
+}
+
+func TestWithFiveMandatoryPreferencesOneCanStillBeEdited(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.withMandatory(t, 5)
+
+	a.prefer(t, ali, "age", `{"level":"mandatory","min":30}`)
+	a.prefer(t, ali, "smoking", `{"level":"preferred","values":["never"]}`)
+
+	a.expectPreferences(t, ali, `{"field":"age","level":"mandatory","max":null,"min":30}`,
+		`{"field":"country","level":"mandatory","values":["PK"]}`,
+		`{"field":"heightCm","level":"mandatory","max":null,"min":150}`,
+		`{"field":"prayer","level":"mandatory","values":["always"]}`,
+		`{"field":"sect","level":"mandatory","values":["sunni"]}`,
+		`{"field":"smoking","level":"preferred","values":["never"]}`)
+}
+
+// setLimit changes the limit in the database. Changing it as an admin is tested
+// in internal/admin.
+func (a *app) setLimit(t *testing.T, limit string) {
+	t.Helper()
+	a.exec(t, "UPDATE settings SET value = $1 WHERE key = 'max_mandatory_preferences'", limit)
+}
+
+func TestAHigherLimitWorksAtOnce(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.withMandatory(t, 5)
+
+	a.setLimit(t, "7")
+
+	a.prefer(t, ali, "smoking", `{"level":"mandatory","values":["never"]}`)
+	if got := a.send("GET", preferencesURL, ali, "").Body.String(); !strings.Contains(got, `"maxMandatory":7`) {
+		t.Errorf("expected a limit of 7, got %s", got)
+	}
+	a.prefer(t, ali, "revert", `{"level":"mandatory","values":["true"]}`)
+	expectTooMany(t, a.send("PUT", preferencesURL+"/hijab", ali, `{"level":"mandatory","values":["hijab"]}`), "7")
+}
+
+func TestALowerLimitKeepsWhatIsThereButAllowsNoMore(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.withMandatory(t, 5)
+	addSmoking := func() *httptest.ResponseRecorder {
+		return a.send("PUT", preferencesURL+"/smoking", ali, `{"level":"mandatory","values":["never"]}`)
+	}
+
+	a.setLimit(t, "3")
+
+	if got := a.query(t, "SELECT count(*)::text FROM preferences WHERE level = 'mandatory'"); got != "5" {
+		t.Errorf("expected 5 Mandatory preferences, got %s", got)
+	}
+	a.prefer(t, ali, "age", `{"level":"mandatory","min":30}`)      // one of his five
+	for _, field := range []string{"age", "country", "heightCm"} { // he has 5, then 4, then 3
+		expectTooMany(t, addSmoking(), "3")
+		expect(t, a.send("DELETE", preferencesURL+"/"+field, ali, ""), http.StatusNoContent, "")
+	}
+	expect(t, addSmoking(), http.StatusNoContent, "")
+}
+
+func TestOfTwoNewMandatoryPreferencesAtTheSameMomentOnlyOneIsSaved(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.withMandatory(t, 4)
+
+	for range 30 { // the requests must overlap, so one try could miss a mistake
+		a.exec(t, "DELETE FROM preferences WHERE field IN ('smoking', 'revert')")
+
+		var group sync.WaitGroup
+		codes := make([]int, 2)
+		for i, preference := range someMandatory[5:7] {
+			group.Go(func() {
+				codes[i] = a.send("PUT", preferencesURL+"/"+preference.field, ali, preference.body).Code
+			})
+		}
+		group.Wait()
+
+		slices.Sort(codes)
+		if want := []int{http.StatusNoContent, http.StatusConflict}; !slices.Equal(codes, want) {
+			t.Fatalf("expected %v, got %v", want, codes)
+		}
+		if got := a.query(t, "SELECT count(*)::text FROM preferences WHERE level = 'mandatory'"); got != "5" {
+			t.Fatalf("expected 5 Mandatory preferences, got %s", got)
+		}
+	}
+}
+
 func TestWhatAPreferenceMayHold(t *testing.T) {
 	t.Parallel()
 	const (
@@ -126,7 +277,7 @@ func TestWhatAPreferenceMayHold(t *testing.T) {
 		{"marriageTimeline", "female", values("preferred"), ""},
 		{"familyRole", "female", values("preferred"), ""},
 		{"livingArrangement", "female", values("mandatory"), ""},
-		{"sect", "female", values("", "sunni"), wrongLevel},
+		{"sect", "female", values("Mandatory", "sunni"), wrongLevel},
 		{"sect", "female", values("no_preference", "sunni"), wrongLevel},
 
 		{"sect", "female", values("mandatory", "prefer_not_to_say"), wrongValues},

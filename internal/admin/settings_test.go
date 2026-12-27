@@ -20,22 +20,26 @@ type setting struct {
 	UpdatedAt  time.Time
 }
 
-// readOpenMarkets opens the settings and returns the only one there is today.
-func (a *api) readOpenMarkets(t *testing.T, token string) setting {
+// readSetting opens the settings and returns one of them.
+func (a *api) readSetting(t *testing.T, token, key string) setting {
 	t.Helper()
 	res := a.call("GET", settingsURL, "Bearer "+token)
-	var got struct {
-		Data []setting
-		Meta struct{ Page, PageSize, Total int }
-	}
+	var got struct{ Data []setting }
 	if err := json.Unmarshal(res.Body.Bytes(), &got); err != nil || res.Code != http.StatusOK {
 		t.Fatalf("expected 200 and settings, got %d %s", res.Code, res.Body)
 	}
-	if len(got.Data) != 1 || got.Data[0].Key != "open_markets" ||
-		got.Meta.Page != 1 || got.Meta.PageSize != 1 || got.Meta.Total != 1 {
-		t.Fatalf("expected only open_markets, got %s", res.Body)
+	for _, one := range got.Data {
+		if one.Key == key {
+			return one
+		}
 	}
-	return got.Data[0]
+	t.Fatalf("expected the setting %s, got %s", key, res.Body)
+	return setting{}
+}
+
+func (a *api) readOpenMarkets(t *testing.T, token string) setting {
+	t.Helper()
+	return a.readSetting(t, token, "open_markets")
 }
 
 func TestAnAdminSeesEachSettingWithItsLastChange(t *testing.T) {
@@ -46,7 +50,8 @@ func TestAnAdminSeesEachSettingWithItsLastChange(t *testing.T) {
 	a.exec(t, "UPDATE settings SET updated_at = $1", changed)
 
 	expectJSON(t, a.call("GET", settingsURL, "Bearer "+token), http.StatusOK,
-		`{"data":[{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":1,"total":1}}`)
+		`{"data":[{"key":"max_mandatory_preferences","value":"5","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":2,"total":2}}`)
 }
 
 func TestACountryThatAnAdminOpensCanBeChosenAtOnce(t *testing.T) {
@@ -116,6 +121,37 @@ func TestABadlyWrittenSettingIsRefused(t *testing.T) {
 		http.StatusBadRequest, "", "The request could not be read.")
 
 	a.expectNothingChanged(t, token, before)
+}
+
+func TestAnAdminChangesTheMandatoryLimit(t *testing.T) {
+	t.Parallel()
+	a := newAPI(t)
+	token := a.logIn(t, "sana@example.com")
+	const key = "max_mandatory_preferences"
+	save := func(body string) *httptest.ResponseRecorder {
+		return a.send("PUT", settingsURL+"/"+key, "Bearer "+token, body)
+	}
+
+	for _, value := range []string{"", "0", "21", "100", "-1", "+5", "05", "5.5", "5 ", "five", "PK"} {
+		expectError(t, save(`{"value":"`+value+`"}`), http.StatusBadRequest, "value", "Please enter a whole number from 1 to 20.")
+	}
+	if got := a.readSetting(t, token, key).Value; got != "5" {
+		t.Errorf("expected 5, got %s", got)
+	}
+
+	for _, value := range []string{"1", "20", "9", "10", "7"} {
+		if res := save(`{"value":"` + value + `"}`); res.Code != http.StatusOK {
+			t.Errorf("expected 200 for %s, got %d %s", value, res.Code, res.Body)
+		}
+	}
+	if got := a.readSetting(t, token, key).Value; got != "7" {
+		t.Errorf("expected 7, got %s", got)
+	}
+	entries := a.readLog(t, token, "?action=setting_changed").Data // the newest first
+	if len(entries) != 5 {
+		t.Fatalf("expected 5 entries, got %+v", entries)
+	}
+	expectEntry(t, entries[0], "sana@example.com", "setting_changed", key, "10", "7")
 }
 
 // expectNothingChanged checks that the setting is as before, with an empty log.

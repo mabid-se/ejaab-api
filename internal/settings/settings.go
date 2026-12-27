@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/mabid-se/ejaab-api/internal/db"
@@ -13,11 +14,17 @@ import (
 // countryList matches two-letter codes in capitals with commas between: PK,GB
 var countryList = regexp.MustCompile(`^[A-Z]{2}(,[A-Z]{2})*$`)
 
+// maxMandatory matches a whole number from 1 to 20.
+var maxMandatory = regexp.MustCompile(`^([1-9]|1[0-9]|20)$`)
+
 // Problem says what is wrong with a new value, or "" if it can be saved. Every
 // new setting needs its check here.
 func Problem(key, value string) string {
 	if key == "open_markets" && !countryList.MatchString(value) {
 		return "Please enter at least one country code, such as PK,GB."
+	}
+	if key == "max_mandatory_preferences" && !maxMandatory.MatchString(value) {
+		return "Please enter a whole number from 1 to 20."
 	}
 	return ""
 }
@@ -40,4 +47,17 @@ func OpenMarkets(ctx context.Context, database db.DBTX) ([]string, error) {
 		return nil, fmt.Errorf("setting open_markets is badly written: %q", value)
 	}
 	return strings.Split(value, ","), nil
+}
+
+// MaxMandatoryPreferences returns how many partner preferences a candidate can
+// have as Mandatory (DEC-185).
+func MaxMandatoryPreferences(ctx context.Context, database db.DBTX) (int, error) {
+	value, err := db.New(database).GetSetting(ctx, "max_mandatory_preferences")
+	if err != nil {
+		return 0, fmt.Errorf("read setting max_mandatory_preferences: %w", err)
+	}
+	if !maxMandatory.MatchString(value) {
+		return 0, fmt.Errorf("setting max_mandatory_preferences is badly written: %q", value)
+	}
+	return strconv.Atoi(value)
 }
