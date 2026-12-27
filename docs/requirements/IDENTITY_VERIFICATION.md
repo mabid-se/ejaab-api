@@ -50,7 +50,7 @@ See `USER_ROLES_AND_PERMISSIONS.md` §4.
 
 ## 7. Retention (DEC-080)
 
-- **FR-IDV-050:** ID document images are kept for 3 months after account deletion, then permanently deleted. The verification result is kept.
+- **FR-IDV-050:** ID document images are kept for 1 year after account deletion, then permanently deleted. The verification result is kept.
 
 ## 8. Acceptance Criteria
 

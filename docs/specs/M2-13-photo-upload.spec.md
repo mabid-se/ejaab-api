@@ -28,7 +28,7 @@ A candidate adds, orders and removes profile photos. They are stored privately i
 ## Affected modules
 
 - New folder `internal/storage`: save a file and make a link. `internal/profiles`, `internal/settings`, `internal/config`, `.env.example`, one migration, `openapi.yaml`.
-- New setup guide `docs/R2_SETUP.md`, in short steps, with a private EU bucket for photos and one for ID images (M2-18).
+- The setup guide `docs/R2_SETUP.md` exists already. Correct it if the build shows something else. The buckets are in the EU, so the API uses the address `https://<account ID>.eu.r2.cloudflarestorage.com`.
 - New setting `max_photos` = 16 (1 to 20). New optional variables: `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_PHOTOS_BUCKET`.
 
 New dependency, approved by the owner on 2026-12-27: **`aws-sdk-go-v2`** (`service/s3` and `credentials`). R2 speaks the same language as Amazon's storage, and Cloudflare's own Go example uses this library. Signing requests ourselves would be risky.

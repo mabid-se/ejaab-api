@@ -38,7 +38,7 @@ The candidate gets a one-time link from their representative, sees who made the 
 | `POST /api/v1/links/accept` (logged in) | `{ "token", "agreed": true }` | `204` |
 | `POST /api/v1/links/decline` (public) | `{ "token" }` | `204` |
 
-- The address is `https://ejaab.app/link/<token>`. The app opens it, or `ejaab-web` shows the download page. M2-21 uses the same address, so the web needs only one page.
+- The address is `https://ejaab.app/link/<token>`. Its first part is a constant in `internal/config/constants.go` (M2-25). The app opens it, or `ejaab-web` shows the download page. M2-21 uses the same address, so the web needs only one page.
 - `consentStatus` is `not_needed` (the candidate made the profile), `waiting`, `selfie_needed` or `complete`. It is in `GET /api/v1/profile`, and for Farhan in `GET /api/v1/account`.
 
 ## Data and transaction behaviour

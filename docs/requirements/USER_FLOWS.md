@@ -99,8 +99,8 @@ Step-by-step journeys for the main MVP scenarios. Each step references the decis
 
 1. Hafsa deactivates → chats paused, others see "temporarily unavailable" (DEC-061).
 2. Or she deletes her account → she is warned that any store subscription keeps billing until cancelled in the store (DEC-082).
-3. Her data is soft-deleted; she can restore everything within 3 months (DEC-080).
-4. After 3 months, profile, photos and ID images are permanently deleted; safety records follow their own retention unless a legal hold applies (DEC-080).
+3. Her data is soft-deleted; she can restore everything within 1 year (DEC-080).
+4. After 1 year, profile, photos and ID images are permanently deleted; safety records follow their own retention unless a legal hold applies (DEC-080).
 
 ## UF-11: Verification Officer reviews an ID (admin)
 

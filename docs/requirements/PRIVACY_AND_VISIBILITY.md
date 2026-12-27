@@ -56,7 +56,7 @@ This document gathers every rule about who can see what. Decision references poi
 | Hidden from a specific user | Not to that user | — | "This profile is no longer available to you" |
 | Temporarily deactivated | No | Paused | "This member is temporarily unavailable" |
 | Found my match | No | Continue | "This candidate is no longer looking" (pending invitations) |
-| Deleted (soft, restorable 3 months) | No | Closed | "Deleted member" |
+| Deleted (soft, restorable 1 year) | No | Closed | "Deleted member" |
 | Blocked | No (both directions) | Closed | "This profile is no longer available to you" |
 
 - **FR-PRV-030:** When the affected user opens the profile, rejection, hiding, ending a connection, blocking and deletion all show the same generic message. "Deleted member" appears only as the name in an existing chat. The real reason is never revealed (DEC-015).

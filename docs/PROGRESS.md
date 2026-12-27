@@ -58,9 +58,8 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
 Each slice adds its steps here. None of them stops the building.
 
-1. In the masters in `ejaab-requirements`, change "3 months" to "1 year" for deleted accounts, in: `OPEN_QUESTIONS_AND_DECISIONS.md` (DEC-080, OQ-007), `SECURITY_AND_COMPLIANCE.md` §3 (table and FR-SEC-014) and §6 (AC-SEC-001 stays, AC-SEC-002), `IDENTITY_VERIFICATION.md` FR-IDV-050, `MONETIZATION.md` BR-MON-034, `PRIVACY_AND_VISIBILITY.md` §4, `TECHNICAL_DESIGN.md` §6 and `USER_FLOWS.md` UF-10. Then sync the docs.
-2. M2-13 and M2-18: set up Cloudflare R2. The guide comes with M2-13.
-3. M2-25: set up a WhatsApp Business number. The guide comes with that slice.
+1. M2-13 and M2-18: follow `docs/R2_SETUP.md` to set up Cloudflare R2. Steps 1 to 4 can be done now.
+2. M2-25: get a WhatsApp Business number and put it in `internal/config/constants.go`. The guide comes with that slice. Until then a made-up number is used and the feature is off.
 
 ## Test with the apps
 

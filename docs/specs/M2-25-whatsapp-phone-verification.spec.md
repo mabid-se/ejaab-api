@@ -21,13 +21,15 @@ A candidate proves for free that a phone number is theirs, by sending us a ready
 - **AC-6:** Given a message to our endpoint is not signed by Meta, then it is refused.
 - **AC-7:** Given Meta sends the same message twice, or one without a phone number, or another kind of message, then the API answers `200` and nothing breaks.
 - **AC-8:** Given she has no number, then starting is refused. After 10 starts in 24 hours, the next one is refused.
-- **AC-9:** Given WhatsApp is not set up on this server, then starting gives a "not available" error. Everything else works.
+- **AC-9:** Given the two secrets are not set, or the number is still the made-up one, then starting gives a "not available" error. Everything else works.
 
 ## Affected modules
 
 - New folder `internal/whatsapp`: the endpoint that Meta calls. `internal/profiles`, `internal/config`, `.env.example`, one migration, `openapi.yaml`.
 - New setup guide `docs/WHATSAPP_SETUP.md`, in short steps.
-- New optional variables: `WHATSAPP_NUMBER`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`. No new dependency.
+- New file `internal/config/constants.go`, the one place for values that are not secret and may change later (owner, 2026-12-27). It gets `WhatsAppNumber`, and the link address from M2-19 joins it.
+- `WhatsAppNumber` starts as `15555550100`. This number is made up and belongs to nobody, so a code can never reach a stranger. The owner replaces it with the real one.
+- New optional variables: `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN`. They are secret, so they stay in `.env`. No new dependency.
 
 ## API contract
 
