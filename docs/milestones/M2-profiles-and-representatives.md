@@ -45,7 +45,7 @@
 
 **6. Representatives**
 
-- M2-17 Representative draft profile: Representative creates a draft profile for a candidate. _(also in `ejaab-mobile`)_ [F2.6: DEC-046 to DEC-050]
+- M2-17 ✅ Representative draft profile: Representative creates a draft profile for a candidate. _(also in `ejaab-mobile`)_ [F2.6: DEC-046 to DEC-050]
 - M2-18 ID and selfie capture: ID document upload and live selfie capture in the app (used here and in M3; DEC-096, DEC-097). _(also in `ejaab-mobile`)_ [F2.6: DEC-046 to DEC-050]
 - M2-19 Candidate consent link: Candidate consent link by email or share sheet, opening the app or a store-download page; consent screen with live selfie (DEC-048, DEC-108, DEC-176). An officer matches the selfie to the ID in M3. _(also in `ejaab-mobile`, `ejaab-web`)_ [F2.6: DEC-046 to DEC-050]
 - M2-20 Representative roles: Roles: Full manager, Assistant, Wali; candidate customises permissions. _(also in `ejaab-mobile`)_ [F2.6: DEC-046 to DEC-050]

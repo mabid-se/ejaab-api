@@ -133,12 +133,14 @@ func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (G
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, accounts.country AS sign_up_country, cities.name AS city_name,
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, owners.country AS sign_up_country, cities.name AS city_name,
     EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo
-FROM candidates
-JOIN accounts ON accounts.id = candidates.account_id
+FROM accounts AS users
+LEFT JOIN representative_links AS links ON links.account_id = users.id AND links.status = 'active'
+JOIN candidates ON candidates.account_id = users.id OR candidates.id = links.candidate_id
+LEFT JOIN accounts AS owners ON owners.id = candidates.account_id
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
-WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
+WHERE users.id = $1 AND users.deleted_at IS NULL AND candidates.deleted_at IS NULL
 `
 
 type GetProfileRow struct {
@@ -148,7 +150,9 @@ type GetProfileRow struct {
 	HasPhoto      bool
 }
 
-// LEFT JOIN also returns a candidate who has not chosen a city yet.
+// The profile of a candidate, or the one that a representative manages. LockCandidate
+// finds it in the same way. LEFT JOIN also returns a draft, which has no owner yet, and
+// a candidate who has not chosen a city yet.
 func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow, error) {
 	row := q.db.QueryRow(ctx, getProfile, id)
 	var i GetProfileRow
@@ -201,6 +205,7 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.PhoneNumber,
 		&i.Candidate.PhoneVisibility,
 		&i.Candidate.PhoneVerifiedAt,
+		&i.Candidate.DeletedAt,
 		&i.SignUpCountry,
 		&i.CityName,
 		&i.HasPhoto,
@@ -366,9 +371,12 @@ func (q *Queries) ListPreferences(ctx context.Context, candidateID pgtype.UUID) 
 }
 
 const lockCandidate = `-- name: LockCandidate :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, accounts.country AS sign_up_country
-FROM candidates JOIN accounts ON accounts.id = candidates.account_id
-WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, owners.country AS sign_up_country
+FROM accounts AS users
+LEFT JOIN representative_links AS links ON links.account_id = users.id AND links.status = 'active'
+JOIN candidates ON candidates.account_id = users.id OR candidates.id = links.candidate_id
+LEFT JOIN accounts AS owners ON owners.id = candidates.account_id
+WHERE users.id = $1 AND users.deleted_at IS NULL AND candidates.deleted_at IS NULL
 FOR UPDATE OF candidates
 `
 
@@ -430,6 +438,7 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.Candidate.PhoneNumber,
 		&i.Candidate.PhoneVisibility,
 		&i.Candidate.PhoneVerifiedAt,
+		&i.Candidate.DeletedAt,
 		&i.SignUpCountry,
 	)
 	return i, err

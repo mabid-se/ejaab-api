@@ -417,3 +417,25 @@ func TestMetaCanCheckTheEndpoint(t *testing.T) {
 		expect(t, a.send("GET", webhookURL+query, "", ""), http.StatusForbidden, notAllowed)
 	}
 }
+
+func TestARepresentativeNeverVerifiesThePhoneNumber(t *testing.T) {
+	t.Parallel()
+	for name, wa := range map[string]whatsapp.Service{
+		"set up":     {Number: "15555550123", AppSecret: appSecret, VerifyToken: verifyToken},
+		"not set up": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newApp(t, wa)
+			farhan := a.signUp(t, "farhan", "representative")
+			a.exec(t, `WITH
+				father AS (INSERT INTO representatives (account_id, first_name) SELECT id, 'Farhan' FROM accounts RETURNING account_id),
+				ali AS (INSERT INTO candidates (first_name, gender, date_of_birth) VALUES ('Ali', 'male', '2001-03-15') RETURNING id)
+				INSERT INTO representative_links (candidate_id, account_id, relationship, role)
+				SELECT ali.id, father.account_id, 'father', 'full_manager' FROM ali, father`)
+
+			expect(t, a.send("POST", startURL, farhan, ""), http.StatusForbidden,
+				`{"errors":[],"message":"Only the candidate can change this.","statusCode":403}`)
+		})
+	}
+}

@@ -1,6 +1,6 @@
 # M2-17: A representative drafts a profile
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -79,3 +79,20 @@ Log the cause of a `500`. Never log a name or relationship.
 | AC-1, AC-3 to AC-5, AC-7 to AC-10 | HTTP with the local database | `internal/accounts` |
 | AC-2, AC-6, AC-9 | HTTP, over all profile endpoints | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- `openapi.yaml` already describes the whole milestone. `GET /api/v1/account` gives `permissions` from M2-20 and `status` from M2-21, not yet now.
+- A cancelled draft gets `candidates.deleted_at`, and its link gets the status `ended`. M2-19 must refuse a consent link when `deleted_at` is set.
+- A representative who manages no profile gets `409` "There is no profile yet." on the privacy settings, and `403` when they manage one.
+- `403` comes before every other problem, also when WhatsApp is not set up (it was `503` first).
+- Undoing the migration stops with an error while there are drafts, so they are never deleted by accident.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-3 to AC-5, AC-7, AC-8, AC-10 | The endpoints were empty: `200` with nothing in it | pass |
+| AC-2, AC-6, AC-9 | `409` "There is no profile yet." for the representative | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

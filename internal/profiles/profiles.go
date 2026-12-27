@@ -117,7 +117,8 @@ const optionProblem = "Please choose one of the options."
 // pgx.ErrNoRows, because a missing setting gives that error too.
 var errNoProfile = errors.New("the account has no profile")
 
-// changeProfile runs a change to the user's own profile. Every change uses it, so
+// changeProfile runs a change to the profile of a candidate, or the one that a
+// representative manages. Every change uses it, so
 // who may change a profile is decided only here. If save returns an error, nothing
 // is saved.
 func changeProfile(
@@ -138,6 +139,22 @@ func changeProfile(
 	})
 }
 
+// errOnlyCandidate says that a representative tried what only the candidate may do.
+var errOnlyCandidate = errors.New("only the candidate may do this")
+
+// onlyCandidate refuses a change if the user is not the candidate, but their
+// representative. It is for privacy settings and the phone number.
+func onlyCandidate(
+	accountID pgtype.UUID, save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
+) func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+	return func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		if candidate.AccountID != accountID {
+			return errOnlyCandidate
+		}
+		return save(ctx, tx, candidate)
+	}
+}
+
 // writeChangeError answers when changeProfile returned an error.
 func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, err error) {
 	// Go idea: errors.As looks for an error of this type, and copies it into wrong.
@@ -154,6 +171,10 @@ func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 		httpx.WriteError(w, http.StatusTooManyRequests, "Too many photos today. Please try again tomorrow.")
 	case errors.Is(err, errTooManyPhoneCodes):
 		httpx.WriteError(w, http.StatusTooManyRequests, "Too many tries today. Please try again tomorrow.")
+	case errors.Is(err, errOnlyCandidate):
+		httpx.WriteError(w, http.StatusForbidden, "Only the candidate can change this.")
+	case errors.Is(err, errWhatsAppOff):
+		httpx.WriteError(w, http.StatusServiceUnavailable, "WhatsApp verification is not available right now.")
 	case errors.Is(err, errNoProfile):
 		writeNoProfile(w, r, pool, accountID)
 	default:
@@ -161,7 +182,7 @@ func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 	}
 }
 
-// saveSection makes a change to the user's own profile and answers 204, or says
+// saveSection makes a change to a profile and answers 204, or says
 // what is wrong. The save function checks the answers and writes them.
 func saveSection(
 	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID,

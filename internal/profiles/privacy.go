@@ -29,6 +29,10 @@ func GetPrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 			httpx.WriteServerError(w, "privacy settings not read", err)
 			return
 		}
+		if profile.Candidate.AccountID != accountID {
+			writeChangeError(w, r, pool, accountID, errOnlyCandidate)
+			return
+		}
 		chosen, err := queries.ListFieldVisibility(r.Context(), profile.Candidate.ID)
 		if err != nil {
 			httpx.WriteServerError(w, "field visibility not read", err)
@@ -54,7 +58,7 @@ func SetWhoCanInvite(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Req
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			// Unlike the answers in a profile, this one can't be empty. The database
 			// has the same list.
 			if !slices.Contains([]string{"anyone_verified", "meets_mandatory"}, body.WhoCanInvite) {
@@ -63,7 +67,7 @@ func SetWhoCanInvite(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Req
 			return db.New(tx).SaveWhoCanInvite(ctx, db.SaveWhoCanInviteParams{
 				ID: candidate.ID, WhoCanInvite: body.WhoCanInvite,
 			})
-		})
+		}))
 	}
 }
 
@@ -81,7 +85,7 @@ func SetPhotoPrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Req
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			if !slices.Contains(visibilityLevels, body.AlbumVisibility) {
 				return wrongAnswer{"albumVisibility", optionProblem}
 			}
@@ -93,7 +97,7 @@ func SetPhotoPrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Req
 			return db.New(tx).SavePhotoPrivacy(ctx, db.SavePhotoPrivacyParams{
 				ID: candidate.ID, AlbumVisibility: body.AlbumVisibility, BlurUntilAccepted: *body.BlurUntilAccepted,
 			})
-		})
+		}))
 	}
 }
 
@@ -151,7 +155,7 @@ func SetFieldVisibility(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			choices := db.SaveFieldVisibilityParams{CandidateID: candidate.ID}
 			for field, level := range body {
 				if defaultFieldLevels[field] == "" || !slices.Contains(visibilityLevels, level) {
@@ -161,7 +165,7 @@ func SetFieldVisibility(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.
 				choices.Levels = append(choices.Levels, level)
 			}
 			return db.New(tx).SaveFieldVisibility(ctx, choices)
-		})
+		}))
 	}
 }
 
@@ -174,13 +178,13 @@ func SetNamePrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Requ
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			if body.FirstNameOnly == nil {
 				return wrongAnswer{"firstNameOnly", optionProblem}
 			}
 			return db.New(tx).SaveNamePrivacy(ctx, db.SaveNamePrivacyParams{
 				ID: candidate.ID, FirstNameOnly: *body.FirstNameOnly,
 			})
-		})
+		}))
 	}
 }

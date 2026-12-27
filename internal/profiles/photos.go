@@ -240,7 +240,7 @@ func SetPhotoVisibility(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			var own pgtype.Text // empty follows the album
 			if body.Visibility != nil {
 				own = pgtype.Text{String: *body.Visibility, Valid: true}
@@ -262,7 +262,7 @@ func SetPhotoVisibility(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.
 				return errNoSuchPhoto
 			}
 			return err
-		})
+		}))
 	}
 }
 

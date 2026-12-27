@@ -50,7 +50,7 @@ func SetPhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, a
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			if !fullPhoneNumber.MatchString(body.Number) {
 				return wrongAnswer{"number", "Please enter a phone number with its country code, such as +923001234567."}
 			}
@@ -60,7 +60,7 @@ func SetPhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, a
 			}
 			return savePhone(ctx, tx, candidate,
 				pgtype.Text{String: body.Number, Valid: true}, pgtype.Text{String: body.Visibility, Valid: true})
-		})
+		}))
 	}
 }
 
@@ -68,29 +68,31 @@ func SetPhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, a
 // number.
 func DeletePhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			return savePhone(ctx, tx, candidate, pgtype.Text{}, pgtype.Text{}) // empty is saved as NULL
-		})
+		}))
 	}
 }
 
 // maxPhoneCodesPerDay is how often a candidate can start in 24 hours (NFR-036).
 const maxPhoneCodesPerDay = 10
 
-var errTooManyPhoneCodes = errors.New("too many phone verifications in 24 hours")
+var (
+	errTooManyPhoneCodes = errors.New("too many phone verifications in 24 hours")
+	errWhatsAppOff       = errors.New("WhatsApp verification is not set up")
+)
 
 // StartPhoneVerification answers POST /api/v1/profile/phone/verification. The link
 // opens WhatsApp with a message to us. When it arrives, whatsapp.ReceiveMessage
 // verifies the number.
 func StartPhoneVerification(pool *pgxpool.Pool, wa whatsapp.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		if !wa.Available() {
-			httpx.WriteError(w, http.StatusServiceUnavailable, "WhatsApp verification is not available right now.")
-			return
-		}
 		link, codeHash := wa.NewCode()
 		var expiresAt pgtype.Timestamptz
-		err := changeProfile(r.Context(), pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err := changeProfile(r.Context(), pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+			if !wa.Available() {
+				return errWhatsAppOff
+			}
 			if !candidate.PhoneNumber.Valid {
 				return conflict("Please add your phone number first.")
 			}
@@ -113,7 +115,7 @@ func StartPhoneVerification(pool *pgxpool.Pool, wa whatsapp.Service) func(w http
 				CandidateID: candidate.ID, PhoneNumber: candidate.PhoneNumber.String, CodeHash: codeHash,
 			})
 			return err
-		})
+		}))
 		if err != nil {
 			writeChangeError(w, r, pool, accountID, err)
 			return

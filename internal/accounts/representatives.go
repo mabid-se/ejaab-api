@@ -1,0 +1,267 @@
+package accounts
+
+import (
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mabid-se/ejaab-api/internal/auth"
+	"github.com/mabid-se/ejaab-api/internal/db"
+	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
+)
+
+// relationships says what a representative can be to the candidate. The database has
+// the same list.
+var relationships = []string{"father", "mother", "brother", "sister", "uncle", "aunt", "grandparent", "guardian",
+	"other_relative", "friend"}
+
+const relationshipProblem = "Please choose one of the options."
+
+// conflict is the message for a change that is not possible now, sent as a 409.
+//
+// Go idea: any type with an Error method is an error, so the functions below can
+// return this message in the same way as a database problem.
+type conflict string
+
+func (e conflict) Error() string { return string(e) }
+
+const (
+	errNotRepresentative = conflict("Only a representative can do this.")
+	errNoOwnName         = conflict("Please add your own name first.")
+	errAlreadyManages    = conflict("You already manage a profile.")
+	errNoDraft           = conflict("There is no profile yet.")
+	errCandidateJoined   = conflict("Only the candidate can do this now.")
+)
+
+// changeAsRepresentative runs a change by a representative and answers with this
+// status, or says what is wrong. The account is locked, so two changes by the same
+// person wait for each other. If change returns an error, nothing is saved.
+func changeAsRepresentative(
+	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, status int,
+	change func(queries *db.Queries) error,
+) {
+	err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
+		queries := db.New(tx)
+		accountType, err := queries.LockAccount(r.Context(), accountID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errAccountDeleted
+		}
+		if err != nil {
+			return err
+		}
+		if accountType.String != "representative" {
+			return errNotRepresentative
+		}
+		return change(queries)
+	})
+	// Go idea: errors.As looks for an error of this type, and copies it into notNow.
+	var notNow conflict
+	switch {
+	case err == nil:
+		w.WriteHeader(status)
+	case errors.As(err, &notNow):
+		httpx.WriteError(w, http.StatusConflict, string(notNow))
+	case errors.Is(err, errAccountDeleted):
+		auth.WriteLogInAgain(w)
+	default:
+		httpx.WriteServerError(w, "change by a representative not saved", err)
+	}
+}
+
+var errAccountDeleted = errors.New("the account is deleted")
+
+// checkFullName cleans a first name and a surname. If one is wrong, it writes the
+// answer and returns false. The surname can be empty.
+func checkFullName(w http.ResponseWriter, first, last string) (firstName string, lastName pgtype.Text, ok bool) {
+	first, last = strings.TrimSpace(first), strings.TrimSpace(last)
+	if !profiles.IsName(first) {
+		httpx.WriteFieldError(w, "firstName", profiles.NameProblem)
+		return "", lastName, false
+	}
+	if last != "" && !profiles.IsName(last) {
+		httpx.WriteFieldError(w, "lastName", profiles.NameProblem)
+		return "", lastName, false
+	}
+	return first, pgtype.Text{String: last, Valid: last != ""}, true
+}
+
+// SetRepresentativeName answers PUT /api/v1/representative.
+func SetRepresentativeName(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		var body struct{ FirstName, LastName string }
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		firstName, lastName, ok := checkFullName(w, body.FirstName, body.LastName)
+		if !ok {
+			return
+		}
+		changeAsRepresentative(w, r, pool, accountID, http.StatusNoContent, func(queries *db.Queries) error {
+			return queries.SaveRepresentativeName(r.Context(), db.SaveRepresentativeNameParams{
+				AccountID: accountID, FirstName: firstName, LastName: lastName,
+			})
+		})
+	}
+}
+
+// CreateDraft answers POST /api/v1/representative/candidate.
+func CreateDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		var body struct{ FirstName, LastName, Gender, DateOfBirth, Country, Relationship string }
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		firstName, lastName, ok := checkFullName(w, body.FirstName, body.LastName)
+		if !ok {
+			return
+		}
+		if body.Gender != "male" && body.Gender != "female" {
+			httpx.WriteFieldError(w, "gender", genderProblem)
+			return
+		}
+		dateOfBirth, problem := checkDateOfBirth(body.DateOfBirth, time.Now().UTC())
+		if problem != "" {
+			httpx.WriteFieldError(w, "dateOfBirth", problem)
+			return
+		}
+		if !slices.Contains(relationships, body.Relationship) {
+			httpx.WriteFieldError(w, "relationship", relationshipProblem)
+			return
+		}
+		if !checkCountry(w, r, pool, body.Country) {
+			return
+		}
+		changeAsRepresentative(w, r, pool, accountID, http.StatusCreated, func(queries *db.Queries) error {
+			own, err := queries.GetRepresentative(r.Context(), accountID)
+			if errors.Is(err, pgx.ErrNoRows) {
+				return errNoOwnName
+			}
+			if err != nil {
+				return err
+			}
+			if own.Role.Valid {
+				return errAlreadyManages
+			}
+			candidateID, err := queries.CreateDraft(r.Context(), db.CreateDraftParams{
+				FirstName: pgtype.Text{String: firstName, Valid: true}, LastName: lastName, Gender: body.Gender,
+				DateOfBirth: pgtype.Date{Time: dateOfBirth, Valid: true}, Country: pgtype.Text{String: body.Country, Valid: true},
+			})
+			if err != nil {
+				return err
+			}
+			return queries.LinkRepresentative(r.Context(), db.LinkRepresentativeParams{
+				CandidateID: candidateID, AccountID: accountID, Relationship: body.Relationship, Role: "full_manager",
+			})
+		})
+	}
+}
+
+// CorrectDraft answers PATCH /api/v1/representative/candidate.
+func CorrectDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		// A pointer stays nil when an answer is left out, and then it doesn't change.
+		var body struct{ Gender, DateOfBirth, Relationship *string }
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		if body.Gender != nil && *body.Gender != "male" && *body.Gender != "female" {
+			httpx.WriteFieldError(w, "gender", genderProblem)
+			return
+		}
+		var dateOfBirth time.Time
+		if body.DateOfBirth != nil {
+			var problem string
+			dateOfBirth, problem = checkDateOfBirth(*body.DateOfBirth, time.Now().UTC())
+			if problem != "" {
+				httpx.WriteFieldError(w, "dateOfBirth", problem)
+				return
+			}
+		}
+		if body.Relationship != nil && !slices.Contains(relationships, *body.Relationship) {
+			httpx.WriteFieldError(w, "relationship", relationshipProblem)
+			return
+		}
+		changeAsRepresentative(w, r, pool, accountID, http.StatusNoContent, func(queries *db.Queries) error {
+			draft, err := lockDraft(r, queries, accountID)
+			if err != nil {
+				return err
+			}
+			// Start with the saved answers and replace only the ones that were sent.
+			details := db.CorrectDraftParams{ID: draft.ID, Gender: draft.Gender, DateOfBirth: draft.DateOfBirth}
+			if body.Gender != nil {
+				details.Gender = *body.Gender
+			}
+			if body.DateOfBirth != nil {
+				details.DateOfBirth.Time = dateOfBirth
+			}
+			if err := queries.CorrectDraft(r.Context(), details); err != nil {
+				return err
+			}
+			if err := queries.RemoveWrongGenderPreferences(r.Context(), draft.ID); err != nil {
+				return err
+			}
+			if body.Relationship == nil {
+				return nil
+			}
+			return queries.CorrectRelationship(r.Context(), db.CorrectRelationshipParams{
+				AccountID: accountID, Relationship: *body.Relationship,
+			})
+		})
+	}
+}
+
+// CancelDraft answers DELETE /api/v1/representative/candidate.
+func CancelDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		changeAsRepresentative(w, r, pool, accountID, http.StatusNoContent, func(queries *db.Queries) error {
+			draft, err := lockDraft(r, queries, accountID)
+			if err != nil {
+				return err
+			}
+			if err := queries.HideDraft(r.Context(), draft.ID); err != nil {
+				return err
+			}
+			return queries.EndLinks(r.Context(), draft.ID)
+		})
+	}
+}
+
+// lockDraft finds the draft of a representative. After the candidate has joined, it is
+// no longer a draft, and the representative can't correct or cancel it.
+func lockDraft(r *http.Request, queries *db.Queries, accountID pgtype.UUID) (db.LockManagedCandidateRow, error) {
+	candidate, err := queries.LockManagedCandidate(r.Context(), accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return candidate, errNoDraft
+	}
+	if err == nil && candidate.AccountID.Valid {
+		return candidate, errCandidateJoined
+	}
+	return candidate, err
+}
+
+// readRepresentative is the "representative" part of an account: their name and the
+// profile they manage. It is nil until they have saved their name.
+func readRepresentative(r *http.Request, queries *db.Queries, accountID pgtype.UUID) (any, error) {
+	own, err := queries.GetRepresentative(r.Context(), accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var candidate any // stays null in the JSON when they manage no profile
+	if own.Role.Valid {
+		candidate = map[string]any{
+			"firstName": own.CandidateFirstName, "relationship": own.Relationship, "role": own.Role,
+			"consentStatus": "waiting", // M2-19 adds the other ones
+		}
+	}
+	return map[string]any{"firstName": own.FirstName, "lastName": own.LastName, "candidate": candidate}, nil
+}

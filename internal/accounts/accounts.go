@@ -38,12 +38,17 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 		if account.Gender.Valid {
 			candidate = map[string]any{"gender": account.Gender, "dateOfBirth": account.DateOfBirth}
 		}
+		representative, err := readRepresentative(r, db.New(pool), accountID)
+		if err != nil {
+			httpx.WriteServerError(w, "representative not read", err)
+			return
+		}
 		// Type and Country are pgtype.Text, a text that can be empty in the
 		// database. They become null in the JSON when they are. AnalyticsConsent is
 		// pgtype.Bool, which does the same for true and false.
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"type": account.Type, "country": account.Country, "candidate": candidate,
-			"analyticsConsent": account.AnalyticsConsent,
+			"representative": representative, "analyticsConsent": account.AnalyticsConsent,
 		})
 	}
 }
@@ -59,16 +64,20 @@ func SetType(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, ac
 			httpx.WriteFieldError(w, "type", "Please choose candidate or representative.")
 			return
 		}
-		var hasDetails bool
+		var refused bool
 		err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
 			queries := db.New(tx)
-			if _, err := queries.LockAccount(r.Context(), accountID); err != nil {
+			current, err := queries.LockAccount(r.Context(), accountID)
+			if err != nil {
 				return err
 			}
-			var err error
-			hasDetails, err = queries.HasCandidate(r.Context(), accountID)
-			if err != nil || hasDetails {
+			hasDetails, err := queries.HasDetails(r.Context(), accountID)
+			if err != nil {
 				return err
+			}
+			// Choosing the same type again is fine.
+			if refused = hasDetails && body.Type != current.String; refused {
+				return nil
 			}
 			return queries.SetAccountType(r.Context(), db.SetAccountTypeParams{
 				ID: accountID, Type: pgtype.Text{String: body.Type, Valid: true},
@@ -82,8 +91,7 @@ func SetType(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, ac
 			httpx.WriteServerError(w, "account type not saved", err)
 			return
 		}
-		// Only a candidate can have details, so choosing candidate again is fine.
-		if hasDetails && body.Type != "candidate" {
+		if refused {
 			httpx.WriteError(w, http.StatusConflict, "You can't change this after adding your details.")
 			return
 		}
@@ -94,6 +102,25 @@ func SetType(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, ac
 // countryCode matches one two-letter code in capitals, such as PK.
 var countryCode = regexp.MustCompile(`^[A-Z]{2}$`)
 
+// checkCountry says whether Ejaab is open in a country. If it isn't, it writes the
+// answer and returns false.
+func checkCountry(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, country string) bool {
+	if !countryCode.MatchString(country) {
+		httpx.WriteFieldError(w, "country", "Please choose your country.")
+		return false
+	}
+	open, err := settings.OpenMarkets(r.Context(), pool)
+	if err != nil {
+		httpx.WriteServerError(w, "open countries not read", err)
+		return false
+	}
+	if !slices.Contains(open, country) {
+		httpx.WriteFieldError(w, "country", "Ejaab is not available in your country yet.")
+		return false
+	}
+	return true
+}
+
 // SetCountry answers PUT /api/v1/account/country.
 func SetCountry(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
@@ -101,17 +128,7 @@ func SetCountry(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		if !countryCode.MatchString(body.Country) {
-			httpx.WriteFieldError(w, "country", "Please choose your country.")
-			return
-		}
-		open, err := settings.OpenMarkets(r.Context(), pool)
-		if err != nil {
-			httpx.WriteServerError(w, "country not saved", err)
-			return
-		}
-		if !slices.Contains(open, body.Country) {
-			httpx.WriteFieldError(w, "country", "Ejaab is not available in your country yet.")
+		if !checkCountry(w, r, pool, body.Country) {
 			return
 		}
 		changed, err := db.New(pool).SetAccountCountry(r.Context(), db.SetAccountCountryParams{
@@ -157,6 +174,8 @@ func SetAnalyticsConsent(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http
 	}
 }
 
+const genderProblem = "Please choose male or female."
+
 // SetCandidate answers PUT /api/v1/account/candidate.
 func SetCandidate(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
@@ -165,7 +184,7 @@ func SetCandidate(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		if body.Gender != "male" && body.Gender != "female" {
-			httpx.WriteFieldError(w, "gender", "Please choose male or female.")
+			httpx.WriteFieldError(w, "gender", genderProblem)
 			return
 		}
 		// "Today" is the date in UTC. Pakistan is 5 hours ahead, so nobody there is
@@ -183,13 +202,13 @@ func SetCandidate(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			if err != nil || accountType.String != "candidate" {
 				return err
 			}
-			err = queries.SaveCandidate(r.Context(), db.SaveCandidateParams{
+			candidateID, err := queries.SaveCandidate(r.Context(), db.SaveCandidateParams{
 				AccountID: accountID, Gender: body.Gender, DateOfBirth: pgtype.Date{Time: dateOfBirth, Valid: true},
 			})
 			if err != nil {
 				return err
 			}
-			return queries.RemoveWrongGenderPreferences(r.Context(), accountID)
+			return queries.RemoveWrongGenderPreferences(r.Context(), candidateID)
 		})
 		if errors.Is(err, pgx.ErrNoRows) { // the account is deleted
 			auth.WriteLogInAgain(w)

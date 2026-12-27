@@ -12,20 +12,21 @@ UPDATE accounts SET type = $2 WHERE id = $1 AND deleted_at IS NULL;
 -- execrows returns how many accounts changed: 0 when the account is deleted.
 UPDATE accounts SET country = $2 WHERE id = $1 AND deleted_at IS NULL;
 
--- name: SaveCandidate :exec
+-- name: SaveCandidate :one
 -- If the account already has details, the new ones replace them. Hijab is only
 -- for women and beard only for men, so a corrected gender empties both answers.
 INSERT INTO candidates (account_id, gender, date_of_birth) VALUES ($1, $2, $3)
 ON CONFLICT (account_id) DO UPDATE
 SET gender = excluded.gender, date_of_birth = excluded.date_of_birth,
     hijab = CASE WHEN candidates.gender = excluded.gender THEN candidates.hijab END,
-    beard = CASE WHEN candidates.gender = excluded.gender THEN candidates.beard END;
+    beard = CASE WHEN candidates.gender = excluded.gender THEN candidates.beard END
+RETURNING id;
 
 -- name: RemoveWrongGenderPreferences :exec
 -- Only a man can prefer a hijab and only a woman a beard, so a corrected gender
 -- removes that preference.
 DELETE FROM preferences USING candidates
-WHERE candidates.id = preferences.candidate_id AND candidates.account_id = $1
+WHERE candidates.id = preferences.candidate_id AND candidates.id = $1
     AND preferences.field = CASE candidates.gender WHEN 'male' THEN 'beard' ELSE 'hijab' END;
 
 -- name: LockAccount :one
@@ -33,8 +34,10 @@ WHERE candidates.id = preferences.candidate_id AND candidates.account_id = $1
 -- transaction ends, so the type can't change while details are being saved.
 SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE;
 
--- name: HasCandidate :one
-SELECT EXISTS (SELECT 1 FROM candidates WHERE account_id = $1);
+-- name: HasDetails :one
+-- Whether the user saved details as a candidate, or their name as a representative.
+SELECT (EXISTS (SELECT 1 FROM candidates WHERE candidates.account_id = $1)
+    OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1))::boolean;
 
 -- name: SetAnalyticsConsent :execrows
 -- Only the latest answer is kept, with the time it was given.

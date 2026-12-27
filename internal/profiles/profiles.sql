@@ -1,17 +1,24 @@
 -- name: GetProfile :one
--- LEFT JOIN also returns a candidate who has not chosen a city yet.
-SELECT sqlc.embed(candidates), accounts.country AS sign_up_country, cities.name AS city_name,
+-- The profile of a candidate, or the one that a representative manages. LockCandidate
+-- finds it in the same way. LEFT JOIN also returns a draft, which has no owner yet, and
+-- a candidate who has not chosen a city yet.
+SELECT sqlc.embed(candidates), owners.country AS sign_up_country, cities.name AS city_name,
     EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo
-FROM candidates
-JOIN accounts ON accounts.id = candidates.account_id
+FROM accounts AS users
+LEFT JOIN representative_links AS links ON links.account_id = users.id AND links.status = 'active'
+JOIN candidates ON candidates.account_id = users.id OR candidates.id = links.candidate_id
+LEFT JOIN accounts AS owners ON owners.id = candidates.account_id
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
-WHERE accounts.id = $1 AND accounts.deleted_at IS NULL;
+WHERE users.id = $1 AND users.deleted_at IS NULL AND candidates.deleted_at IS NULL;
 
 -- name: LockCandidate :one
 -- FOR UPDATE makes changes to the same profile wait for each other.
-SELECT sqlc.embed(candidates), accounts.country AS sign_up_country
-FROM candidates JOIN accounts ON accounts.id = candidates.account_id
-WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
+SELECT sqlc.embed(candidates), owners.country AS sign_up_country
+FROM accounts AS users
+LEFT JOIN representative_links AS links ON links.account_id = users.id AND links.status = 'active'
+JOIN candidates ON candidates.account_id = users.id OR candidates.id = links.candidate_id
+LEFT JOIN accounts AS owners ON owners.id = candidates.account_id
+WHERE users.id = $1 AND users.deleted_at IS NULL AND candidates.deleted_at IS NULL
 FOR UPDATE OF candidates;
 
 -- name: SaveBasics :exec

@@ -55,12 +55,11 @@ func SetBasics(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 		}
 		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			firstName, lastName := strings.TrimSpace(body.FirstName), strings.TrimSpace(body.LastName)
-			const nameProblem = "Please enter a name of up to 50 letters."
-			if !isName(firstName) {
-				return wrongAnswer{"firstName", nameProblem}
+			if !IsName(firstName) {
+				return wrongAnswer{"firstName", NameProblem}
 			}
-			if lastName != "" && !isName(lastName) {
-				return wrongAnswer{"lastName", nameProblem}
+			if lastName != "" && !IsName(lastName) {
+				return wrongAnswer{"lastName", NameProblem}
 			}
 			if len(body.Nationalities) < 1 || len(body.Nationalities) > 5 || !areCountries(body.Nationalities) {
 				return wrongAnswer{"nationalities", "Please choose 1 to 5 countries."}
@@ -88,10 +87,13 @@ func SetBasics(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 	}
 }
 
-// isName says whether a text can be a first name or a surname. Letters of every
+// NameProblem is the message for a name that IsName refuses.
+const NameProblem = "Please enter a name of up to 50 letters."
+
+// IsName says whether a text can be a first name or a surname. Letters of every
 // alphabet are fine, and so are the other characters that names have, as in
 // "Noor-ul-Ain", "D'Souza" and "M. Ali".
-func isName(name string) bool {
+func IsName(name string) bool {
 	hasLetter := false
 	// Go idea: going through a text gives one "rune" at a time, which is a whole
 	// character, also when it takes several bytes, as in Urdu.

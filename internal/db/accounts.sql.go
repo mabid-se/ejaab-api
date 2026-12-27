@@ -40,15 +40,17 @@ func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (GetAccountRow
 	return i, err
 }
 
-const hasCandidate = `-- name: HasCandidate :one
-SELECT EXISTS (SELECT 1 FROM candidates WHERE account_id = $1)
+const hasDetails = `-- name: HasDetails :one
+SELECT (EXISTS (SELECT 1 FROM candidates WHERE candidates.account_id = $1)
+    OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1))::boolean
 `
 
-func (q *Queries) HasCandidate(ctx context.Context, accountID pgtype.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, hasCandidate, accountID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
+// Whether the user saved details as a candidate, or their name as a representative.
+func (q *Queries) HasDetails(ctx context.Context, accountID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, hasDetails, accountID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const lockAccount = `-- name: LockAccount :one
@@ -66,23 +68,24 @@ func (q *Queries) LockAccount(ctx context.Context, id pgtype.UUID) (pgtype.Text,
 
 const removeWrongGenderPreferences = `-- name: RemoveWrongGenderPreferences :exec
 DELETE FROM preferences USING candidates
-WHERE candidates.id = preferences.candidate_id AND candidates.account_id = $1
+WHERE candidates.id = preferences.candidate_id AND candidates.id = $1
     AND preferences.field = CASE candidates.gender WHEN 'male' THEN 'beard' ELSE 'hijab' END
 `
 
 // Only a man can prefer a hijab and only a woman a beard, so a corrected gender
 // removes that preference.
-func (q *Queries) RemoveWrongGenderPreferences(ctx context.Context, accountID pgtype.UUID) error {
-	_, err := q.db.Exec(ctx, removeWrongGenderPreferences, accountID)
+func (q *Queries) RemoveWrongGenderPreferences(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, removeWrongGenderPreferences, id)
 	return err
 }
 
-const saveCandidate = `-- name: SaveCandidate :exec
+const saveCandidate = `-- name: SaveCandidate :one
 INSERT INTO candidates (account_id, gender, date_of_birth) VALUES ($1, $2, $3)
 ON CONFLICT (account_id) DO UPDATE
 SET gender = excluded.gender, date_of_birth = excluded.date_of_birth,
     hijab = CASE WHEN candidates.gender = excluded.gender THEN candidates.hijab END,
     beard = CASE WHEN candidates.gender = excluded.gender THEN candidates.beard END
+RETURNING id
 `
 
 type SaveCandidateParams struct {
@@ -93,9 +96,11 @@ type SaveCandidateParams struct {
 
 // If the account already has details, the new ones replace them. Hijab is only
 // for women and beard only for men, so a corrected gender empties both answers.
-func (q *Queries) SaveCandidate(ctx context.Context, arg SaveCandidateParams) error {
-	_, err := q.db.Exec(ctx, saveCandidate, arg.AccountID, arg.Gender, arg.DateOfBirth)
-	return err
+func (q *Queries) SaveCandidate(ctx context.Context, arg SaveCandidateParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, saveCandidate, arg.AccountID, arg.Gender, arg.DateOfBirth)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const setAccountCountry = `-- name: SetAccountCountry :execrows

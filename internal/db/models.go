@@ -122,6 +122,7 @@ type Candidate struct {
 	PhoneNumber               pgtype.Text
 	PhoneVisibility           pgtype.Text
 	PhoneVerifiedAt           pgtype.Timestamptz
+	DeletedAt                 pgtype.Timestamptz
 }
 
 type CandidateLanguage struct {
@@ -181,6 +182,24 @@ type Preference struct {
 	AcceptedValues []string
 	Minimum        pgtype.Int4
 	Maximum        pgtype.Int4
+}
+
+type Representative struct {
+	AccountID pgtype.UUID
+	FirstName string
+	LastName  pgtype.Text
+	CreatedAt pgtype.Timestamptz
+}
+
+type RepresentativeLink struct {
+	ID           pgtype.UUID
+	CandidateID  pgtype.UUID
+	AccountID    pgtype.UUID
+	Relationship string
+	Role         string
+	Status       string
+	CreatedAt    pgtype.Timestamptz
+	EndedAt      pgtype.Timestamptz
 }
 
 type Session struct {
