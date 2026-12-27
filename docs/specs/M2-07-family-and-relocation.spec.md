@@ -1,6 +1,6 @@
 # M2-07: Family role, living arrangement and relocation
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -61,3 +61,20 @@ Log the cause of a `500`. Never log an answer.
 | --- | --- | --- |
 | AC-1 to AC-5 | HTTP with the local database | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- Without a relocation answer, an empty list of countries is fine.
+- The database also refuses countries without a relocation answer, and more than 20.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | The endpoint did not exist (`404`) | pass |
+| AC-2 | Passed at once with the code for AC-1 | pass |
+| AC-3, AC-4 | A wrong answer was saved or gave `500` | pass |
+| AC-5 | Passed at once: every save replaces the whole section | pass |
+| Only a logged-in candidate | Passed at once: every section shares this check | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

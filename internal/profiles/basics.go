@@ -62,7 +62,7 @@ func SetBasics(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 			if lastName != "" && !isName(lastName) {
 				return wrongAnswer{"lastName", nameProblem}
 			}
-			if !areNationalities(body.Nationalities) {
+			if len(body.Nationalities) < 1 || len(body.Nationalities) > 5 || !areCountries(body.Nationalities) {
 				return wrongAnswer{"nationalities", "Please choose 1 to 5 countries."}
 			}
 			if body.Origin != "" && !countries[body.Origin] {
@@ -105,14 +105,14 @@ func isName(name string) bool {
 	return hasLetter && utf8.RuneCountInString(name) <= 50
 }
 
-// areNationalities says whether these are 1 to 5 different, real countries.
-func areNationalities(codes []string) bool {
+// areCountries says whether these are all real countries, each only once.
+func areCountries(codes []string) bool {
 	for i, code := range codes {
 		if !countries[code] || slices.Contains(codes[:i], code) {
 			return false
 		}
 	}
-	return len(codes) >= 1 && len(codes) <= 5
+	return true
 }
 
 // checkCountry refuses a country that is not open. The one the candidate already

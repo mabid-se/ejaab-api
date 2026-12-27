@@ -29,12 +29,13 @@ Update this file at the end of every slice.
 - **M2-04:** Free-text sections. A candidate writes "About me", "About my family" and "What I'm looking for", up to 1,000 characters each. A text with contact details is refused. Not yet tried on `ejaab-dev`.
 - **M2-05:** Religious practice. A candidate saves their practice, prayer, hijab or beard, halal diet, sect, movement and madhhab. Only sect is needed to go live. A corrected gender empties the hijab or beard answer. Not yet tried on `ejaab-dev`.
 - **M2-06:** Marital status and children. A candidate saves their marital status, whether they have children who live with them, and what they want in future. Marital status is needed to go live. "Married" and "separated" are refused. Not yet tried on `ejaab-dev`.
+- **M2-07:** Family and relocation. A candidate saves how their family is involved, where the couple would live, and who could move, with up to 20 countries. All are optional. Not yet tried on `ejaab-dev`.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. M2-06 is on the branch `M2-06-MaritalStatusAndChildren`, and M2-07 starts from it.
+**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. M2-07 is on the branch `M2-07-FamilyAndRelocation`, and M2-08 starts from it.
 
 1. M2-16 ✅ Option lists
 2. M2-01 ✅ Basic profile fields
@@ -43,7 +44,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 5. M2-04 ✅ Free-text sections
 6. M2-05 ✅ Religious practice
 7. M2-06 ✅ Marital status and children
-8. M2-07 Family and relocation
+8. M2-07 ✅ Family and relocation
 9. M2-08 Career and lifestyle
 10. M2-09 Partner preferences. It also finishes M2-10, which has no session of its own: put ✅ after both
 11. M2-12 Mandatory limit
@@ -67,7 +68,7 @@ Each slice adds its steps here. None of them stops the building.
 
 1. M2-13 and M2-18: the owner did steps 1 to 4 of `docs/R2_SETUP.md` on 2026-12-27 (both EU buckets, the key and `.env`). Still to do after M2-13 is built: step 5, the test with a real photo.
 2. M2-25: get a WhatsApp Business number and put it in `internal/config/constants.go`. The guide comes with that slice. Until then a made-up number is used and the feature is off.
-3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 only adds a new table, M2-01, M2-02, M2-04, M2-05 and M2-06 only new, empty columns, and M2-03 both, so no data can be lost.
+3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 only adds a new table, M2-01, M2-02, M2-04, M2-05, M2-06 and M2-07 only new, empty columns, and M2-03 both, so no data can be lost.
 4. M2-16: read the starting options in `migrations/00014_create_options.sql`. Wrong or missing ones can be changed later in the dashboard.
 
 ## Test with the apps
@@ -94,6 +95,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 8. M2-04: write the three texts, one with a line break, and read them again. Then add a phone number to "About my family": it must be refused.
 9. M2-05: choose a sect and a movement, then change the sect: the old movement must be gone. Then correct the gender: the hijab or beard answer must be empty.
 10. M2-06: say that you have children who live with you, then change it to no children: the "live with me" answer must be empty.
+11. M2-07: say that you are willing to relocate and choose two countries. Then empty the relocation answer but keep the countries: it must be refused.
 
 **Before the API goes live:**
 

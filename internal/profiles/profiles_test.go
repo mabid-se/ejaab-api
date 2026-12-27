@@ -36,6 +36,7 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("PUT /api/v1/profile/texts", login.ForUser(SetTexts(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/religion", login.ForUser(SetReligion(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/marital-status-and-children", login.ForUser(SetMaritalStatusAndChildren(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/family-and-relocation", login.ForUser(SetFamilyAndRelocation(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool}
 }
 

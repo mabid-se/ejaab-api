@@ -106,6 +106,10 @@ type Candidate struct {
 	ChildrenLiveWithMe        pgtype.Bool
 	FutureChildren            pgtype.Text
 	AcceptPartnerWithChildren pgtype.Text
+	FamilyRole                pgtype.Text
+	LivingArrangement         pgtype.Text
+	Relocation                pgtype.Text
+	RelocationCountries       []string
 }
 
 type CandidateLanguage struct {

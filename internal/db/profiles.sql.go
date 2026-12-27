@@ -62,7 +62,7 @@ func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (G
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, accounts.country AS sign_up_country, cities.name AS city_name
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, accounts.country AS sign_up_country, cities.name AS city_name
 FROM candidates
 JOIN accounts ON accounts.id = candidates.account_id
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
@@ -112,6 +112,10 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.ChildrenLiveWithMe,
 		&i.Candidate.FutureChildren,
 		&i.Candidate.AcceptPartnerWithChildren,
+		&i.Candidate.FamilyRole,
+		&i.Candidate.LivingArrangement,
+		&i.Candidate.Relocation,
+		&i.Candidate.RelocationCountries,
 		&i.SignUpCountry,
 		&i.CityName,
 	)
@@ -186,7 +190,7 @@ func (q *Queries) ListChosenOptions(ctx context.Context, ids []pgtype.UUID) ([]L
 }
 
 const lockCandidate = `-- name: LockCandidate :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, accounts.country AS sign_up_country
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, accounts.country AS sign_up_country
 FROM candidates JOIN accounts ON accounts.id = candidates.account_id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 FOR UPDATE OF candidates
@@ -234,6 +238,10 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.Candidate.ChildrenLiveWithMe,
 		&i.Candidate.FutureChildren,
 		&i.Candidate.AcceptPartnerWithChildren,
+		&i.Candidate.FamilyRole,
+		&i.Candidate.LivingArrangement,
+		&i.Candidate.Relocation,
+		&i.Candidate.RelocationCountries,
 		&i.SignUpCountry,
 	)
 	return i, err
@@ -289,6 +297,31 @@ func (q *Queries) SaveEducationAndWork(ctx context.Context, arg SaveEducationAnd
 		arg.FieldOfStudyID,
 		arg.ProfessionID,
 		arg.JobTitle,
+	)
+	return err
+}
+
+const saveFamilyAndRelocation = `-- name: SaveFamilyAndRelocation :exec
+UPDATE candidates
+SET family_role = $2, living_arrangement = $3, relocation = $4, relocation_countries = $5
+WHERE id = $1
+`
+
+type SaveFamilyAndRelocationParams struct {
+	ID                  pgtype.UUID
+	FamilyRole          pgtype.Text
+	LivingArrangement   pgtype.Text
+	Relocation          pgtype.Text
+	RelocationCountries []string
+}
+
+func (q *Queries) SaveFamilyAndRelocation(ctx context.Context, arg SaveFamilyAndRelocationParams) error {
+	_, err := q.db.Exec(ctx, saveFamilyAndRelocation,
+		arg.ID,
+		arg.FamilyRole,
+		arg.LivingArrangement,
+		arg.Relocation,
+		arg.RelocationCountries,
 	)
 	return err
 }

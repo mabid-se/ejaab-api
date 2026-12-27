@@ -66,3 +66,8 @@ UPDATE candidates
 SET marital_status = $2, has_children = $3, children_live_with_me = $4, future_children = $5,
     accept_partner_with_children = $6
 WHERE id = $1;
+
+-- name: SaveFamilyAndRelocation :exec
+UPDATE candidates
+SET family_role = $2, living_arrangement = $3, relocation = $4, relocation_countries = $5
+WHERE id = $1;
