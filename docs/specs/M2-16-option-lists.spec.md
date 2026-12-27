@@ -1,6 +1,6 @@
 # M2-16: Option lists
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -64,6 +64,8 @@ Admin endpoints need `manage_option_lists` (Super Admin, Admin). The user endpoi
 | AC-5, already used | `409` | "This option already exists." |
 | AC-6 | `400` | Field `parentId`: "Please choose where this option belongs." |
 | Unknown list or option | `404` | "Not found." |
+| First level of `city` is not a country code | `400` | Field `name`: "Please enter a two-letter country code, such as PK." |
+| `position` is not from 0 to 10000 | `400` | Field `position`: "Please enter a whole number from 0 to 10000." |
 | Not logged in, AC-8, database down | `401`, `403`, `500` | As in every admin endpoint |
 
 ## Observability behaviour
@@ -77,3 +79,24 @@ Log the cause of a `500`.
 | AC-1 to AC-4 | HTTP with the local database | `internal/options`, `internal/admin` |
 | AC-5 to AC-8 | HTTP with the local database | `internal/admin` |
 | Real use | Owner, from `ejaab-admin` | By hand |
+
+Decided while building:
+
+- The two messages above for a bad country code and position. The contract already had the limits.
+- An unknown `parentId` gets the AC-6 message, not `404`.
+- Spaces around a name are removed. A name with a line break or another control character is refused like an empty one.
+- An audit entry has the place, such as "profession: IT > Data analyst", and values such as "Data analyst, position 100, shown". Saving without a difference records nothing.
+- Homemaker, Student, Retired and Not working are first-level professions with nothing under them.
+
+Results (2026-12-27). "On purpose" means the rule was broken in a temporary copy to prove that the test notices. The admin tests were written together, so they first failed because the endpoints gave `404`:
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | An empty answer | pass |
+| AC-2, AC-3, AC-4 | An empty answer for users, `404` for admins | pass |
+| AC-5 | `404`. Failed when the index allowed the same first-level name twice on purpose | pass |
+| AC-6 | `404`. Failed when each check was removed on purpose | pass |
+| AC-7 | `404`. Failed when every save was recorded, and when the lock was removed, on purpose | pass |
+| AC-8 | `404`. Failed when the permission was changed on purpose | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-admin` | not yet run |

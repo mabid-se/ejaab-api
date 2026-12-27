@@ -92,6 +92,15 @@ type LoginCode struct {
 	ForAdmin   bool
 }
 
+type Option struct {
+	ID       pgtype.UUID
+	List     string
+	ParentID pgtype.UUID
+	Name     string
+	Position int32
+	Hidden   bool
+}
+
 type Session struct {
 	ID               pgtype.UUID
 	AccountID        pgtype.UUID

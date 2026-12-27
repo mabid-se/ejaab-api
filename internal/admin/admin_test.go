@@ -27,6 +27,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/notify"
+	"github.com/mabid-se/ejaab-api/internal/options"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 )
 
@@ -42,6 +43,7 @@ const (
 	userLoginURL = "/api/v1/auth/email-code/verify"
 
 	userCountryURL = "/api/v1/account/country"
+	userListURL    = "/api/v1/option-lists/"
 )
 
 // api is the app login and the admin login with their own database and a fake
@@ -83,6 +85,7 @@ func newAPI(t *testing.T) *api {
 	mux.HandleFunc("POST "+userCodeURL, login.RequestCode)
 	mux.HandleFunc("POST "+userLoginURL, login.VerifyCode)
 	mux.HandleFunc("PUT "+userCountryURL, login.ForUser(accounts.SetCountry(a.pool)))
+	mux.HandleFunc("GET "+userListURL+"{list}", login.ForUser(options.Get(a.pool)))
 	AddRoutes(mux, login)
 	// Two endpoints that exist only here. The first needs a permission, because
 	// no real endpoint does yet. The second is for users of the app.

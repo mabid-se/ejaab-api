@@ -13,7 +13,7 @@
 
 **1. Option lists**
 
-- M2-16 Option list screens: Admin screens to manage option lists. _(also in `ejaab-admin`)_ [F2.5: DEC-122] **M2-02 depends on it.**
+- M2-16 ✅ Option list screens: Admin screens to manage option lists. _(also in `ejaab-admin`)_ [F2.5: DEC-122] **M2-02 depends on it.**
 
 **2. Profile fields**
 

@@ -22,14 +22,15 @@ Update this file at the end of every slice.
 - **M1-08:** Apple sign-in. It works like Google sign-in, also with "Hide My Email". Not yet tried with a real Apple login.
 - **M1-20:** Analytics consent. A user allows or refuses the recording of how they use the app, and can change the answer at any time. Not yet tried on `ejaab-dev`.
 - **M1-19:** Event recording. What users (who agreed) and website visitors do is saved with device and approximate location, and every sign-up and login is always saved. Not yet tried on `ejaab-dev`.
+- **M2-16:** Option lists. Users read the lists (education, fields of study, professions, languages, cities), which start with about 500 options. Super Admins and Admins add, rename, move, hide and show options, and each change is in the audit log. Not yet tried on `ejaab-dev`.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. The first one starts from the branch `M2-Specs`.
+**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. M2-16 is on the branch `M2-16-OptionLists`, and M2-01 starts from it.
 
-1. M2-16 Option lists
+1. M2-16 ✅ Option lists
 2. M2-01 Basic profile fields
 3. M2-02 Education and profession
 4. M2-03 Languages and height
@@ -60,6 +61,8 @@ Each slice adds its steps here. None of them stops the building.
 
 1. M2-13 and M2-18: the owner did steps 1 to 4 of `docs/R2_SETUP.md` on 2026-12-27 (both EU buckets, the key and `.env`). Still to do after M2-13 is built: step 5, the test with a real photo.
 2. M2-25: get a WhatsApp Business number and put it in `internal/config/constants.go`. The guide comes with that slice. Until then a made-up number is used and the feature is off.
+3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 only adds a new table, so no data can be lost.
+4. M2-16: read the starting options in `migrations/00014_create_options.sql`. Wrong or missing ones can be changed later in the dashboard.
 
 ## Test with the apps
 
@@ -71,6 +74,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 2. M1-16: add, change, remove and re-add an admin.
 3. M1-18: change the open markets from `PK` to `PK,GB` and back to `PK`.
 4. M1-15: check that the login and all those changes are in the audit log.
+5. M2-16: add a profession, rename it, hide it and show it again.
 
 **When `ejaab-mobile` has the screens:**
 
