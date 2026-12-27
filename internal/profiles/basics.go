@@ -135,7 +135,7 @@ func checkCountry(ctx context.Context, tx pgx.Tx, country string, candidate db.C
 func checkCity(ctx context.Context, tx pgx.Tx, text, country string, candidate db.Candidate) (pgtype.UUID, error) {
 	wrong := wrongAnswer{"cityId", "Please choose a city from the list."}
 	// The first level of the cities is the country code.
-	id, cityCountry, err := findOption(ctx, tx, "city", text, candidate.CityID, wrong)
+	id, cityCountry, err := findOption(ctx, tx, "city", text, wrong, candidate.CityID)
 	if err != nil {
 		return id, err
 	}

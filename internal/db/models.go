@@ -89,6 +89,13 @@ type Candidate struct {
 	FieldOfStudyID   pgtype.UUID
 	ProfessionID     pgtype.UUID
 	JobTitle         pgtype.Text
+	HeightCm         pgtype.Int4
+}
+
+type CandidateLanguage struct {
+	CandidateID pgtype.UUID
+	OptionID    pgtype.UUID
+	Level       string
 }
 
 type LoginCode struct {

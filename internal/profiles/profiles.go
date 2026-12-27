@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -36,10 +37,16 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			httpx.WriteServerError(w, "chosen options not read", err)
 			return
 		}
+		languagesAndHeight, err := readLanguagesAndHeight(r.Context(), pool, candidate)
+		if err != nil {
+			httpx.WriteServerError(w, "languages not read", err)
+			return
+		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"basics":           readBasics(candidate, profile.CityName),
-			"educationAndWork": educationAndWork,
-			"missing":          missing(candidate),
+			"basics":             readBasics(candidate, profile.CityName),
+			"educationAndWork":   educationAndWork,
+			"languagesAndHeight": languagesAndHeight,
+			"missing":            missing(candidate),
 		})
 	}
 }
@@ -116,9 +123,11 @@ func saveSection(
 
 // findOption finds the option that a candidate chose from a list, and the name of
 // its parent. It returns wrong if the list doesn't have the option, or if it is
-// hidden and not the candidate's current answer.
+// hidden and not one of the candidate's current answers.
+//
+// Go idea: "..." lets a caller give any number of values, which arrive as a list.
 func findOption(
-	ctx context.Context, tx pgx.Tx, list, text string, current pgtype.UUID, wrong wrongAnswer,
+	ctx context.Context, tx pgx.Tx, list, text string, wrong wrongAnswer, current ...pgtype.UUID,
 ) (id pgtype.UUID, parentName string, err error) {
 	if id.Scan(text) != nil { // not written like an ID
 		return id, "", wrong
@@ -130,7 +139,7 @@ func findOption(
 	if err != nil {
 		return id, "", err
 	}
-	if option.Hidden && id != current {
+	if option.Hidden && !slices.Contains(current, id) {
 		return id, "", wrong
 	}
 	return id, option.ParentName, nil

@@ -79,7 +79,7 @@ func optionalOption(ctx context.Context, tx pgx.Tx, list, field, text string, cu
 	if text == "" {
 		return pgtype.UUID{}, nil // saved as NULL
 	}
-	id, _, err := findOption(ctx, tx, list, text, current, wrongAnswer{field, "Please choose one of the options."})
+	id, _, err := findOption(ctx, tx, list, text, wrongAnswer{field, "Please choose one of the options."}, current)
 	return id, err
 }
 

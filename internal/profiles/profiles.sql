@@ -36,3 +36,19 @@ WHERE options.id = ANY(@ids::uuid[]);
 UPDATE candidates
 SET education_level_id = $2, field_of_study_id = $3, profession_id = $4, job_title = $5
 WHERE id = $1;
+
+-- name: ListCandidateLanguages :many
+-- In the same order as the list that users choose from.
+SELECT options.id, options.name, candidate_languages.level
+FROM candidate_languages JOIN options ON options.id = candidate_languages.option_id
+WHERE candidate_languages.candidate_id = $1
+ORDER BY options.position, lower(options.name);
+
+-- name: SaveHeight :exec
+UPDATE candidates SET height_cm = $2 WHERE id = $1;
+
+-- name: DeleteCandidateLanguages :exec
+DELETE FROM candidate_languages WHERE candidate_id = $1;
+
+-- name: AddCandidateLanguage :exec
+INSERT INTO candidate_languages (candidate_id, option_id, level) VALUES ($1, $2, $3);

@@ -11,6 +11,30 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addCandidateLanguage = `-- name: AddCandidateLanguage :exec
+INSERT INTO candidate_languages (candidate_id, option_id, level) VALUES ($1, $2, $3)
+`
+
+type AddCandidateLanguageParams struct {
+	CandidateID pgtype.UUID
+	OptionID    pgtype.UUID
+	Level       string
+}
+
+func (q *Queries) AddCandidateLanguage(ctx context.Context, arg AddCandidateLanguageParams) error {
+	_, err := q.db.Exec(ctx, addCandidateLanguage, arg.CandidateID, arg.OptionID, arg.Level)
+	return err
+}
+
+const deleteCandidateLanguages = `-- name: DeleteCandidateLanguages :exec
+DELETE FROM candidate_languages WHERE candidate_id = $1
+`
+
+func (q *Queries) DeleteCandidateLanguages(ctx context.Context, candidateID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteCandidateLanguages, candidateID)
+	return err
+}
+
 const getListOption = `-- name: GetListOption :one
 SELECT coalesce(parents.name, '')::text AS parent_name,
     (options.hidden OR coalesce(parents.hidden, false))::boolean AS hidden
@@ -38,7 +62,7 @@ func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (G
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, accounts.country AS sign_up_country, cities.name AS city_name
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, accounts.country AS sign_up_country, cities.name AS city_name
 FROM candidates
 JOIN accounts ON accounts.id = candidates.account_id
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
@@ -71,10 +95,45 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.FieldOfStudyID,
 		&i.Candidate.ProfessionID,
 		&i.Candidate.JobTitle,
+		&i.Candidate.HeightCm,
 		&i.SignUpCountry,
 		&i.CityName,
 	)
 	return i, err
+}
+
+const listCandidateLanguages = `-- name: ListCandidateLanguages :many
+SELECT options.id, options.name, candidate_languages.level
+FROM candidate_languages JOIN options ON options.id = candidate_languages.option_id
+WHERE candidate_languages.candidate_id = $1
+ORDER BY options.position, lower(options.name)
+`
+
+type ListCandidateLanguagesRow struct {
+	ID    pgtype.UUID
+	Name  string
+	Level string
+}
+
+// In the same order as the list that users choose from.
+func (q *Queries) ListCandidateLanguages(ctx context.Context, candidateID pgtype.UUID) ([]ListCandidateLanguagesRow, error) {
+	rows, err := q.db.Query(ctx, listCandidateLanguages, candidateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListCandidateLanguagesRow
+	for rows.Next() {
+		var i ListCandidateLanguagesRow
+		if err := rows.Scan(&i.ID, &i.Name, &i.Level); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listChosenOptions = `-- name: ListChosenOptions :many
@@ -111,7 +170,7 @@ func (q *Queries) ListChosenOptions(ctx context.Context, ids []pgtype.UUID) ([]L
 }
 
 const lockCandidate = `-- name: LockCandidate :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, accounts.country AS sign_up_country
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, accounts.country AS sign_up_country
 FROM candidates JOIN accounts ON accounts.id = candidates.account_id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 FOR UPDATE OF candidates
@@ -142,6 +201,7 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.Candidate.FieldOfStudyID,
 		&i.Candidate.ProfessionID,
 		&i.Candidate.JobTitle,
+		&i.Candidate.HeightCm,
 		&i.SignUpCountry,
 	)
 	return i, err
@@ -198,5 +258,19 @@ func (q *Queries) SaveEducationAndWork(ctx context.Context, arg SaveEducationAnd
 		arg.ProfessionID,
 		arg.JobTitle,
 	)
+	return err
+}
+
+const saveHeight = `-- name: SaveHeight :exec
+UPDATE candidates SET height_cm = $2 WHERE id = $1
+`
+
+type SaveHeightParams struct {
+	ID       pgtype.UUID
+	HeightCm pgtype.Int4
+}
+
+func (q *Queries) SaveHeight(ctx context.Context, arg SaveHeightParams) error {
+	_, err := q.db.Exec(ctx, saveHeight, arg.ID, arg.HeightCm)
 	return err
 }

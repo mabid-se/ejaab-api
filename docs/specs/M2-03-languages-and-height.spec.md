@@ -1,6 +1,6 @@
 # M2-03: Languages and height
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -55,3 +55,20 @@ Log the cause of a `500`. Never log an answer.
 | --- | --- | --- |
 | AC-1 to AC-5 | HTTP with the local database | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- Languages come back in the order of the admin's list, not in the order she sent them, because the table has no column for an order.
+- A hidden language that she already has stays allowed, as in M2-02.
+- A height that is not a number, such as `"tall"`, gets the general `400`: "The request could not be read."
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-5 | The endpoint did not exist (`404`) | pass |
+| AC-3 | Wrong languages were saved or gave `500` | pass |
+| AC-4 | `163.5` was saved as 163, and other wrong heights gave `500` | pass |
+| Only a logged-in candidate | The endpoint did not exist (`404`) | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |
