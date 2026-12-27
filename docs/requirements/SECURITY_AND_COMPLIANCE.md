@@ -37,8 +37,8 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`. **Every retentio
 
 | Data | During retention | Retention period | After retention |
 |---|---|---|---|
-| Profile, photos, preferences | Soft-deleted; account (and subscription) restorable | 3 months | Hard delete |
-| ID document images | Soft-deleted; verification result kept | 3 months | Hard delete of images |
+| Profile, photos, preferences | Soft-deleted; account (and subscription) restorable | 1 year | Hard delete |
+| ID document images | Soft-deleted; verification result kept | 1 year | Hard delete of images |
 | Chats, reports, moderation history | Restricted safety-record archive | 1–2 years (exact value after legal review; admin-configurable) | Hard delete |
 | Ban record (fingerprint of ID number, not the document) | Active | As long as the ban lasts | Hard delete |
 
@@ -46,7 +46,7 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`. **Every retentio
 - **NFR-SEC-011 (Legal hold):** Data linked to an open report, dispute or legal request is not deleted until the case is resolved, even after its normal retention period.
 - **NFR-SEC-012:** The safety-record archive is linked by internal ID only, not by name. Only Senior Moderator or above can open a record, with a support ticket reference, and every access is audit-logged. Support raises the ticket but cannot open the archive (DEC-178).
 - **NFR-SEC-013:** The privacy policy states what is kept after account deletion, why, and for how long.
-- **FR-SEC-014:** A user who deletes their account can restore it, with the same profile and any still-active subscription, within 3 months.
+- **FR-SEC-014:** A user who deletes their account can restore it, with the same profile and any still-active subscription, within 1 year.
 - **FR-SEC-015 (DEC-082):** Before deletion, the user is told that an app store subscription continues billing until cancelled in the store, with a direct link.
 
 ## 4. Chat Encryption (DEC-060)
@@ -73,7 +73,7 @@ See `PRIVACY_AND_VISIBILITY.md` §8.
 ## 6. Acceptance Criteria
 
 - **AC-SEC-001:** Hafsa deletes her account and restores it 2 months later. Then her profile, photos, preferences and active subscription are restored.
-- **AC-SEC-002:** Hafsa deletes her account and 3 months pass with no legal hold. Then her profile, photos, preferences and ID images are permanently deleted.
+- **AC-SEC-002:** Hafsa deletes her account and 1 year passes with no legal hold. Then her profile, photos, preferences and ID images are permanently deleted.
 - **AC-SEC-003:** Ali reports Hafsa, then Hafsa deletes her account. Then the reported chat is kept until the report is resolved, even if that is beyond the normal retention period.
 - **AC-SEC-004:** A Senior Moderator opens a safety record without a ticket reference. Then access is denied.
 - **AC-SEC-006:** A Support user tries to open a safety record, even with a ticket. Then access is denied.

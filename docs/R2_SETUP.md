@@ -1,0 +1,82 @@
+# Cloudflare R2 setup
+
+R2 stores the profile photos and the ID images. Both are private: only the API can open them.
+
+Never put a real key in this file, in Git or in a chat. Real values go only in `.env`.
+
+*Checked against Cloudflare's documentation on 2026-12-27. Button names may change.*
+
+## 1. Turn on R2
+
+1. Log in to the [Cloudflare dashboard](https://dash.cloudflare.com).
+2. Open **Storage & databases > R2 > Overview**.
+3. Finish the checkout to add R2 to your account. It may ask for a payment card.
+
+Free each month: 10 GB of storage, 1 million writes and 10 million reads. Above that, Cloudflare charges you.
+
+## 2. Create two buckets
+
+A bucket is like a folder. Do this twice, once for each name: `ejaab-dev-photos` and `ejaab-dev-ids`.
+
+1. Click **Create bucket** and enter the name.
+2. Under **Location**, choose **Specify jurisdiction**, then **European Union**. This can't be changed later.
+3. Click **Create bucket**.
+4. Don't turn on public access. New buckets are private.
+
+## 3. Create the key
+
+1. On the R2 overview, next to **API Tokens**, click **Manage**.
+2. Click **Create Account API token**.
+3. Permission: **Object Read & Write**.
+4. Choose **Apply to specific buckets only** and select both buckets.
+5. Create it, and keep the page open. The secret is shown only once.
+
+## 4. Fill in `.env`
+
+```
+R2_ACCOUNT_ID=<see below>
+R2_ACCESS_KEY_ID=<Access Key ID>
+R2_SECRET_ACCESS_KEY=<Secret Access Key>
+R2_PHOTOS_BUCKET=ejaab-dev-photos
+R2_ID_BUCKET=ejaab-dev-ids
+```
+
+The account ID is in the address at the bottom of the key page. It is the part between `https://` and the first dot.
+
+## 5. Test it
+
+You need an account with a candidate profile. Until the app has the photo screen, use the Swagger page:
+
+1. Run `goose up`, then restart the API with `API_DOCS=true` in `.env`.
+2. Open http://localhost:8080/api/docs and log in with an emailed code. Put the access token under **Authorize**.
+3. `POST /api/v1/profile/photos`: choose a JPEG photo and send it. The answer is `201` with a link.
+4. Open the link in the browser: you see the photo. After 15 minutes the same link must fail.
+5. `DELETE /api/v1/profile/photos/{id}` with the photo's ID: the answer is `204`.
+
+The file stays in R2 after step 5. That is normal: M7-10 deletes the files of removed photos later.
+
+Then test the ID bucket. Use a made-up picture, never a real ID:
+
+1. `PUT /api/v1/identity/document` with `{"type":"passport","country":"PK"}`: the answer is `204`.
+2. `PUT /api/v1/identity/images/front`: choose a JPEG picture. The answer is `204`.
+3. Look in the bucket `ejaab-dev-ids` in Cloudflare: there is one file.
+4. Send another picture in the same way: there is still one file, with a new name.
+
+## Before launch
+
+Create two new buckets and a new key for real users, such as `ejaab-prod-photos` and `ejaab-prod-ids`. Never use the `dev` ones for real people.
+
+## Problems
+
+| What you see | Cause and fix |
+|---|---|
+| `503` when adding a photo or ID image | A value in `.env` is missing or wrong. Check step 4 and restart the API |
+| The log says "access denied" | The key doesn't have both buckets, or not **Object Read & Write**. Make a new key |
+| The log says "no such bucket" | The name is wrong, or the bucket was not created for the European Union. Create it again |
+
+## Sources
+
+- [Get started](https://developers.cloudflare.com/r2/get-started/)
+- [EU buckets](https://developers.cloudflare.com/r2/reference/data-location/)
+- [Keys](https://developers.cloudflare.com/r2/api/tokens/)
+- [Prices](https://developers.cloudflare.com/r2/pricing/)

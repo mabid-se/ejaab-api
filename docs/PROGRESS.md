@@ -14,31 +14,84 @@ Update this file at the end of every slice.
 - **M1-10:** Account types. A logged-in user chooses candidate or representative, and the app can read it. Tested with a real email on `ejaab-dev` (2026-12-26).
 - **M1-11:** Gender and date of birth for candidates, with the 18+ block. Tested by the owner on `ejaab-dev` (2026-12-26).
 - **M1-12:** Country of residence. Only open countries are accepted (Pakistan only at first). Tested by the owner on `ejaab-dev` (2026-12-26).
-- **M1-14:** Admin roles. Six roles with a fixed permission table, the check that protects admin endpoints, and `GET /api/v1/admin/me`. Not yet tried on `ejaab-dev`: run `goose up` first.
+- **M1-14:** Admin roles. Six roles with a fixed permission table, the check that protects admin endpoints, and `GET /api/v1/admin/me`. Not yet tried on `ejaab-dev`.
 - **M1-16:** Admin users. A Super Admin lists, adds and removes admins and changes their roles. Not yet tried on `ejaab-dev`.
-- **M1-15:** Audit log. Admin logins and changes to admins are recorded, and Super Admins and Admins can search the record. Not yet tried on `ejaab-dev`: run `goose up` first.
+- **M1-15:** Audit log. Admin logins and changes to admins are recorded, and Super Admins and Admins can search the record. Not yet tried on `ejaab-dev`.
 - **M1-18:** Settings screen (the API part). Super Admins and Admins see and change the open markets, and each change is in the audit log. Not yet tried on `ejaab-dev`.
 - **M1-07:** Google sign-in. A person signs up or logs in with Google, and gets into the account they already have with the same email. Not yet tried with a real Google login.
 - **M1-08:** Apple sign-in. It works like Google sign-in, also with "Hide My Email". Not yet tried with a real Apple login.
-- **M1-20:** Analytics consent. A user allows or refuses the recording of how they use the app, and can change the answer at any time. Not yet tried on `ejaab-dev`: run `goose up` first.
-- **M1-19:** Event recording. What users (who agreed) and website visitors do is saved with device and approximate location, and every sign-up and login is always saved. Not yet tried on `ejaab-dev`: run `goose up` first.
+- **M1-20:** Analytics consent. A user allows or refuses the recording of how they use the app, and can change the answer at any time. Not yet tried on `ejaab-dev`.
+- **M1-19:** Event recording. What users (who agreed) and website visitors do is saved with device and approximate location, and every sign-up and login is always saved. Not yet tried on `ejaab-dev`.
+- **M2-16:** Option lists. Users read the lists (education, fields of study, professions, languages, cities), which start with about 500 options. Super Admins and Admins add, rename, move, hide and show options, and each change is in the audit log. Not yet tried on `ejaab-dev`.
+- **M2-01:** Basic profile fields. A candidate saves their name, nationalities, origin, country and city, and reads their profile with their age and what is still missing. Not yet tried on `ejaab-dev`.
+- **M2-02:** Education and profession. A candidate chooses their education, field of study and profession from the lists, and can add a job title. A job title with contact details is refused. Not yet tried on `ejaab-dev`.
+- **M2-03:** Languages and height. A candidate saves up to 10 languages, each with a level, and their height in centimetres. Not yet tried on `ejaab-dev`.
+- **M2-04:** Free-text sections. A candidate writes "About me", "About my family" and "What I'm looking for", up to 1,000 characters each. A text with contact details is refused. Not yet tried on `ejaab-dev`.
+- **M2-05:** Religious practice. A candidate saves their practice, prayer, hijab or beard, halal diet, sect, movement and madhhab. Only sect is needed to go live. A corrected gender empties the hijab or beard answer. Not yet tried on `ejaab-dev`.
+- **M2-06:** Marital status and children. A candidate saves their marital status, whether they have children who live with them, and what they want in future. Marital status is needed to go live. "Married" and "separated" are refused. Not yet tried on `ejaab-dev`.
+- **M2-07:** Family and relocation. A candidate saves how their family is involved, where the couple would live, and who could move, with up to 20 countries. All are optional. Not yet tried on `ejaab-dev`.
+- **M2-08:** Career and lifestyle. A candidate saves their career plan, what they expect of their partner's career, when they want to marry, whether they are a revert, and smoking. All are optional, and men and women get the same questions. Not yet tried on `ejaab-dev`.
+- **M2-09:** Partner preferences. A candidate says what they look for in 27 fields, each Mandatory or Preferred, and can remove it again. Marriage timeline, family role, movement and madhhab can only be Preferred. Seven fields first need the candidate's own answer. Not yet tried on `ejaab-dev`.
+- **M2-10:** "Prefer not to say" warning. The apps show the text from `openapi.yaml`, so the API needed no code.
+- **M2-12:** Mandatory limit. A preference without a level is Preferred, and a candidate can have at most 5 Mandatory ones. Super Admins and Admins can change the 5 to any number from 1 to 20, and each change is in the audit log. Not yet tried on `ejaab-dev`.
+- **M2-11:** Who can invite. A candidate chooses who may send them invitations: anyone verified, or only people who meet their Mandatory preferences (the default). M5 will use the setting. Not yet tried on `ejaab-dev`.
+- **M2-13:** Photo upload. A candidate adds up to 16 photos, puts them in order and removes them. They are private in Cloudflare R2, without the place and time that a phone saves in them, and each link works for 15 minutes. A photo is now needed to go live. Admins can change the 16 to any number from 1 to 20. Not yet tried with the real R2.
+- **M2-14:** Photo privacy. A candidate chooses who sees the album (verified users at first, accepted connections or only me), can choose a stricter level for one photo, and can blur the photos until they accept someone. A photo is never more open than the album. M4 will use the settings. Not yet tried on `ejaab-dev`.
+- **M2-15:** Field visibility. A candidate chooses who sees each of 29 answers, can hide their surname until they accept someone, and can add a phone number as Private or Open, or remove it. The app must ask for that choice, because there is no default. M4 and M5 will use the settings. Not yet tried on `ejaab-dev`.
+- **M2-25:** WhatsApp phone verification. A candidate gets a link that opens WhatsApp with a ready message to us. When it arrives from their number within 30 minutes, the number is verified. Another number is not verified again. It is off until the owner sets it up. Not yet tried with the real WhatsApp.
+- **M2-17:** Representative draft. A representative saves their own name and makes a draft profile for one candidate, fills in every section, corrects mistakes and can cancel it. They never see or change the privacy settings or the phone number. After the candidate joins (M2-19), only the candidate can correct or delete it. Not yet tried on `ejaab-dev`.
+- **M2-18:** ID and selfie. A candidate chooses an ID document and sends its front and back, and a selfie. No user endpoint ever shows them again, and a new image deletes the old file for good. A representative can send the document but never the selfie. Not yet tried with the real R2.
+- **M2-19:** Candidate consent link. A representative gets a one-time link for the candidate, to share or have emailed, at most 5 a day. The candidate sees who made the profile and refuses without an account, or logs in and agrees: the profile is then theirs, and we keep a record of what they agreed to. The app sees whether consent and selfie are done. Not yet tried on `ejaab-dev`.
+- **M2-20:** Representative roles. A candidate sees their representatives and makes each one a Full manager, Assistant or Wali. They can adjust what a Full manager or Assistant may do. Every profile, preference, photo and ID endpoint checks it, and a change counts at once. Browsing, invitations and chat will use their permissions in M4, M5 and M6. Not yet tried on `ejaab-dev`.
+- **M2-23:** Push notifications. The app registers a phone after each login, and logging out ends its notifications. The API can send four general texts, without names, through Expo, or by email if the user has no phone. M2-21 sends the first ones. Not yet tried with a real phone.
+- **M2-21:** Manage representatives. A candidate invites up to 3 representatives with a one-time link, confirms each one with one tap, and removes them at once. The candidate and their representatives see who changed what, and the candidate is notified of a representative's changes, at most once an hour. Not yet tried on `ejaab-dev`.
+- **M2-24:** Job runner. The server can run jobs at set times. A failed job is tried again after 5 and 15 minutes, and after the third failure the Super Admins get an email, at most once a day. Two servers never run the same job together. M2-22 adds the first job.
+- **M2-22:** Consent reminder. Every day at 10:00 in Pakistan, a representative is reminded once if the candidate has not agreed, or has not taken the selfie, 14 days after the link was made. Admins can change the 14 to any number from 1 to 90. Not yet tried on `ejaab-dev`.
 
 ## Next
 
-All slices of M1 are built. The owner does the steps before merging, then merges the pull request of `M1-19-EventRecording`, which holds the whole milestone.
+M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-After that: a specs session for M2, on the branch `M2-Specs`.
+**Now: M2 is built.** Every slice is done, and the branch `M2-22-ConsentReminder` holds the whole milestone. The owner opens one pull request from it, and merges it after the steps below. Then the next milestone starts with its specs session.
 
-## Owner steps before merging M1
+1. M2-16 ✅ Option lists
+2. M2-01 ✅ Basic profile fields
+3. M2-02 ✅ Education and profession
+4. M2-03 ✅ Languages and height
+5. M2-04 ✅ Free-text sections
+6. M2-05 ✅ Religious practice
+7. M2-06 ✅ Marital status and children
+8. M2-07 ✅ Family and relocation
+9. M2-08 ✅ Career and lifestyle
+10. M2-09 ✅ Partner preferences, with M2-10 ✅ "Prefer not to say" warning
+11. M2-12 ✅ Mandatory limit
+12. M2-11 ✅ Who can invite
+13. M2-13 ✅ Photo upload
+14. M2-14 ✅ Photo privacy
+15. M2-15 ✅ Field visibility
+16. M2-25 ✅ WhatsApp phone verification
+17. M2-17 ✅ Representative draft
+18. M2-18 ✅ ID and selfie
+19. M2-19 ✅ Candidate consent link
+20. M2-20 ✅ Representative roles
+21. M2-23 ✅ Push notifications
+22. M2-21 ✅ Manage representatives
+23. M2-24 ✅ Job runner
+24. M2-22 ✅ Consent reminder
 
-1. Run `goose up` once, before starting the new version. It runs every new migration (M1-14, M1-15, M1-07, M1-08, M1-20 and M1-19).
-2. Start the API and check that `GET /health/ready` says `ready`.
-3. M1-15: in the master `ADMIN_DASHBOARD.md` §2, add a row for `view_audit_log` (Super Admin and Admin).
-4. Check that `M1-19-EventRecording` has a green tick on GitHub, then open and merge its pull request.
+## Owner steps before merging M2
+
+Each slice adds its steps here. None of them stops the building.
+
+1. M2-13 and M2-18: the owner did steps 1 to 4 of `docs/R2_SETUP.md` on 2026-12-27 (both EU buckets, the key and `.env`). Still to do: step 5, the test with a real photo and a made-up ID image. It can be done now, after `goose up`.
+2. M2-25: follow `docs/WHATSAPP_SETUP.md` to get a WhatsApp Business number, put it in `internal/config/constants.go` and add the two secrets to `.env`. Until then a made-up number is used and the feature is off. The test needs `goose up` first.
+3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 and M2-09 only add a new table, M2-01, M2-02, M2-04, M2-05, M2-06, M2-07 and M2-08 only new, empty columns, M2-03 both, M2-12 only the new setting, M2-13 a new table and a new setting, M2-18 only a new table, M2-19 only two new tables, M2-23 and M2-24 only a new table, M2-22 only a new setting and a new, empty column, M2-21 a new table, new empty columns and wider rules for two tables, M2-15, M2-17 and M2-25 new tables and new columns, M2-20 only a new column that is filled in for each role, and M2-11 and M2-14 only new columns with the default answers, so no data can be lost.
+4. M2-16: read the starting options in `migrations/00014_create_options.sql`. Wrong or missing ones can be changed later in the dashboard.
+5. M2-19: read the text that a candidate agrees to: "I agree to this profile, and I agree that Farhan Ahmed manages it for me." The spec had no text, so this one was written while building. To change it, tell the next session.
 
 ## Test with the apps
 
-The owner decided on 2026-12-27 to do these in the real apps, after merging M1, because the apps are not built yet. Until then, Google and Apple login have only been tested with fake accounts.
+The owner decided on 2026-12-27 to do these in the real apps, because the apps are not built yet. Until then, Google and Apple login have only been tested with fake accounts.
 
 **When `ejaab-admin` has the screens:**
 
@@ -46,6 +99,10 @@ The owner decided on 2026-12-27 to do these in the real apps, after merging M1, 
 2. M1-16: add, change, remove and re-add an admin.
 3. M1-18: change the open markets from `PK` to `PK,GB` and back to `PK`.
 4. M1-15: check that the login and all those changes are in the audit log.
+5. M2-16: add a profession, rename it, hide it and show it again.
+6. M2-12: change the Mandatory limit from 5 to 7 and back to 5. Then try 21: it must be refused.
+7. M2-13: do the same with the photo limit (16 at first).
+8. M2-22: change the days before a consent reminder from 14 to 7 and back to 14. Then try 91: it must be refused.
 
 **When `ejaab-mobile` has the screens:**
 
@@ -53,12 +110,42 @@ The owner decided on 2026-12-27 to do these in the real apps, after merging M1, 
 2. M1-08: follow `docs/APPLE_SETUP.md` and add `APPLE_CLIENT_IDS` to `.env`. Then log in with Apple on an iPhone.
 3. M1-20: allow analytics, then refuse. After each one, check `analyticsConsent` in `GET /api/v1/account`.
 4. M1-19: log in, then find the new `logged_in` row in the table `activity_events` in Neon. An empty country and city are normal on your own computer.
+5. M2-01: save the basics, then open the profile again. Check the name, the city and the age.
+6. M2-02: choose an education, a field of study and a profession, and add a job title. Then try a job title with a phone number: it must be refused.
+7. M2-03: add two languages with a level, and a height. Then save again with other languages: only the new ones must be there.
+8. M2-04: write the three texts, one with a line break, and read them again. Then add a phone number to "About my family": it must be refused.
+9. M2-05: choose a sect and a movement, then change the sect: the old movement must be gone. Then correct the gender: the hijab or beard answer must be empty.
+10. M2-06: say that you have children who live with you, then change it to no children: the "live with me" answer must be empty.
+11. M2-07: say that you are willing to relocate and choose two countries. Then empty the relocation answer but keep the countries: it must be refused.
+12. M2-08: answer all five questions and read them again. Then empty the revert answer: it must be empty, not "No".
+13. M2-09: prefer an age of 25 to 30 as Mandatory and "never smokes" as Preferred, and read them again. Then prefer a living arrangement, and empty your own living arrangement answer: that preference must be gone.
+14. M2-10: choose "Prefer not to say" for sect. The app must show the warning, and the answer must still be saved.
+15. M2-12: make five preferences Mandatory, then a sixth: it must be refused with a message. Change one to Preferred and try again: it must work.
+16. M2-11: open the privacy settings: "only people who meet my Mandatory preferences" must be chosen. Choose "anyone verified" and open them again: it must be kept.
+17. M2-13: add three photos and make the last one the main photo. Remove one. Then choose a picture that is not a JPEG: the app must turn it into one.
+18. M2-14: set one photo to "Only me", then the album to "Accepted connections": the photo must stay "Only me". Then try to set a photo to "Verified users": it must be refused. Turn the blur on and open the settings again: it must be kept.
+19. M2-15: set "smoking" to "Only me", turn on "first name only", and open the settings again: both must be kept. Then add a phone number without choosing Private or Open: it must be refused. Choose Private and try again, then remove the number.
+20. M2-25: after `docs/WHATSAPP_SETUP.md`, tap "Verify with WhatsApp", send the message and go back to the app: the number must be verified. Change it from Private to Open: it must stay verified. Change the number: it must not be verified.
+21. M2-17: as a representative, save your name and make a draft for your son. Fill in a section and add a photo, then open the privacy settings: it must be refused. Correct the date of birth, then cancel the draft: it must be gone, and you can start a new one.
+22. M2-18: choose "national ID card" and send the front, back and a selfie: all three must show as sent. Choose a driving licence from Pakistan: it must be refused. Change to a passport: the front and back must be gone, and the selfie must stay. Use made-up pictures. As a representative, try the selfie: it must be refused.
+23. M2-19: as a representative with a draft, make a link and send it to a second phone. Open it there: the first name, your name and your relationship must show before the login. Log in with a new account and agree: the profile must be there, and the app asks for the selfie. Open the link again: it must no longer work. Then make a new draft with another representative, send its link by email and refuse it: the draft must be gone.
+24. M2-20: as the candidate, open your representatives and make your father an Assistant. On his phone, the profile must open, but a change must be refused. Make him a Full manager and switch off "upload photos": he can change an answer, but not add a photo. Make him a Wali: he can only read, and the app shows no switches.
+25. M2-23: on a real phone, log in as the candidate and allow notifications. Let your representative change an answer: the phone must show "There is an update to your profile.", without a name. Log out and let them change another answer an hour later: the phone must stay silent, and an email must arrive.
+26. M2-21: as the candidate, add an Assistant and send the link to a second phone. Log in there with a new representative account, save a name and accept as "mother": the profile must not open yet, and the candidate must get a notification. Confirm: the profile must open. Open the history: both steps must be there. Add people until there are 3: a fourth must be refused. Remove the Assistant: their next tap must fail, and they must be notified.
+27. M2-22: set `consent_reminder_days` to 1. As a representative with a draft, make a link and don't open it. Keep the server running, or start it again later. At the first 10:00 (Pakistan time) that is more than 24 hours later, "A profile you manage is still waiting for the candidate." must arrive, and not again the next day. Then set it back to 14.
 
 **Before the API goes live:**
 
 1. M1-19: follow `docs/LOCATION_SETUP.md` to install the location file and set `LOCATION_FILE`.
+2. M2-25: in Meta's dashboard, set the Callback URL to the address of the live server.
 
 ## Waiting
 
+- M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
+- M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has
+- Before real users: deleted accounts, and drafts that the candidate refused, are now kept 1 year, with their ID images (owner, 2026-12-27; it was 3 months). Ask the lawyer to check this together with OQ-007
+- Before real users: the lawyer's answer about consent for religious data (OQ-012), because M2-05 is built without a consent step
+- Before real users: ask the lawyer to check the consent text of M2-19 too, together with OQ-012
+- M8: from M2-22 on, a running server asks the database every minute if a job is due, so Neon never goes to sleep. Check that the Neon plan has enough hours for the live server. On your own computer, stop the server when you are not using it
 - M8: if hosting puts another server in front of the API, change how the internet address is read, or all users share one login limit and every event gets a wrong location. The live server also needs the location file (`docs/LOCATION_SETUP.md`), updated from time to time
 - Before real users: Resend keeps its email logs, with email addresses, in the US, but NFR-SEC-034 says EU hosting. Decide whether to accept this (owner, with the lawyer)

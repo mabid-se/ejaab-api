@@ -3,7 +3,6 @@ package admin
 import (
 	"net/http"
 	"slices"
-	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -20,9 +19,11 @@ const (
 	adminRoleChanged = "admin_role_changed"
 	adminRemoved     = "admin_removed"
 	settingChanged   = "setting_changed"
+	optionAdded      = "option_added"
+	optionChanged    = "option_changed"
 )
 
-var allActions = []string{loggedIn, adminAdded, adminRoleChanged, adminRemoved, settingChanged}
+var allActions = []string{loggedIn, adminAdded, adminRoleChanged, adminRemoved, settingChanged, optionAdded, optionChanged}
 
 const auditPageSize = 50
 
@@ -79,15 +80,11 @@ func (s service) listAuditLog(w http.ResponseWriter, r *http.Request, _ db.GetLo
 func readAuditFilters(w http.ResponseWriter, r *http.Request) (db.ListAuditEntriesParams, bool) {
 	filters := db.ListAuditEntriesParams{PageSize: auditPageSize}
 	query := r.URL.Query()
-	if text := query.Get("page"); text != "" {
-		// 32 bits, so that the multiplication below can't become too big.
-		page, err := strconv.ParseInt(text, 10, 32)
-		if err != nil || page < 1 {
-			httpx.WriteFieldError(w, "page", "Please enter a page number from 1.")
-			return filters, false
-		}
-		filters.Skip = (page - 1) * auditPageSize
+	page, ok := httpx.ReadPage(w, r)
+	if !ok {
+		return filters, false
 	}
+	filters.Skip = (page - 1) * auditPageSize
 	if text := query.Get("adminId"); text != "" {
 		if err := filters.ByAdmin.Scan(text); err != nil {
 			httpx.WriteFieldError(w, "adminId", "This admin ID is not valid.")

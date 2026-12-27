@@ -74,11 +74,109 @@ type AuditLog struct {
 }
 
 type Candidate struct {
-	ID          pgtype.UUID
-	AccountID   pgtype.UUID
-	Gender      string
-	DateOfBirth pgtype.Date
-	CreatedAt   pgtype.Timestamptz
+	ID                        pgtype.UUID
+	AccountID                 pgtype.UUID
+	Gender                    string
+	DateOfBirth               pgtype.Date
+	CreatedAt                 pgtype.Timestamptz
+	FirstName                 pgtype.Text
+	LastName                  pgtype.Text
+	Nationalities             []string
+	Origin                    pgtype.Text
+	Country                   pgtype.Text
+	CityID                    pgtype.UUID
+	EducationLevelID          pgtype.UUID
+	FieldOfStudyID            pgtype.UUID
+	ProfessionID              pgtype.UUID
+	JobTitle                  pgtype.Text
+	HeightCm                  pgtype.Int4
+	AboutMe                   pgtype.Text
+	AboutMyFamily             pgtype.Text
+	LookingFor                pgtype.Text
+	Practice                  pgtype.Text
+	Prayer                    pgtype.Text
+	Hijab                     pgtype.Text
+	Beard                     pgtype.Bool
+	HalalDiet                 pgtype.Text
+	Sect                      pgtype.Text
+	Movement                  pgtype.Text
+	Madhhab                   pgtype.Text
+	MaritalStatus             pgtype.Text
+	HasChildren               pgtype.Bool
+	ChildrenLiveWithMe        pgtype.Bool
+	FutureChildren            pgtype.Text
+	AcceptPartnerWithChildren pgtype.Text
+	FamilyRole                pgtype.Text
+	LivingArrangement         pgtype.Text
+	Relocation                pgtype.Text
+	RelocationCountries       []string
+	CareerPlan                pgtype.Text
+	PartnerCareer             pgtype.Text
+	MarriageTimeline          pgtype.Text
+	Revert                    pgtype.Bool
+	Smoking                   pgtype.Text
+	WhoCanInvite              string
+	AlbumVisibility           string
+	BlurUntilAccepted         bool
+	FirstNameOnly             bool
+	PhoneNumber               pgtype.Text
+	PhoneVisibility           pgtype.Text
+	PhoneVerifiedAt           pgtype.Timestamptz
+	DeletedAt                 pgtype.Timestamptz
+	ChangesNotifiedAt         pgtype.Timestamptz
+}
+
+type CandidateLanguage struct {
+	CandidateID pgtype.UUID
+	OptionID    pgtype.UUID
+	Level       string
+}
+
+type Consent struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	AccountID        pgtype.UUID
+	RepresentativeID pgtype.UUID
+	Relationship     string
+	ConsentText      string
+	CreatedAt        pgtype.Timestamptz
+}
+
+type FieldVisibility struct {
+	CandidateID pgtype.UUID
+	Field       string
+	Level       string
+}
+
+type IdentityFile struct {
+	CandidateID     pgtype.UUID
+	DocumentType    pgtype.Text
+	DocumentCountry pgtype.Text
+	FrontFile       pgtype.UUID
+	BackFile        pgtype.UUID
+	SelfieFile      pgtype.UUID
+	SentAt          []pgtype.Timestamptz
+	CreatedAt       pgtype.Timestamptz
+}
+
+type Job struct {
+	Name        string
+	NextRun     pgtype.Timestamptz
+	Failures    int32
+	LastSuccess pgtype.Timestamptz
+	LastAlert   pgtype.Timestamptz
+}
+
+type Link struct {
+	ID                   pgtype.UUID
+	Kind                 string
+	CandidateID          pgtype.UUID
+	TokenHash            []byte
+	CreatedAt            pgtype.Timestamptz
+	ExpiresAt            pgtype.Timestamptz
+	UsedAt               pgtype.Timestamptz
+	RepresentativeLinkID pgtype.UUID
+	RemindedAt           pgtype.Timestamptz
 }
 
 type LoginCode struct {
@@ -90,6 +188,76 @@ type LoginCode struct {
 	CreatedAt  pgtype.Timestamptz
 	UsedAt     pgtype.Timestamptz
 	ForAdmin   bool
+}
+
+type Option struct {
+	ID       pgtype.UUID
+	List     string
+	ParentID pgtype.UUID
+	Name     string
+	Position int32
+	Hidden   bool
+}
+
+type PhoneCode struct {
+	ID          pgtype.UUID
+	CandidateID pgtype.UUID
+	PhoneNumber string
+	CodeHash    []byte
+	CreatedAt   pgtype.Timestamptz
+	UsedAt      pgtype.Timestamptz
+}
+
+type Photo struct {
+	ID          pgtype.UUID
+	CandidateID pgtype.UUID
+	Position    int32
+	CreatedAt   pgtype.Timestamptz
+	RemovedAt   pgtype.Timestamptz
+	Visibility  pgtype.Text
+}
+
+type Preference struct {
+	CandidateID    pgtype.UUID
+	Field          string
+	Level          string
+	AcceptedValues []string
+	Minimum        pgtype.Int4
+	Maximum        pgtype.Int4
+}
+
+type ProfileHistory struct {
+	ID          pgtype.UUID
+	CandidateID pgtype.UUID
+	AccountID   pgtype.UUID
+	Action      string
+	Fields      []string
+	CreatedAt   pgtype.Timestamptz
+}
+
+type PushToken struct {
+	Token     string
+	SessionID pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
+type Representative struct {
+	AccountID pgtype.UUID
+	FirstName string
+	LastName  pgtype.Text
+	CreatedAt pgtype.Timestamptz
+}
+
+type RepresentativeLink struct {
+	ID           pgtype.UUID
+	CandidateID  pgtype.UUID
+	AccountID    pgtype.UUID
+	Relationship pgtype.Text
+	Role         string
+	Status       string
+	CreatedAt    pgtype.Timestamptz
+	EndedAt      pgtype.Timestamptz
+	Permissions  []string
 }
 
 type Session struct {

@@ -348,7 +348,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [type, country, candidate, analyticsConsent]
+                required: [type, country, candidate, representative, analyticsConsent]
                 properties:
                   type:
                     description: Null until the user has chosen
@@ -376,6 +376,8 @@ paths:
                         type: string
                         format: date
                         example: "2000-05-31"
+                  representative:
+                    $ref: "#/components/schemas/AccountRepresentative"
                   analyticsConsent:
                     description: Null until the user has answered
                     type: boolean
@@ -415,7 +417,9 @@ paths:
         "401":
           $ref: "#/components/responses/NotLoggedIn"
         "409":
-          description: The user has saved candidate details, so they cannot become a representative
+          description: >-
+            The user has saved candidate details, or their name as a
+            representative, so they cannot change the type
           content:
             application/json:
               schema:
@@ -554,6 +558,1814 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/NotLoggedIn"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/option-lists/{list}:
+    parameters:
+      - name: list
+        in: path
+        required: true
+        description: Which list
+        schema:
+          $ref: "#/components/schemas/OptionListName"
+    get:
+      operationId: getOptionList
+      summary: Read a list of options to choose from
+      description: >-
+        For logged-in users. All options are on page 1, already sorted. Hidden options
+        are left out. (M2-16)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: The options
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Option"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "404":
+          description: No list has this name
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Not found.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile:
+    get:
+      operationId: getProfile
+      summary: Read the whole profile
+      description: >-
+        For a candidate, their own profile. For a representative, the profile they
+        manage: the API finds it from the token. "missing" lists what is still needed
+        before the profile can be submitted. Sections are added one by one while M2 is
+        built. (M2-01 to M2-08)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: The profile
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Profile"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/basics:
+    put:
+      operationId: setBasics
+      summary: Save name, nationalities, origin and residence
+      description: >-
+        For a candidate, or a representative who may edit the profile. Replaces the
+        whole section: an answer that is left out or null becomes empty. If one answer
+        is wrong, nothing is saved. (M2-01)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Basics"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/education-and-work:
+    put:
+      operationId: setEducationAndWork
+      summary: Save education and profession
+      description: >-
+        For a candidate, or a representative who may edit the profile. Replaces the
+        whole section: an answer that is left out or null becomes empty. If one answer
+        is wrong, nothing is saved. (M2-02)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EducationAndWork"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/languages-and-height:
+    put:
+      operationId: setLanguagesAndHeight
+      summary: Save languages and height
+      description: >-
+        For a candidate, or a representative who may edit the profile. Replaces the
+        whole section: an answer that is left out or null becomes empty. If one answer
+        is wrong, nothing is saved. (M2-03)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LanguagesAndHeight"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/texts:
+    put:
+      operationId: setTexts
+      summary: Save the three free texts
+      description: >-
+        For a candidate, or a representative who may edit the profile. Replaces the
+        whole section: an answer that is left out or null becomes empty. If one answer
+        is wrong, nothing is saved. A text with a phone number, email, link or @name
+        is refused. (M2-04)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Texts"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/religion:
+    put:
+      operationId: setReligion
+      summary: Save religious practice and school of thought
+      description: >-
+        For a candidate, or a representative who may edit the profile. Replaces the
+        whole section: an answer that is left out or null becomes empty. If one answer
+        is wrong, nothing is saved. When the user picks prefer_not_to_say, the app
+        must show: "This may reduce your matches, because some people need an answer
+        here." The answer is still accepted. (M2-05)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Religion"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/marital-status-and-children:
+    put:
+      operationId: setMaritalStatusAndChildren
+      summary: Save marital status and children
+      description: >-
+        For a candidate, or a representative who may edit the profile. Replaces the
+        whole section: an answer that is left out or null becomes empty. If one answer
+        is wrong, nothing is saved. (M2-06)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MaritalStatusAndChildren"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/family-and-relocation:
+    put:
+      operationId: setFamilyAndRelocation
+      summary: Save family role, living arrangement and relocation
+      description: >-
+        For a candidate, or a representative who may edit the profile. Replaces the
+        whole section: an answer that is left out or null becomes empty. If one answer
+        is wrong, nothing is saved. (M2-07)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FamilyAndRelocation"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/career-and-lifestyle:
+    put:
+      operationId: setCareerAndLifestyle
+      summary: Save career, timeline, revert and smoking
+      description: >-
+        For a candidate, or a representative who may edit the profile. Replaces the
+        whole section: an answer that is left out or null becomes empty. If one answer
+        is wrong, nothing is saved. (M2-08)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CareerAndLifestyle"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/preferences:
+    get:
+      operationId: listPreferences
+      summary: Read partner preferences
+      description: >-
+        For a candidate or their representative. A field that is not in the list is
+        "No Preference". (M2-09, M2-12)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: Every preference, on page 1
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, maxMandatory, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Preference"
+                  maxMandatory:
+                    description: How many preferences can be Mandatory. Admins can change it
+                    type: integer
+                    example: 5
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/preferences/{field}:
+    parameters:
+      - name: field
+        in: path
+        required: true
+        description: What the preference is about
+        schema:
+          $ref: "#/components/schemas/PreferenceField"
+    put:
+      operationId: setPreference
+      summary: Save one partner preference
+      description: >-
+        For a candidate, or a representative who may edit the profile. Replaces the
+        old preference for this field. Without a level it is Preferred.
+        marriageTimeline, familyRole, movement and madhhab can only be Preferred.
+        (M2-09, M2-12)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreferenceInput"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "404":
+          description: No such field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Not found.
+                errors: []
+        "409":
+          description: >-
+            Too many Mandatory preferences, there is no profile yet ("There is no profile
+            yet."), or the user has not answered this question about themselves ("Please
+            answer this question about yourself first.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: >-
+                  You already have 5 Mandatory preferences. Please change one to Preferred first.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: deletePreference
+      summary: Set a field to No Preference
+      description: For a candidate, or a representative who may edit the profile. (M2-09)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Removed, or there was none
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "404":
+          description: No such field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Not found.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/privacy:
+    get:
+      operationId: getPrivacy
+      summary: Read your privacy settings
+      description: Only for the candidate, never for a representative. (M2-11, M2-14, M2-15)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: The settings
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Privacy"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/privacy/invitations:
+    put:
+      operationId: setWhoCanInvite
+      summary: Choose who can send you invitations
+      description: Only for the candidate, never for a representative. (M2-11)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [whoCanInvite]
+              properties:
+                whoCanInvite:
+                  $ref: "#/components/schemas/WhoCanInvite"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/privacy/photos:
+    put:
+      operationId: setPhotoPrivacy
+      summary: Choose who sees your photos
+      description: Only for the candidate, never for a representative. (M2-14)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoPrivacy"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/privacy/fields:
+    put:
+      operationId: setFieldVisibility
+      summary: Choose who sees each answer
+      description: >-
+        Only for the candidate, never for a representative. (Fields that are left out
+        do not change. M2-15)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FieldVisibility"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/privacy/name:
+    put:
+      operationId: setNamePrivacy
+      summary: Show only your first name until you accept someone
+      description: Only for the candidate, never for a representative. (M2-15)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [firstNameOnly]
+              properties:
+                firstNameOnly:
+                  type: boolean
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/phone:
+    put:
+      operationId: setPhone
+      summary: Save your phone number
+      description: >-
+        Only for the candidate, never for a representative. The user must choose
+        Private or Open: never choose for them. A new number is not verified. (M2-15)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [number, visibility]
+              properties:
+                number:
+                  description: With + and the country code
+                  type: string
+                  pattern: ^\+[1-9][0-9]{7,14}$
+                  example: "+923001234567"
+                visibility:
+                  $ref: "#/components/schemas/PhoneVisibility"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: deletePhone
+      summary: Remove your phone number
+      description: Only for the candidate, never for a representative. (M2-15)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Removed, or there was none
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/phone/verification:
+    post:
+      operationId: startPhoneVerification
+      summary: Get the WhatsApp link that verifies your number
+      description: >-
+        Only for the candidate, never for a representative. Open "url": it starts
+        WhatsApp with a ready message. When the user comes back, read phone.verified
+        from GET /api/v1/profile/privacy. (M2-25)
+      security:
+        - accessToken: []
+      responses:
+        "201":
+          description: The link
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url, expiresAt]
+                properties:
+                  url:
+                    type: string
+                    format: uri
+                  expiresAt:
+                    description: "30 minutes from now"
+                    type: string
+                    format: date-time
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          description: >-
+            No number is saved, or there is no profile yet ("There is no profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please add your phone number first.
+                errors: []
+        "429":
+          description: More than 10 tries in 24 hours
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 429
+                message: Too many tries today. Please try again tomorrow.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          description: WhatsApp is not set up on this server
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: WhatsApp verification is not available right now.
+                errors: []
+  /api/v1/profile/photos:
+    get:
+      operationId: listPhotos
+      summary: List the profile photos
+      description: >-
+        For a candidate or their representative. The main photo is first. Each link
+        works for 15 minutes. (M2-13, M2-14)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: Every photo, on page 1
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Photo"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          description: The file storage is not set up or does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Photos are not available right now. Please try again.
+                errors: []
+    post:
+      operationId: addPhoto
+      summary: Add a photo
+      description: >-
+        For a candidate, or a representative who may upload photos. The body is the
+        picture itself. Send an upright JPEG of at most 2048 pixels and 3 MB, at least
+        400 pixels wide and high. (M2-13)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: Added as the last photo
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Photo"
+        "400":
+          description: Not a JPEG, or too big or too small
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: photo
+                    message: >-
+                      Please choose a JPEG photo of up to 3 MB, at least 400 pixels wide and high.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          description: >-
+            Too many photos (admins can change the limit), or there is no profile yet
+            ("There is no profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: You can have up to 16 photos. Please remove one first.
+                errors: []
+        "429":
+          description: "30 photos were added in 24 hours"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 429
+                message: Too many photos today. Please try again tomorrow.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          description: The file storage is not set up or does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Photos are not available right now. Please try again.
+                errors: []
+  /api/v1/profile/photos/order:
+    put:
+      operationId: orderPhotos
+      summary: Change the order of the photos
+      description: >-
+        For a candidate, or a representative who may upload photos. List every photo
+        once. The first one is the main photo. (M2-13)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/photos/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The photo
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: deletePhoto
+      summary: Remove a photo
+      description: For a candidate, or a representative who may upload photos. (M2-13)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Removed
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "404":
+          description: The profile has no photo with this ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Photo not found.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/photos/{id}/visibility:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The photo
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: setPhotoVisibility
+      summary: Choose who sees one photo
+      description: >-
+        Only for the candidate, never for a representative. A photo can never be more
+        open than the album. (M2-14)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [visibility]
+              properties:
+                visibility:
+                  description: Null follows the album
+                  type: string
+                  nullable: true
+                  enum: [verified_users, accepted_connections, only_me, null]
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "404":
+          description: The profile has no photo with this ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Photo not found.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/identity:
+    get:
+      operationId: getIdentity
+      summary: See which ID images were sent
+      description: >-
+        For a candidate or their representative. The images themselves are never
+        returned. (M2-18)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: What is there
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [document, hasFront, hasBack, hasSelfie]
+                properties:
+                  document:
+                    nullable: true
+                    allOf:
+                      - $ref: "#/components/schemas/IdentityDocument"
+                  hasFront:
+                    type: boolean
+                  hasBack:
+                    type: boolean
+                  hasSelfie:
+                    type: boolean
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/identity/document:
+    put:
+      operationId: setIdentityDocument
+      summary: Choose the ID document
+      description: >-
+        For a candidate, or a representative who may edit the profile. Changing the
+        document deletes the old front and back. A driving licence is accepted only
+        from AU, CA, DK, GB, IE, NZ and US. (M2-18)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IdentityDocument"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/identity/images/{kind}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        description: A passport has no back
+        schema:
+          type: string
+          enum: [front, back, selfie]
+    put:
+      operationId: setIdentityImage
+      summary: Send an ID image or the selfie
+      description: >-
+        The candidate, or for front and back also a representative who may edit the
+        profile. The body is the picture itself, with the same rules as a photo. Take
+        the selfie with the camera only, never from the gallery. Sending it again
+        replaces the old one. (M2-18)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "204":
+          description: Saved
+        "400":
+          description: Not a JPEG, or too big or too small
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: image
+                    message: Please take the picture again.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            A representative sent a selfie, or may not edit the profile ("You do not have
+            permission to do this.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: Only the candidate can take the selfie.
+                errors: []
+        "404":
+          description: No such kind of image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Not found.
+                errors: []
+        "409":
+          description: >-
+            No document was chosen, a passport has no back, or there is no profile yet
+            ("There is no profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please choose your document first.
+                errors: []
+        "429":
+          description: "30 images were sent in 24 hours"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 429
+                message: Too many pictures today. Please try again tomorrow.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          description: The file storage is not set up or does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: This is not available right now. Please try again.
+                errors: []
+  /api/v1/representative:
+    put:
+      operationId: setRepresentativeName
+      summary: Save your own name as a representative
+      description: >-
+        For representatives. Needed before they create a draft or accept a link.
+        (M2-17)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [firstName]
+              properties:
+                firstName:
+                  type: string
+                  maxLength: 50
+                  example: Farhan
+                lastName:
+                  description: Null when the person has only one name
+                  type: string
+                  nullable: true
+                  maxLength: 50
+                  example: Ahmed
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: The user is not a representative
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Only a representative can do this.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/representative/candidate:
+    post:
+      operationId: createDraft
+      summary: Create a draft profile for a candidate
+      description: >-
+        For representatives. Afterwards use /api/v1/profile and its sections to fill
+        it in. Under 18, or a country that is not open, is refused. (M2-17)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [firstName, gender, dateOfBirth, country, relationship]
+              properties:
+                firstName:
+                  type: string
+                  maxLength: 50
+                  example: Ali
+                lastName:
+                  description: Null when the person has only one name
+                  type: string
+                  nullable: true
+                  maxLength: 50
+                  example: Ahmed
+                gender:
+                  type: string
+                  enum: [male, female]
+                dateOfBirth:
+                  description: At least 18 years ago
+                  type: string
+                  format: date
+                  example: "2000-05-31"
+                country:
+                  type: string
+                  pattern: ^[A-Z]{2}$
+                  example: PK
+                relationship:
+                  $ref: "#/components/schemas/Relationship"
+      responses:
+        "201":
+          description: Created
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: >-
+            The user already manages a profile, has not saved their own name ("Please add
+            your own name first."), or is not a representative ("Only a representative can
+            do this.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: You already manage a profile.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+    patch:
+      operationId: correctDraft
+      summary: Correct gender, date of birth or relationship
+      description: >-
+        For the representative, until the candidate has joined. Send only what
+        changes. (M2-17)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                gender:
+                  type: string
+                  enum: [male, female]
+                dateOfBirth:
+                  description: At least 18 years ago
+                  type: string
+                  format: date
+                  example: "2000-05-31"
+                relationship:
+                  $ref: "#/components/schemas/Relationship"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: >-
+            The candidate has joined, there is no draft ("There is no profile yet."), or
+            the user is not a representative ("Only a representative can do this.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Only the candidate can do this now.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: cancelDraft
+      summary: Cancel the draft
+      description: >-
+        For the representative, until the candidate has joined. The draft is hidden at
+        once and its link stops working. (M2-17)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Cancelled
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: >-
+            The candidate has joined, there is no draft ("There is no profile yet."), or
+            the user is not a representative ("Only a representative can do this.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Only the candidate can do this now.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/representative/consent-link:
+    post:
+      operationId: createConsentLink
+      summary: Make the consent link for the candidate
+      description: >-
+        For the representative of a draft. A new link replaces the old one. Share the
+        link from the phone, or send an email address and we email it too. If the email
+        can't be sent, the old link still works. (M2-19)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+      responses:
+        "201":
+          description: The link, which is shown only once
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ShareLink"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: >-
+            There is no draft, or the candidate already joined. For an account that is not
+            a representative the message is "Only a representative can do this."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: There is no draft that needs consent.
+                errors: []
+        "429":
+          description: "5 links were made in 24 hours"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 429
+                message: Too many links today. Please try again tomorrow.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/EmailNotSent"
+  /api/v1/links/view:
+    post:
+      operationId: viewLink
+      summary: See what a link is for
+      description: >-
+        Public. Call it when the app is opened by https://ejaab.app/link/<token>.
+        (M2-19, M2-21)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  description: The last part of the link
+                  type: string
+      responses:
+        "200":
+          description: What to show before the user answers
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LinkView"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "410":
+          description: The link was used, replaced or cancelled, or is over 14 days old
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 410
+                message: This link no longer works. Please ask for a new one.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/links/accept:
+    post:
+      operationId: acceptLink
+      summary: Agree to a link
+      description: >-
+        For logged-in users. For kind consent, show this text with the
+        representativeName from the link: "I agree to this profile, and I agree that
+        <name> manages it for me." We keep it as a record. Then send "agreed": true: the
+        profile becomes the user's own, and the app then asks for the selfie. For kind
+        representative, send "relationship": the user then waits until the candidate
+        confirms. (M2-19, M2-21)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  description: The last part of the link
+                  type: string
+                agreed:
+                  type: boolean
+                relationship:
+                  $ref: "#/components/schemas/Relationship"
+      responses:
+        "204":
+          description: Accepted
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: >-
+            The wrong account. For kind representative the message is "Please use a
+            representative account that doesn't manage a profile yet." or "Please add your
+            own name first."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please log in with the candidate's own account.
+                errors: []
+        "410":
+          description: The link was used, replaced or cancelled, or is over 14 days old
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 410
+                message: This link no longer works. Please ask for a new one.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/links/decline:
+    post:
+      operationId: declineLink
+      summary: Refuse a link
+      description: >-
+        Public, so that nobody needs an account to say no. For kind consent the draft
+        is hidden. (M2-19, M2-21)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  description: The last part of the link
+                  type: string
+      responses:
+        "204":
+          description: Refused
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "410":
+          description: The link was used, replaced or cancelled, or is over 14 days old
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 410
+                message: This link no longer works. Please ask for a new one.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/representatives:
+    get:
+      operationId: listRepresentatives
+      summary: List your representatives
+      description: Only for the candidate, never for a representative. (M2-20, M2-21)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: At most 3, on page 1
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Representative"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    post:
+      operationId: inviteRepresentative
+      summary: Invite a representative
+      description: >-
+        Only for the candidate, never for a representative. Share the link from the
+        phone. (M2-21)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role:
+                  $ref: "#/components/schemas/RepresentativeRole"
+      responses:
+        "201":
+          description: The link, which is shown only once
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, url, expiresAt]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  url:
+                    type: string
+                    format: uri
+                  expiresAt:
+                    type: string
+                    format: date-time
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          description: >-
+            There are already 3, counting open links and people who wait. Or the candidate
+            has no name yet ("Please add your own name first.") or no profile yet ("There is
+            no profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: You can have up to 3 representatives. Please remove one first.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/representatives/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The representative
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: changeRepresentative
+      summary: Change a role or its permissions
+      description: >-
+        Only for the candidate, never for a representative. Send one or both. Another
+        role brings its own permissions, unless you send them too. The list replaces the
+        old one, and an empty list leaves only reading the profile. Permissions of a
+        wali can't be changed. (M2-20)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role:
+                  $ref: "#/components/schemas/RepresentativeRole"
+                permissions:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/RepresentativePermission"
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Representative"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "404":
+          description: The profile has no representative with this ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Representative not found.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: removeRepresentative
+      summary: Remove a representative
+      description: >-
+        Only for the candidate, never for a representative. Counts at once, and the
+        person is notified. Also cancels an open link or a waiting person. (M2-21)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Removed
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "404":
+          description: The profile has no representative with this ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Representative not found.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/representatives/{id}/confirm:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The representative
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: confirmRepresentative
+      summary: Give a waiting representative access
+      description: Only for the candidate, never for a representative. (M2-21)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: The representative has access
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "404":
+          description: The profile has no representative with this ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Representative not found.
+                errors: []
+        "409":
+          description: >-
+            This person is not waiting, or there is no profile yet ("There is no profile
+            yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: There is nothing to confirm.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/history:
+    get:
+      operationId: listProfileHistory
+      summary: See who changed what
+      description: >-
+        For the candidate and active representatives. Newest first, 50 on each page.
+        Changes to privacy settings and the phone number are not in it. (M2-21)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of changes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/HistoryEntry"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/push-token:
+    put:
+      operationId: setPushToken
+      summary: Register this phone for notifications
+      description: >-
+        For logged-in users. Send it after each login, and when Expo gives the phone a
+        new token. Logging out ends the notifications by itself. Every notification
+        has a "type" in its data: profile_changed, representative_waiting,
+        access_changed or consent_reminder. (M2-23)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pushToken, refreshToken]
+              properties:
+                pushToken:
+                  type: string
+                  example: ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]
+                refreshToken:
+                  description: The refresh token of this login
+                  type: string
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/webhooks/whatsapp:
+    get:
+      operationId: checkWhatsAppWebhook
+      summary: Meta's setup check
+      description: Only for Meta, not for our apps. (M2-25)
+      parameters:
+        - name: hub.mode
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: hub.verify_token
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: hub.challenge
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Repeats hub.challenge
+          content:
+            text/plain:
+              schema:
+                type: string
+        "403":
+          description: Not from Meta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: Not allowed.
+                errors: []
+    post:
+      operationId: receiveWhatsAppMessage
+      summary: Receive a WhatsApp message
+      description: Only for Meta, not for our apps. Needs the header X-Hub-Signature-256. (M2-25)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Received. The same answer whether or not a number was verified
+        "403":
+          description: Not from Meta
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: Not allowed.
+                errors: []
         "500":
           $ref: "#/components/responses/ServerError"
   /api/v1/events:
@@ -1094,7 +2906,9 @@ paths:
                 value:
                   description: >-
                     Always text. For open_markets, two-letter ISO 3166-1 codes in
-                    capitals, separated by commas
+                    capitals, separated by commas. For max_mandatory_preferences
+                    and max_photos, a whole number from 1 to 20. For
+                    consent_reminder_days, a whole number from 1 to 90
                   type: string
                   example: PK,GB
       responses:
@@ -1129,6 +2943,195 @@ paths:
               example:
                 statusCode: 404
                 message: Setting not found.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/option-lists/{list}:
+    parameters:
+      - name: list
+        in: path
+        required: true
+        description: Which list
+        schema:
+          $ref: "#/components/schemas/OptionListName"
+    get:
+      operationId: getAdminOptionList
+      summary: Read a list with its hidden options
+      description: Needs the permission manage_option_lists. (M2-16)
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Every option, on page 1
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminOption"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: No list or option has this name or ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Not found.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/option-lists/{list}/options:
+    parameters:
+      - name: list
+        in: path
+        required: true
+        description: Which list
+        schema:
+          $ref: "#/components/schemas/OptionListName"
+    post:
+      operationId: addOption
+      summary: Add an option
+      description: >-
+        Needs the permission manage_option_lists. Users see it at once. Written to the
+        audit log. Without a parentId it is a first-level option. In the list city, a
+        first-level name is a two-letter country code. (M2-16)
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                  example: Data analyst
+                parentId:
+                  type: string
+                  format: uuid
+                  nullable: true
+                position:
+                  description: >-
+                    Lower comes first. Options with the same position are sorted by name
+                  type: integer
+                  minimum: 0
+                  maximum: 10000
+                  default: 100
+      responses:
+        "201":
+          description: Added
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOption"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: No list or option has this name or ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Not found.
+                errors: []
+        "409":
+          description: The name is already used in the same place
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This option already exists.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/options/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The option
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: changeOption
+      summary: Rename, move, hide or show an option
+      description: >-
+        Needs the permission manage_option_lists. Send only what changes. A new name
+        also changes in every profile that uses the option. Hiding keeps it in those
+        profiles. Written to the audit log. (M2-16)
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 80
+                position:
+                  type: integer
+                  minimum: 0
+                  maximum: 10000
+                hidden:
+                  type: boolean
+      responses:
+        "200":
+          description: Changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminOption"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: No list or option has this name or ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Not found.
+                errors: []
+        "409":
+          description: The name is already used in the same place
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This option already exists.
                 errors: []
         "500":
           $ref: "#/components/responses/ServerError"
@@ -1248,7 +3251,827 @@ components:
             statusCode: 503
             message: We could not send the email. Please try again.
             errors: []
+    NoProfile:
+      description: >-
+        A candidate has not saved gender and date of birth yet, or a representative
+        manages no profile
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 409
+            message: There is no profile yet.
+            errors: []
+    NoPermission:
+      description: The representative's role does not allow this
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 403
+            message: You do not have permission to do this.
+            errors: []
+    OnlyCandidate:
+      description: A representative tried this
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 403
+            message: Only the candidate can change this.
+            errors: []
   schemas:
+    OptionListName:
+      type: string
+      enum: [education_level, field_of_study, profession, language, city]
+    Option:
+      type: object
+      required: [id, name, children]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: IT
+        children:
+          description: The second level. Empty in a one-level list
+          type: array
+          items:
+            $ref: "#/components/schemas/Option"
+    AdminOption:
+      type: object
+      required: [id, name, position, hidden, children]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: IT
+        position:
+          type: integer
+          example: 100
+        hidden:
+          type: boolean
+        children:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminOption"
+    ChosenOption:
+      type: object
+      required: [id, name, parentName]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Data analyst
+        parentName:
+          description: Null for a first-level option
+          type: string
+          nullable: true
+          example: IT
+    Basics:
+      type: object
+      required: [firstName, nationalities, country, cityId]
+      properties:
+        firstName:
+          type: string
+          maxLength: 50
+          example: Hafsa
+        lastName:
+          description: Null when the person has only one name
+          type: string
+          nullable: true
+          maxLength: 50
+          example: Khan
+        nationalities:
+          description: The first one is the primary nationality
+          type: array
+          minItems: 1
+          maxItems: 5
+          items:
+            type: string
+            pattern: ^[A-Z]{2}$
+            example: PK
+        origin:
+          type: string
+          pattern: ^[A-Z]{2}$
+          example: PK
+          nullable: true
+        country:
+          description: Country of residence. It must be open
+          type: string
+          pattern: ^[A-Z]{2}$
+          example: PK
+        cityId:
+          description: A second-level option of the list city
+          type: string
+          format: uuid
+    EducationAndWork:
+      type: object
+      properties:
+        educationLevelId:
+          type: string
+          format: uuid
+          nullable: true
+        fieldOfStudyId:
+          description: An option of either level
+          type: string
+          format: uuid
+          nullable: true
+        professionId:
+          description: An option of either level
+          type: string
+          format: uuid
+          nullable: true
+        jobTitle:
+          description: Only shown, never used for matching
+          type: string
+          nullable: true
+          maxLength: 80
+    LanguagesAndHeight:
+      type: object
+      properties:
+        languages:
+          type: array
+          maxItems: 10
+          items:
+            type: object
+            required: [languageId, level]
+            properties:
+              languageId:
+                type: string
+                format: uuid
+              level:
+                type: string
+                enum: [basic, conversational, fluent, native]
+        heightCm:
+          type: integer
+          nullable: true
+          minimum: 120
+          maximum: 230
+          example: 163
+    Texts:
+      type: object
+      properties:
+        aboutMe:
+          type: string
+          nullable: true
+          maxLength: 1000
+        aboutMyFamily:
+          type: string
+          nullable: true
+          maxLength: 1000
+        lookingFor:
+          type: string
+          nullable: true
+          maxLength: 1000
+    Religion:
+      type: object
+      properties:
+        practice:
+          description: Show the warning when the user picks prefer_not_to_say
+          type: string
+          nullable: true
+          enum:
+            - very_practising
+            - practising
+            - moderately_practising
+            - not_practising
+            - prefer_not_to_say
+            - null
+        prayer:
+          description: Show the warning when the user picks prefer_not_to_say
+          type: string
+          nullable: true
+          enum: [always, usually, sometimes, rarely, prefer_not_to_say, null]
+        hijab:
+          description: Only for women
+          type: string
+          nullable: true
+          enum: [hijab, niqab, neither, null]
+        beard:
+          description: Only for men
+          type: boolean
+          nullable: true
+        halalDiet:
+          type: string
+          nullable: true
+          enum: [strictly_halal, mostly, not_particular, null]
+        sect:
+          description: Show the warning when the user picks prefer_not_to_say
+          type: string
+          nullable: true
+          enum: [sunni, shia, just_muslim, other, prefer_not_to_say, null]
+        movement:
+          description: >-
+            Null is "Not specified". For sunni: deobandi, barelvi, ahl_e_hadith_salafi or
+            other. For shia: twelver, ismaili, bohra or other. For any other sect: only
+            null
+          type: string
+          nullable: true
+          enum: [deobandi, barelvi, ahl_e_hadith_salafi, twelver, ismaili, bohra, other, null]
+        madhhab:
+          description: Null is "Not specified"
+          type: string
+          nullable: true
+          enum: [hanafi, shafii, maliki, hanbali, jafari, other, null]
+    MaritalStatusAndChildren:
+      type: object
+      properties:
+        maritalStatus:
+          type: string
+          nullable: true
+          enum: [never_married, divorced, widowed, annulled, divorce_in_progress, null]
+        hasChildren:
+          type: boolean
+          nullable: true
+        childrenLiveWithMe:
+          description: Only when hasChildren is true
+          type: boolean
+          nullable: true
+        futureChildren:
+          type: string
+          nullable: true
+          enum: [want, dont_want, open, null]
+        acceptPartnerWithChildren:
+          description: Private. Other users never see it
+          type: string
+          nullable: true
+          enum: ["yes", "no", open, null]
+    FamilyAndRelocation:
+      type: object
+      properties:
+        familyRole:
+          type: string
+          nullable: true
+          enum: [independent, family_input, joint_decision, family_leads, null]
+        livingArrangement:
+          type: string
+          nullable: true
+          enum: [separate_home, with_my_family, with_partners_family, flexible, null]
+        relocation:
+          type: string
+          nullable: true
+          enum: [willing, partner_must_relocate, either, open_to_discussing, null]
+        relocationCountries:
+          description: >-
+            Where the candidate would move to, or would accept the partner moving from.
+            Empty means no limit. Needs an answer to relocation
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            pattern: ^[A-Z]{2}$
+            example: PK
+    CareerAndLifestyle:
+      type: object
+      properties:
+        careerPlan:
+          type: string
+          nullable: true
+          enum: [continue_working, flexible, plan_to_stop, not_working, null]
+        partnerCareer:
+          type: string
+          nullable: true
+          enum: [continue, flexible, prefer_not_working, no_preference, null]
+        marriageTimeline:
+          type: string
+          nullable: true
+          enum: [within_6_months, "6_to_12_months", "1_to_2_years", not_sure, null]
+        revert:
+          type: boolean
+          nullable: true
+        smoking:
+          type: string
+          nullable: true
+          enum: [never, occasionally, regularly, trying_to_quit, null]
+    ConsentStatus:
+      description: >-
+        not_needed: the candidate made the profile. waiting: the candidate has not
+        agreed yet. selfie_needed: agreed, but there is no selfie. complete: both are
+        done
+      type: string
+      enum: [not_needed, waiting, selfie_needed, complete]
+    Profile:
+      type: object
+      required:
+        - basics
+        - educationAndWork
+        - languagesAndHeight
+        - texts
+        - religion
+        - maritalStatusAndChildren
+        - familyAndRelocation
+        - careerAndLifestyle
+        - consentStatus
+        - missing
+      properties:
+        basics:
+          type: object
+          required: [firstName, lastName, gender, age, nationalities, origin, country, city]
+          properties:
+            firstName:
+              type: string
+              nullable: true
+              example: Hafsa
+            lastName:
+              type: string
+              nullable: true
+              example: Khan
+            gender:
+              type: string
+              enum: [male, female]
+            age:
+              type: integer
+              example: 26
+            nationalities:
+              type: array
+              items:
+                type: string
+                pattern: ^[A-Z]{2}$
+                example: PK
+            origin:
+              type: string
+              pattern: ^[A-Z]{2}$
+              example: PK
+              nullable: true
+            country:
+              description: Until the basics are saved, the country from sign-up
+              type: string
+              pattern: ^[A-Z]{2}$
+              example: PK
+              nullable: true
+            city:
+              type: object
+              nullable: true
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                  example: Lahore
+        educationAndWork:
+          type: object
+          required: [educationLevel, fieldOfStudy, profession, jobTitle]
+          properties:
+            educationLevel:
+              nullable: true
+              allOf:
+                - $ref: "#/components/schemas/ChosenOption"
+            fieldOfStudy:
+              nullable: true
+              allOf:
+                - $ref: "#/components/schemas/ChosenOption"
+            profession:
+              nullable: true
+              allOf:
+                - $ref: "#/components/schemas/ChosenOption"
+            jobTitle:
+              type: string
+              nullable: true
+        languagesAndHeight:
+          type: object
+          required: [languages, heightCm]
+          properties:
+            languages:
+              type: array
+              items:
+                type: object
+                required: [languageId, name, level]
+                properties:
+                  languageId:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                    example: Urdu
+                  level:
+                    type: string
+                    enum: [basic, conversational, fluent, native]
+            heightCm:
+              type: integer
+              nullable: true
+              example: 163
+        texts:
+          $ref: "#/components/schemas/Texts"
+        religion:
+          $ref: "#/components/schemas/Religion"
+        maritalStatusAndChildren:
+          $ref: "#/components/schemas/MaritalStatusAndChildren"
+        familyAndRelocation:
+          $ref: "#/components/schemas/FamilyAndRelocation"
+        careerAndLifestyle:
+          $ref: "#/components/schemas/CareerAndLifestyle"
+        consentStatus:
+          $ref: "#/components/schemas/ConsentStatus"
+        missing:
+          description: What is still needed before the profile can be submitted
+          type: array
+          items:
+            type: string
+            enum: [firstName, nationalities, country, city, maritalStatus, sect, photo]
+    PreferenceField:
+      type: string
+      enum:
+        - maritalStatus
+        - sect
+        - movement
+        - madhhab
+        - practice
+        - prayer
+        - hijab
+        - beard
+        - halalDiet
+        - revert
+        - smoking
+        - nationality
+        - country
+        - city
+        - educationLevel
+        - fieldOfStudy
+        - profession
+        - language
+        - age
+        - heightCm
+        - livingArrangement
+        - relocation
+        - futureChildren
+        - partnerCareer
+        - existingChildren
+        - familyRole
+        - marriageTimeline
+    PreferenceInput:
+      description: >-
+        For livingArrangement, relocation, futureChildren, partnerCareer,
+        existingChildren, familyRole and marriageTimeline, send only the level: both
+        people's own answers are compared. Only a man can prefer hijab, and only a woman
+        beard
+      type: object
+      properties:
+        level:
+          type: string
+          enum: [mandatory, preferred]
+          default: preferred
+        values:
+          description: >-
+            What is accepted, for fields with answers to choose from: the values from the
+            profile section, such as "never" or "true", country codes, or option IDs. A
+            first-level option includes everything under it. prefer_not_to_say is not
+            allowed
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+        min:
+          description: Only for age (18 to 100) and heightCm (120 to 230). One side may be empty
+          type: integer
+          nullable: true
+        max:
+          type: integer
+          nullable: true
+    Preference:
+      type: object
+      required: [field, level]
+      properties:
+        field:
+          $ref: "#/components/schemas/PreferenceField"
+        level:
+          type: string
+          enum: [mandatory, preferred]
+        values:
+          description: >-
+            What is accepted, for fields with answers to choose from: the values from the
+            profile section, such as "never" or "true", country codes, or option IDs. A
+            first-level option includes everything under it. prefer_not_to_say is not
+            allowed
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+        min:
+          description: Only for age (18 to 100) and heightCm (120 to 230). One side may be empty
+          type: integer
+          nullable: true
+        max:
+          type: integer
+          nullable: true
+    WhoCanInvite:
+      description: "meets_mandatory is the default: only people who meet my Mandatory preferences"
+      type: string
+      enum: [anyone_verified, meets_mandatory]
+    Visibility:
+      description: From most to least open. A level for selected users comes in M4
+      type: string
+      enum: [verified_users, accepted_connections, only_me]
+    PhoneVisibility:
+      description: >-
+        private: only accepted connections. open: verified users who may also invite
+        the candidate
+      type: string
+      enum: [private, open]
+    PhotoPrivacy:
+      type: object
+      required: [albumVisibility, blurUntilAccepted]
+      properties:
+        albumVisibility:
+          $ref: "#/components/schemas/Visibility"
+        blurUntilAccepted:
+          type: boolean
+    FieldVisibility:
+      description: >-
+        residence is country and city together. existingChildren is both answers about
+        existing children. When read, every field is there
+      type: object
+      properties:
+        residence:
+          $ref: "#/components/schemas/Visibility"
+        existingChildren:
+          $ref: "#/components/schemas/Visibility"
+        nationalities:
+          $ref: "#/components/schemas/Visibility"
+        origin:
+          $ref: "#/components/schemas/Visibility"
+        education:
+          $ref: "#/components/schemas/Visibility"
+        profession:
+          $ref: "#/components/schemas/Visibility"
+        languages:
+          $ref: "#/components/schemas/Visibility"
+        height:
+          $ref: "#/components/schemas/Visibility"
+        aboutMe:
+          $ref: "#/components/schemas/Visibility"
+        aboutMyFamily:
+          $ref: "#/components/schemas/Visibility"
+        lookingFor:
+          $ref: "#/components/schemas/Visibility"
+        practice:
+          $ref: "#/components/schemas/Visibility"
+        prayer:
+          $ref: "#/components/schemas/Visibility"
+        hijab:
+          $ref: "#/components/schemas/Visibility"
+        beard:
+          $ref: "#/components/schemas/Visibility"
+        halalDiet:
+          $ref: "#/components/schemas/Visibility"
+        sect:
+          $ref: "#/components/schemas/Visibility"
+        movement:
+          $ref: "#/components/schemas/Visibility"
+        madhhab:
+          $ref: "#/components/schemas/Visibility"
+        maritalStatus:
+          $ref: "#/components/schemas/Visibility"
+        futureChildren:
+          $ref: "#/components/schemas/Visibility"
+        familyRole:
+          $ref: "#/components/schemas/Visibility"
+        livingArrangement:
+          $ref: "#/components/schemas/Visibility"
+        relocation:
+          $ref: "#/components/schemas/Visibility"
+        careerPlan:
+          $ref: "#/components/schemas/Visibility"
+        partnerCareer:
+          $ref: "#/components/schemas/Visibility"
+        marriageTimeline:
+          $ref: "#/components/schemas/Visibility"
+        revert:
+          $ref: "#/components/schemas/Visibility"
+        smoking:
+          $ref: "#/components/schemas/Visibility"
+    Privacy:
+      type: object
+      required: [whoCanInvite, photos, firstNameOnly, fields, phone]
+      properties:
+        whoCanInvite:
+          $ref: "#/components/schemas/WhoCanInvite"
+        photos:
+          $ref: "#/components/schemas/PhotoPrivacy"
+        firstNameOnly:
+          type: boolean
+        fields:
+          $ref: "#/components/schemas/FieldVisibility"
+        phone:
+          type: object
+          nullable: true
+          required: [number, visibility, verified]
+          properties:
+            number:
+              type: string
+              example: "+923001234567"
+            visibility:
+              $ref: "#/components/schemas/PhoneVisibility"
+            verified:
+              type: boolean
+    Photo:
+      type: object
+      required: [id, url, visibility]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          description: Works for 15 minutes. Do not save it
+          type: string
+          format: uri
+        visibility:
+          allOf:
+            - $ref: "#/components/schemas/Visibility"
+          description: The stricter of the photo's own level and the album's
+    IdentityDocument:
+      type: object
+      required: [type, country]
+      properties:
+        type:
+          type: string
+          enum: [passport, national_id, driving_licence]
+        country:
+          description: The country that issued it
+          type: string
+          pattern: ^[A-Z]{2}$
+          example: PK
+    Relationship:
+      description: What the representative is to the candidate
+      type: string
+      enum:
+        - father
+        - mother
+        - brother
+        - sister
+        - uncle
+        - aunt
+        - grandparent
+        - guardian
+        - other_relative
+        - friend
+    RepresentativeRole:
+      type: string
+      enum: [full_manager, assistant, wali]
+    RepresentativePermission:
+      description: send_messages needs read_conversations
+      type: string
+      enum:
+        - edit_profile
+        - upload_photos
+        - browse
+        - shortlist
+        - send_invitations
+        - send_messages
+        - read_conversations
+    Representative:
+      type: object
+      required: [id, name, relationship, role, permissions, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          description: Null while the link is open
+          type: string
+          nullable: true
+          example: Farhan Ahmed
+        relationship:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Relationship"
+        role:
+          $ref: "#/components/schemas/RepresentativeRole"
+        permissions:
+          type: array
+          items:
+            $ref: "#/components/schemas/RepresentativePermission"
+        status:
+          description: >-
+            invited: the link is open. waiting: the candidate must confirm. active: has
+            access
+          type: string
+          enum: [invited, waiting, active]
+    ShareLink:
+      type: object
+      required: [url, expiresAt]
+      properties:
+        url:
+          type: string
+          format: uri
+          example: https://ejaab.app/link/token
+        expiresAt:
+          description: "14 days from now"
+          type: string
+          format: date-time
+    LinkView:
+      type: object
+      required: [kind, candidateFirstName]
+      properties:
+        kind:
+          description: >-
+            consent: a representative made a profile for this person. representative: a
+            candidate asks this person to help
+          type: string
+          enum: [consent, representative]
+        candidateFirstName:
+          type: string
+          example: Ali
+        representativeName:
+          description: Only for kind consent
+          type: string
+          example: Farhan Ahmed
+        relationship:
+          allOf:
+            - $ref: "#/components/schemas/Relationship"
+          description: Only for kind consent
+        role:
+          allOf:
+            - $ref: "#/components/schemas/RepresentativeRole"
+          description: Only for kind representative
+    HistoryEntry:
+      type: object
+      required: [at, by, action, fields]
+      properties:
+        at:
+          type: string
+          format: date-time
+        by:
+          type: object
+          required: [name, isCandidate]
+          properties:
+            name:
+              description: Empty for a candidate who has not saved their name yet
+              type: string
+              example: Farhan Ahmed
+            isCandidate:
+              type: boolean
+        action:
+          type: string
+          enum:
+            - profile_changed
+            - preferences_changed
+            - photo_added
+            - photo_removed
+            - photos_reordered
+            - id_document_changed
+            - representative_invited
+            - representative_added
+            - representative_removed
+            - role_changed
+        fields:
+          description: >-
+            Which answers changed, without the old and new values. The names are those in
+            GET /api/v1/profile (dateOfBirth for the age), or for preferences_changed the
+            field of the preference. Empty for the other actions
+          type: array
+          items:
+            type: string
+            example: profession
+    AccountRepresentative:
+      description: Null for candidates, and until a representative has saved their name
+      type: object
+      nullable: true
+      required: [firstName, lastName, candidate]
+      properties:
+        firstName:
+          type: string
+          example: Farhan
+        lastName:
+          type: string
+          nullable: true
+          example: Ahmed
+        candidate:
+          description: >-
+            Null when they manage no profile. While status is waiting, there is no access
+            yet
+          type: object
+          nullable: true
+          required: [firstName, relationship, role, permissions, status, consentStatus]
+          properties:
+            firstName:
+              type: string
+              example: Ali
+            relationship:
+              $ref: "#/components/schemas/Relationship"
+            role:
+              $ref: "#/components/schemas/RepresentativeRole"
+            permissions:
+              type: array
+              items:
+                $ref: "#/components/schemas/RepresentativePermission"
+            status:
+              type: string
+              enum: [waiting, active]
+            consentStatus:
+              $ref: "#/components/schemas/ConsentStatus"
     LoginTokens:
       type: object
       required: [accessToken, refreshToken]
@@ -1275,7 +4098,8 @@ components:
     AuditAction:
       description: More actions are added as features are built
       type: string
-      enum: [logged_in, admin_added, admin_role_changed, admin_removed, setting_changed]
+      enum: 
+        [logged_in, admin_added, admin_role_changed, admin_removed, setting_changed, option_added, option_changed]
     AuditEntry:
       type: object
       required: [id, createdAt, admin, action, target, oldValue, newValue]

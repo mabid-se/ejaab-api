@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
@@ -20,7 +21,13 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/config"
 	"github.com/mabid-se/ejaab-api/internal/health"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/jobs"
 	"github.com/mabid-se/ejaab-api/internal/notify"
+	"github.com/mabid-se/ejaab-api/internal/options"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
+	"github.com/mabid-se/ejaab-api/internal/storage"
+	"github.com/mabid-se/ejaab-api/internal/verification"
+	"github.com/mabid-se/ejaab-api/internal/whatsapp"
 )
 
 // contract is openapi.yaml, copied into the program for the Swagger page. The
@@ -41,7 +48,8 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 //
 // Go idea: this router is called a "mux". The HTTP method is part of the
 // pattern, so "GET /health" does not answer POST requests.
-func newRouter(pool *pgxpool.Pool, login auth.Service, showDocs bool) http.Handler {
+func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.Bucket, wa whatsapp.Service, showDocs bool) http.Handler {
+	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("GET /health/ready", health.Ready(pool))
@@ -56,7 +64,53 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, showDocs bool) http.Handl
 	mux.HandleFunc("PUT /api/v1/account/country", login.ForUser(accounts.SetCountry(pool)))
 	mux.HandleFunc("PUT /api/v1/account/candidate", login.ForUser(accounts.SetCandidate(pool)))
 	mux.HandleFunc("PUT /api/v1/account/analytics-consent", login.ForUser(accounts.SetAnalyticsConsent(pool)))
+	mux.HandleFunc("PUT /api/v1/representative", login.ForUser(accounts.SetRepresentativeName(pool)))
+	mux.HandleFunc("POST /api/v1/representative/candidate", login.ForUser(accounts.CreateDraft(pool)))
+	mux.HandleFunc("PATCH /api/v1/representative/candidate", login.ForUser(accounts.CorrectDraft(pool)))
+	mux.HandleFunc("DELETE /api/v1/representative/candidate", login.ForUser(accounts.CancelDraft(pool)))
+	mux.HandleFunc("POST /api/v1/representative/consent-link", login.ForUser(accounts.CreateConsentLink(pool, login.Email)))
+	mux.HandleFunc("POST /api/v1/links/view", accounts.ViewLink(pool))
+	mux.HandleFunc("POST /api/v1/links/accept", login.ForUser(accounts.AcceptLink(notifier)))
+	mux.HandleFunc("POST /api/v1/links/decline", accounts.DeclineLink(pool))
+	mux.HandleFunc("GET /api/v1/option-lists/{list}", login.ForUser(options.Get(pool)))
+	mux.HandleFunc("GET /api/v1/profile", login.ForUser(profiles.Get(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/basics", login.ForUser(profiles.SetBasics(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/education-and-work", login.ForUser(profiles.SetEducationAndWork(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/languages-and-height", login.ForUser(profiles.SetLanguagesAndHeight(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/texts", login.ForUser(profiles.SetTexts(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/religion", login.ForUser(profiles.SetReligion(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/marital-status-and-children", login.ForUser(profiles.SetMaritalStatusAndChildren(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/family-and-relocation", login.ForUser(profiles.SetFamilyAndRelocation(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/career-and-lifestyle", login.ForUser(profiles.SetCareerAndLifestyle(notifier)))
+	mux.HandleFunc("GET /api/v1/profile/preferences", login.ForUser(profiles.ListPreferences(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/preferences/{field}", login.ForUser(profiles.SetPreference(notifier)))
+	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(profiles.DeletePreference(notifier)))
+	mux.HandleFunc("GET /api/v1/profile/privacy", login.ForUser(profiles.GetPrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/invitations", login.ForUser(profiles.SetWhoCanInvite(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(profiles.SetPhotoPrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/fields", login.ForUser(profiles.SetFieldVisibility(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/name", login.ForUser(profiles.SetNamePrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/phone", login.ForUser(profiles.SetPhone(pool)))
+	mux.HandleFunc("DELETE /api/v1/profile/phone", login.ForUser(profiles.DeletePhone(pool)))
+	mux.HandleFunc("POST /api/v1/profile/phone/verification", login.ForUser(profiles.StartPhoneVerification(pool, wa)))
+	mux.HandleFunc("GET /api/v1/profile/photos", login.ForUser(profiles.ListPhotos(pool, photos)))
+	mux.HandleFunc("POST /api/v1/profile/photos", login.ForUser(profiles.AddPhoto(notifier, photos)))
+	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(profiles.OrderPhotos(notifier)))
+	mux.HandleFunc("DELETE /api/v1/profile/photos/{id}", login.ForUser(profiles.DeletePhoto(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/photos/{id}/visibility", login.ForUser(profiles.SetPhotoVisibility(pool)))
+	mux.HandleFunc("PUT /api/v1/push-token", login.ForUser(accounts.SetPushToken(pool)))
+	mux.HandleFunc("GET /api/v1/profile/representatives", login.ForUser(accounts.ListRepresentatives(pool)))
+	mux.HandleFunc("POST /api/v1/profile/representatives", login.ForUser(accounts.InviteRepresentative(notifier)))
+	mux.HandleFunc("POST /api/v1/profile/representatives/{id}/confirm", login.ForUser(accounts.ConfirmRepresentative(notifier)))
+	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(accounts.RemoveRepresentative(notifier)))
+	mux.HandleFunc("GET /api/v1/profile/history", login.ForUser(profiles.GetHistory(pool)))
+	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(accounts.ChangeRepresentative(notifier)))
+	mux.HandleFunc("GET /api/v1/identity", login.ForUser(verification.GetIdentity(pool)))
+	mux.HandleFunc("PUT /api/v1/identity/document", login.ForUser(verification.SetDocument(notifier, idImages)))
+	mux.HandleFunc("PUT /api/v1/identity/images/{kind}", login.ForUser(verification.SetImage(notifier, idImages)))
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
+	mux.HandleFunc("GET /api/v1/webhooks/whatsapp", wa.CheckWebhook)
+	mux.HandleFunc("POST /api/v1/webhooks/whatsapp", wa.ReceiveMessage)
 	admin.AddRoutes(mux, login)
 	if showDocs {
 		apidocs.AddRoutes(mux, contract)
@@ -93,9 +147,23 @@ func main() {
 		Secret: cfg.JWTSecret,
 	}
 
+	photos := storage.NewBucket(storage.EUAddress(cfg.R2AccountID), cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2PhotosBucket)
+	idImages := storage.NewBucket(storage.EUAddress(cfg.R2AccountID), cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2IDBucket)
+
+	wa := whatsapp.Service{
+		Pool: pool, Number: config.WhatsAppNumber, AppSecret: cfg.WhatsAppAppSecret, VerifyToken: cfg.WhatsAppVerifyToken,
+	}
+
+	// The scheduled jobs run next to the server, in the same program.
+	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
+	go jobs.Runner{Pool: pool, Email: login.Email, Now: time.Now, Jobs: []jobs.Job{
+		// Every day at 05:00 UTC, which is 10:00 in Pakistan.
+		{Name: "consent_reminder", Every: 24 * time.Hour, At: 5 * time.Hour, Run: accounts.RemindRepresentatives(notifier)},
+	}}.Start(context.Background())
+
 	log.Printf("API running on http://localhost:%s", cfg.Port)
 
 	// ListenAndServe keeps running until something goes wrong. It then returns
 	// the error, and log.Fatal prints it and stops the program.
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, cfg.APIDocs)))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, idImages, wa, cfg.APIDocs)))
 }

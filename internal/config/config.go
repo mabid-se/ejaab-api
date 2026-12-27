@@ -25,6 +25,13 @@ type Config struct {
 	AppleClientIDs  []string // empty: Apple sign-in is off
 
 	LocationFile string // empty: events are saved without a location
+
+	// Cloudflare R2, for photos and ID images. Without a bucket, its images are off.
+	// Without one of the other three, both are off.
+	R2AccountID, R2AccessKeyID, R2SecretAccessKey, R2PhotosBucket, R2IDBucket string
+
+	// The secrets of WhatsApp phone verification. If one is empty, it is off.
+	WhatsAppAppSecret, WhatsAppVerifyToken string
 }
 
 // Load reads the settings and checks them.
@@ -74,6 +81,15 @@ func Load() (Config, error) {
 		AppleClientIDs:  readList("APPLE_CLIENT_IDS"),
 
 		LocationFile: os.Getenv("LOCATION_FILE"),
+
+		R2AccountID:       os.Getenv("R2_ACCOUNT_ID"),
+		R2AccessKeyID:     os.Getenv("R2_ACCESS_KEY_ID"),
+		R2SecretAccessKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
+		R2PhotosBucket:    os.Getenv("R2_PHOTOS_BUCKET"),
+		R2IDBucket:        os.Getenv("R2_ID_BUCKET"),
+
+		WhatsAppAppSecret:   os.Getenv("WHATSAPP_APP_SECRET"),
+		WhatsAppVerifyToken: os.Getenv("WHATSAPP_VERIFY_TOKEN"),
 	}, nil
 }
 

@@ -13,28 +13,55 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
+	"github.com/mabid-se/ejaab-api/internal/testnotify"
 )
 
 const testSecret = "fake-secret-that-is-32-characters"
 
 // app is the accounts part of the API with its own database.
 type app struct {
-	handler http.Handler
-	pool    *pgxpool.Pool
+	handler  http.Handler
+	pool     *pgxpool.Pool
+	email    *fakeEmail
+	notifier notify.Service
+	notices  testnotify.Fake
 }
 
 func newApp(t *testing.T) *app {
 	t.Helper()
 	pool := testdb.New(t)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
+	notifier, notices := testnotify.New(t, pool)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/account", login.ForUser(Get(pool)))
 	mux.HandleFunc("PUT /api/v1/account/type", login.ForUser(SetType(pool)))
 	mux.HandleFunc("PUT /api/v1/account/country", login.ForUser(SetCountry(pool)))
 	mux.HandleFunc("PUT /api/v1/account/candidate", login.ForUser(SetCandidate(pool)))
 	mux.HandleFunc("PUT /api/v1/account/analytics-consent", login.ForUser(SetAnalyticsConsent(pool)))
-	return &app{handler: httpx.Wrap(mux), pool: pool}
+	mux.HandleFunc("PUT /api/v1/representative", login.ForUser(SetRepresentativeName(pool)))
+	mux.HandleFunc("POST /api/v1/representative/candidate", login.ForUser(CreateDraft(pool)))
+	mux.HandleFunc("PATCH /api/v1/representative/candidate", login.ForUser(CorrectDraft(pool)))
+	mux.HandleFunc("DELETE /api/v1/representative/candidate", login.ForUser(CancelDraft(pool)))
+	email := newFakeEmail(t)
+	mux.HandleFunc("POST /api/v1/representative/consent-link",
+		login.ForUser(CreateConsentLink(pool, notify.Resend{URL: email.url, From: "login@example.com"})))
+	mux.HandleFunc("POST /api/v1/links/view", ViewLink(pool))
+	mux.HandleFunc("POST /api/v1/links/accept", login.ForUser(AcceptLink(notifier)))
+	mux.HandleFunc("POST /api/v1/links/decline", DeclineLink(pool))
+	mux.HandleFunc("PUT /api/v1/push-token", login.ForUser(SetPushToken(pool)))
+	mux.HandleFunc("POST /api/v1/auth/logout", login.Logout)
+	mux.HandleFunc("GET /api/v1/profile/representatives", login.ForUser(ListRepresentatives(pool)))
+	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(ChangeRepresentative(notifier)))
+	mux.HandleFunc("POST /api/v1/profile/representatives", login.ForUser(InviteRepresentative(notifier)))
+	mux.HandleFunc("POST /api/v1/profile/representatives/{id}/confirm", login.ForUser(ConfirmRepresentative(notifier)))
+	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(RemoveRepresentative(notifier)))
+	mux.HandleFunc("GET /api/v1/profile", login.ForUser(profiles.Get(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/texts", login.ForUser(profiles.SetTexts(notifier)))
+	mux.HandleFunc("GET /api/v1/profile/history", login.ForUser(profiles.GetHistory(pool)))
+	return &app{handler: httpx.Wrap(mux), pool: pool, email: email, notifier: notifier, notices: notices}
 }
 
 // signUp creates an account and returns an access token for it.
@@ -77,7 +104,7 @@ func expect(t *testing.T, res *httptest.ResponseRecorder, status int, body strin
 // details and its type, both written as JSON.
 func (a *app) expectAccount(t *testing.T, token, candidate, accountType string) {
 	t.Helper()
-	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":`+candidate+`,"country":null,"type":`+accountType+`}`)
+	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":`+candidate+`,"country":null,"representative":null,"type":`+accountType+`}`)
 }
 
 // expectType checks the type of an account without candidate details.
@@ -439,7 +466,7 @@ func (a *app) saveCountry(t *testing.T, token, country string) {
 // written as JSON.
 func (a *app) expectCountry(t *testing.T, token, want string) {
 	t.Helper()
-	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":null,"country":`+want+`,"type":null}`)
+	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":null,"country":`+want+`,"representative":null,"type":null}`)
 }
 
 func TestSomeoneInAnOpenCountryCanSaveIt(t *testing.T) {
@@ -546,7 +573,7 @@ func TestTheSameCheckAppliesToARepresentative(t *testing.T) {
 	a.expectAccount(t, farhan, "null", `"representative"`)
 
 	a.saveCountry(t, farhan, "PK")
-	expect(t, a.send("GET", "/api/v1/account", farhan, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":null,"country":"PK","type":"representative"}`)
+	expect(t, a.send("GET", "/api/v1/account", farhan, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":null,"country":"PK","representative":null,"type":"representative"}`)
 }
 
 func TestACountryIsOnlyYourOwn(t *testing.T) {
@@ -579,7 +606,7 @@ func (a *app) saveConsent(t *testing.T, token, allowed string) {
 // analytics answer, written as JSON.
 func (a *app) expectConsent(t *testing.T, token, want string) {
 	t.Helper()
-	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":`+want+`,"candidate":null,"country":null,"type":null}`)
+	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":`+want+`,"candidate":null,"country":null,"representative":null,"type":null}`)
 }
 
 func TestAUserCanAllowOrRefuseAnalytics(t *testing.T) {
@@ -633,7 +660,7 @@ func TestRefusingAnalyticsBlocksNothingElse(t *testing.T) {
 	a.saveDetails(t, hafsa, "female", "2000-05-31")
 	a.saveCountry(t, hafsa, "PK")
 	expect(t, a.send("GET", "/api/v1/account", hafsa, ""), http.StatusOK,
-		`{"analyticsConsent":false,"candidate":{"dateOfBirth":"2000-05-31","gender":"female"},"country":"PK","type":"candidate"}`)
+		`{"analyticsConsent":false,"candidate":{"dateOfBirth":"2000-05-31","gender":"female"},"country":"PK","representative":null,"type":"candidate"}`)
 }
 
 func TestAnUnclearAnalyticsAnswerIsRefused(t *testing.T) {
@@ -658,4 +685,82 @@ func TestAnUnclearAnalyticsAnswerIsRefused(t *testing.T) {
 			a.expectConsent(t, hafsa, "true")
 		})
 	}
+}
+
+func TestCorrectingTheGenderEmptiesHijabAndBeard(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa, ali := a.signUp(t, "hafsa@example.com"), a.signUp(t, "ali@example.com")
+	a.choose(t, hafsa, "candidate")
+	a.choose(t, ali, "candidate")
+	// answers returns the hijab, beard and sect answers of one account.
+	answers := func(email string) string {
+		t.Helper()
+		var text string
+		err := a.pool.QueryRow(t.Context(), `SELECT concat_ws(' ', coalesce(hijab, '-'), coalesce(beard::text, '-'), sect)
+			FROM candidates JOIN accounts ON accounts.id = account_id WHERE email = $1`, email).Scan(&text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return text
+	}
+	a.saveDetails(t, hafsa, "female", "2000-05-31")
+	a.saveDetails(t, ali, "male", "2001-03-15")
+	if _, err := a.pool.Exec(t.Context(), `UPDATE candidates SET sect = 'sunni',
+		hijab = CASE WHEN gender = 'female' THEN 'niqab' END, beard = CASE WHEN gender = 'male' THEN true END`); err != nil {
+		t.Fatal(err)
+	}
+
+	// A new date of birth alone changes nothing else.
+	a.saveDetails(t, hafsa, "female", "2000-06-01")
+	a.saveDetails(t, ali, "male", "2001-03-16")
+	if h, b := answers("hafsa@example.com"), answers("ali@example.com"); h != "niqab - sunni" || b != "- true sunni" {
+		t.Errorf("the answers changed without a new gender: %q and %q", h, b)
+	}
+
+	a.saveDetails(t, hafsa, "male", "2000-06-01")
+	a.saveDetails(t, ali, "female", "2001-03-16")
+	if h, b := answers("hafsa@example.com"), answers("ali@example.com"); h != "- - sunni" || b != "- - sunni" {
+		t.Errorf("expected empty hijab and beard answers, got %q and %q", h, b)
+	}
+}
+
+// Only a man can prefer a hijab and only a woman a beard, so a corrected gender
+// removes that preference.
+func TestCorrectingTheGenderRemovesTheHijabOrBeardPreference(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa, ali := a.signUp(t, "hafsa@example.com"), a.signUp(t, "ali@example.com")
+	a.choose(t, hafsa, "candidate")
+	a.choose(t, ali, "candidate")
+	a.saveDetails(t, hafsa, "female", "2000-05-31")
+	a.saveDetails(t, ali, "male", "2001-03-15")
+	if _, err := a.pool.Exec(t.Context(), `INSERT INTO preferences (candidate_id, field, level, accepted_values)
+		SELECT id, CASE gender WHEN 'male' THEN 'hijab' ELSE 'beard' END, 'preferred', ARRAY['x'] FROM candidates
+		UNION ALL SELECT id, 'sect', 'preferred', ARRAY['sunni'] FROM candidates`); err != nil {
+		t.Fatal(err)
+	}
+	// expectFields compares the fields that one account has preferences for.
+	expectFields := func(email, want string) {
+		t.Helper()
+		var got string
+		err := a.pool.QueryRow(t.Context(), `SELECT string_agg(field, ' ' ORDER BY field) FROM preferences
+			JOIN candidates ON candidates.id = candidate_id JOIN accounts ON accounts.id = account_id
+			WHERE email = $1`, email).Scan(&got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s: expected preferences for %q, got %q", email, want, got)
+		}
+	}
+
+	a.saveDetails(t, hafsa, "female", "2000-06-01") // only a new date of birth
+	expectFields("hafsa@example.com", "beard sect")
+
+	a.saveDetails(t, hafsa, "male", "2000-06-01")
+	expectFields("hafsa@example.com", "sect")
+	expectFields("ali@example.com", "hijab sect") // his gender did not change
+	a.saveDetails(t, ali, "female", "2001-03-15")
+	expectFields("ali@example.com", "sect")
 }

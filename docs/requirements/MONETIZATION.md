@@ -41,7 +41,7 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 - **BR-MON-031:** The company enrolls in Apple's Small Business Program and Google's reduced-fee terms (about 15% of each payment while annual earnings stay under $1M).
 - **BR-MON-032:** Prices can be set per country.
 - **BR-MON-033 (DEC-082):** Before account deletion, users are told that a store subscription keeps billing until cancelled in the store.
-- **BR-MON-034 (DEC-080):** A deleted account, including an active subscription, can be restored within 3 months.
+- **BR-MON-034 (DEC-080):** A deleted account, including an active subscription, can be restored within 1 year.
 - **Post-MVP (RM-007):** Website payments through a local gateway.
 
 ## 5. Acceptance Criteria

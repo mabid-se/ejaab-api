@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -47,6 +48,22 @@ func ReadJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 		return false
 	}
 	return true
+}
+
+// ReadPage reads "page" from the address. Without one it is page 1. If it is wrong, it
+// sends a 400 error and returns false.
+func ReadPage(w http.ResponseWriter, r *http.Request) (page int64, ok bool) {
+	text := r.URL.Query().Get("page")
+	if text == "" {
+		return 1, true
+	}
+	// 32 bits, so that multiplying it by the size of a page can't become too big.
+	page, err := strconv.ParseInt(text, 10, 32)
+	if err != nil || page < 1 {
+		WriteFieldError(w, "page", "Please enter a page number from 1.")
+		return 0, false
+	}
+	return page, true
 }
 
 // WriteFieldError says which input field is wrong, so the app can show the

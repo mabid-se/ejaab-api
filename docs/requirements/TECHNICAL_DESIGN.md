@@ -137,7 +137,7 @@ Each is a single `status` column with fixed allowed values.
 
 | Model | Statuses |
 |---|---|
-| Account | `active` → `deactivated` ↔ `active`; `deleted` (restorable 3 months) → purged; `banned` |
+| Account | `active` → `deactivated` ↔ `active`; `deleted` (restorable 1 year) → purged; `banned` |
 | Identity verification | `not_submitted` → `pending` → `verified` / `rejected` / `resubmission_required`; `expired` (document expiry) |
 | Profile approval | `draft` → `pending` → `approved` / `rejected` |
 | Profile visibility | `discoverable` / `hidden` / `found_match` |

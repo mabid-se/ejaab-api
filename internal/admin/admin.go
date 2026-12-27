@@ -48,6 +48,9 @@ func AddRoutes(mux *http.ServeMux, login auth.Service) {
 	mux.HandleFunc("GET /api/v1/admin/audit-log", s.requires(viewAuditLog, s.listAuditLog))
 	mux.HandleFunc("GET /api/v1/admin/settings", s.requires(manageSettings, s.listSettings))
 	mux.HandleFunc("PUT /api/v1/admin/settings/{key}", s.requires(manageSettings, s.changeSetting))
+	mux.HandleFunc("GET /api/v1/admin/option-lists/{list}", s.requires(manageOptionLists, s.getOptionList))
+	mux.HandleFunc("POST /api/v1/admin/option-lists/{list}/options", s.requires(manageOptionLists, s.addOption))
+	mux.HandleFunc("PATCH /api/v1/admin/options/{id}", s.requires(manageOptionLists, s.changeOption))
 }
 
 // setup is what an admin needs to add Ejaab to an authenticator app.

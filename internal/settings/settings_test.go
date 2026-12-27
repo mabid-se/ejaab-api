@@ -1,12 +1,14 @@
 package settings
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 )
 
@@ -88,5 +90,25 @@ func TestABadlyWrittenValueIsAnError(t *testing.T) {
 
 			expectError(t, got, err)
 		})
+	}
+}
+
+func TestABrokenLimitIsAnError(t *testing.T) {
+	pool := testdb.New(t)
+	for key, read := range map[string]func(context.Context, db.DBTX) (int, error){
+		"max_mandatory_preferences": MaxMandatoryPreferences, "max_photos": MaxPhotos,
+		"consent_reminder_days": ConsentReminderDays,
+	} {
+		for _, change := range []string{
+			"UPDATE settings SET value = '0' WHERE key = $1",
+			"DELETE FROM settings WHERE key = $1",
+		} {
+			if _, err := pool.Exec(t.Context(), change, key); err != nil {
+				t.Fatal(err)
+			}
+			if got, err := read(t.Context(), pool); err == nil || !strings.Contains(err.Error(), key) {
+				t.Errorf("after %s: expected an error that names %s, got %d, %v", change, key, got, err)
+			}
+		}
 	}
 }

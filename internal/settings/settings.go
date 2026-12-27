@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/mabid-se/ejaab-api/internal/db"
@@ -13,11 +14,23 @@ import (
 // countryList matches two-letter codes in capitals with commas between: PK,GB
 var countryList = regexp.MustCompile(`^[A-Z]{2}(,[A-Z]{2})*$`)
 
+// oneToTwenty matches a whole number from 1 to 20.
+var oneToTwenty = regexp.MustCompile(`^([1-9]|1[0-9]|20)$`)
+
+// oneToNinety matches a whole number from 1 to 90.
+var oneToNinety = regexp.MustCompile(`^([1-9]|[1-8][0-9]|90)$`)
+
 // Problem says what is wrong with a new value, or "" if it can be saved. Every
 // new setting needs its check here.
 func Problem(key, value string) string {
 	if key == "open_markets" && !countryList.MatchString(value) {
 		return "Please enter at least one country code, such as PK,GB."
+	}
+	if (key == "max_mandatory_preferences" || key == "max_photos") && !oneToTwenty.MatchString(value) {
+		return "Please enter a whole number from 1 to 20."
+	}
+	if key == "consent_reminder_days" && !oneToNinety.MatchString(value) {
+		return "Please enter a whole number from 1 to 90."
 	}
 	return ""
 }
@@ -40,4 +53,33 @@ func OpenMarkets(ctx context.Context, database db.DBTX) ([]string, error) {
 		return nil, fmt.Errorf("setting open_markets is badly written: %q", value)
 	}
 	return strings.Split(value, ","), nil
+}
+
+// MaxMandatoryPreferences returns how many partner preferences a candidate can
+// have as Mandatory (DEC-185).
+func MaxMandatoryPreferences(ctx context.Context, database db.DBTX) (int, error) {
+	return readNumber(ctx, database, "max_mandatory_preferences", oneToTwenty)
+}
+
+// MaxPhotos returns how many photos a candidate can have.
+func MaxPhotos(ctx context.Context, database db.DBTX) (int, error) {
+	return readNumber(ctx, database, "max_photos", oneToTwenty)
+}
+
+// ConsentReminderDays returns after how many days a representative is reminded that the
+// candidate has not finished the consent step (DEC-048).
+func ConsentReminderDays(ctx context.Context, database db.DBTX) (int, error) {
+	return readNumber(ctx, database, "consent_reminder_days", oneToNinety)
+}
+
+// readNumber reads a setting that holds a whole number. allowed says which ones.
+func readNumber(ctx context.Context, database db.DBTX, key string, allowed *regexp.Regexp) (int, error) {
+	value, err := db.New(database).GetSetting(ctx, key)
+	if err != nil {
+		return 0, fmt.Errorf("read setting %s: %w", key, err)
+	}
+	if !allowed.MatchString(value) {
+		return 0, fmt.Errorf("setting %s is badly written: %q", key, value)
+	}
+	return strconv.Atoi(value)
 }

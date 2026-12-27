@@ -58,10 +58,13 @@ docker compose down                 # stop
 | `internal/auth/`             | Sign-up and login with an emailed code, Google or Apple, refresh, logout, and the access token check |
 | `internal/accounts/`         | Reads the user's own account and saves its type, details, country and analytics answer |
 | `internal/activity/`         | Records what users and website visitors do, with their approximate location         |
-| `internal/admin/`            | Admin login with an emailed code and an authenticator app, logout, admin roles and admin users |
+| `internal/admin/`            | Admin login with an emailed code and an authenticator app, logout, admin roles, admin users and option lists |
 | `internal/apidocs/`          | The Swagger page at `/api/docs`, only when `API_DOCS=true`                          |
 | `internal/notify/`           | Sends emails through Resend                                                         |
+| `internal/options/`          | The lists that users choose from, such as professions                               |
+| `internal/profiles/`         | Reads the profile of a candidate and saves it, one section at a time                |
 | `internal/settings/`         | Platform settings read from the database, e.g. the open markets                     |
+| `internal/storage/`          | Keeps photos in Cloudflare R2 and makes links that open them for 15 minutes         |
 | `internal/testdb/`           | Gives each test its own temporary local database, never Neon                        |
 | `internal/db/`               | Written by sqlc; don't edit by hand                                                 |
 | `sqlc.yaml`                  | Settings for sqlc                                                                   |
@@ -70,5 +73,6 @@ docker compose down                 # stop
 | `docs/GOOGLE_SETUP.md`       | How to set up Google sign-in                                                        |
 | `docs/APPLE_SETUP.md`        | How to set up Apple sign-in                                                         |
 | `docs/LOCATION_SETUP.md`     | How to install the location file                                                    |
+| `docs/R2_SETUP.md`           | How to set up Cloudflare R2, which stores the photos                                |
 | `migrations/`                | Numbered SQL files that build the database                                          |
 | `.github/workflows/test.yml` | Runs the tests on GitHub on every push                                              |
