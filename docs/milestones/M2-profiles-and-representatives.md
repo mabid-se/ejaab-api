@@ -40,7 +40,7 @@
 
 - M2-13 ✅ Photo upload: Photo upload; at least one required (DEC-091). _(also in `ejaab-mobile`)_ [F2.4]
 - M2-14 ✅ Photo privacy: Album and photo privacy; photo never more open than album (DEC-013); "Blur until I accept" (DEC-086). _(also in `ejaab-mobile`)_ [F2.4]
-- M2-15 Field visibility: Field visibility levels (DEC-088), first-name-only option (DEC-089), phone number Private or Open (DEC-175). _(also in `ejaab-mobile`)_ [F2.4]
+- M2-15 ✅ Field visibility: Field visibility levels (DEC-088), first-name-only option (DEC-089), phone number Private or Open (DEC-175). _(also in `ejaab-mobile`)_ [F2.4]
 - M2-25 WhatsApp phone verification: "Verify with WhatsApp" flow; "Not verified" label otherwise. _(also in `ejaab-mobile`)_ [F2.7: DEC-108]
 
 **6. Representatives**

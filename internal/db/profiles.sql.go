@@ -104,7 +104,7 @@ func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (G
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, accounts.country AS sign_up_country, cities.name AS city_name,
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, accounts.country AS sign_up_country, cities.name AS city_name,
     EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo
 FROM candidates
 JOIN accounts ON accounts.id = candidates.account_id
@@ -168,6 +168,9 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.WhoCanInvite,
 		&i.Candidate.AlbumVisibility,
 		&i.Candidate.BlurUntilAccepted,
+		&i.Candidate.FirstNameOnly,
+		&i.Candidate.PhoneNumber,
+		&i.Candidate.PhoneVisibility,
 		&i.SignUpCountry,
 		&i.CityName,
 		&i.HasPhoto,
@@ -242,6 +245,35 @@ func (q *Queries) ListChosenOptions(ctx context.Context, ids []pgtype.UUID) ([]L
 	return items, nil
 }
 
+const listFieldVisibility = `-- name: ListFieldVisibility :many
+SELECT field, level FROM field_visibility WHERE candidate_id = $1
+`
+
+type ListFieldVisibilityRow struct {
+	Field string
+	Level string
+}
+
+func (q *Queries) ListFieldVisibility(ctx context.Context, candidateID pgtype.UUID) ([]ListFieldVisibilityRow, error) {
+	rows, err := q.db.Query(ctx, listFieldVisibility, candidateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListFieldVisibilityRow
+	for rows.Next() {
+		var i ListFieldVisibilityRow
+		if err := rows.Scan(&i.Field, &i.Level); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPhotos = `-- name: ListPhotos :many
 SELECT id, visibility FROM photos WHERE candidate_id = $1 AND removed_at IS NULL ORDER BY position
 `
@@ -304,7 +336,7 @@ func (q *Queries) ListPreferences(ctx context.Context, candidateID pgtype.UUID) 
 }
 
 const lockCandidate = `-- name: LockCandidate :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, accounts.country AS sign_up_country
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, accounts.country AS sign_up_country
 FROM candidates JOIN accounts ON accounts.id = candidates.account_id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 FOR UPDATE OF candidates
@@ -364,6 +396,9 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.Candidate.WhoCanInvite,
 		&i.Candidate.AlbumVisibility,
 		&i.Candidate.BlurUntilAccepted,
+		&i.Candidate.FirstNameOnly,
+		&i.Candidate.PhoneNumber,
+		&i.Candidate.PhoneVisibility,
 		&i.SignUpCountry,
 	)
 	return i, err
@@ -507,6 +542,24 @@ func (q *Queries) SaveFamilyAndRelocation(ctx context.Context, arg SaveFamilyAnd
 	return err
 }
 
+const saveFieldVisibility = `-- name: SaveFieldVisibility :exec
+INSERT INTO field_visibility (candidate_id, field, level)
+SELECT $1, unnest($2::text[]), unnest($3::text[])
+ON CONFLICT (candidate_id, field) DO UPDATE SET level = excluded.level
+`
+
+type SaveFieldVisibilityParams struct {
+	CandidateID pgtype.UUID
+	Fields      []string
+	Levels      []string
+}
+
+// unnest turns the two lists into rows: the first field with the first level, and so on.
+func (q *Queries) SaveFieldVisibility(ctx context.Context, arg SaveFieldVisibilityParams) error {
+	_, err := q.db.Exec(ctx, saveFieldVisibility, arg.CandidateID, arg.Fields, arg.Levels)
+	return err
+}
+
 const saveHeight = `-- name: SaveHeight :exec
 UPDATE candidates SET height_cm = $2 WHERE id = $1
 `
@@ -546,6 +599,35 @@ func (q *Queries) SaveMaritalStatusAndChildren(ctx context.Context, arg SaveMari
 		arg.FutureChildren,
 		arg.AcceptPartnerWithChildren,
 	)
+	return err
+}
+
+const saveNamePrivacy = `-- name: SaveNamePrivacy :exec
+UPDATE candidates SET first_name_only = $2 WHERE id = $1
+`
+
+type SaveNamePrivacyParams struct {
+	ID            pgtype.UUID
+	FirstNameOnly bool
+}
+
+func (q *Queries) SaveNamePrivacy(ctx context.Context, arg SaveNamePrivacyParams) error {
+	_, err := q.db.Exec(ctx, saveNamePrivacy, arg.ID, arg.FirstNameOnly)
+	return err
+}
+
+const savePhone = `-- name: SavePhone :exec
+UPDATE candidates SET phone_number = $2, phone_visibility = $3 WHERE id = $1
+`
+
+type SavePhoneParams struct {
+	ID              pgtype.UUID
+	PhoneNumber     pgtype.Text
+	PhoneVisibility pgtype.Text
+}
+
+func (q *Queries) SavePhone(ctx context.Context, arg SavePhoneParams) error {
+	_, err := q.db.Exec(ctx, savePhone, arg.ID, arg.PhoneNumber, arg.PhoneVisibility)
 	return err
 }
 

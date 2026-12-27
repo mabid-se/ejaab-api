@@ -52,6 +52,10 @@ func newAppWith(t *testing.T, r2 *fakeR2, photos storage.Bucket) *app {
 	mux.HandleFunc("GET /api/v1/profile/privacy", login.ForUser(GetPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/invitations", login.ForUser(SetWhoCanInvite(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(SetPhotoPrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/fields", login.ForUser(SetFieldVisibility(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/name", login.ForUser(SetNamePrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/phone", login.ForUser(SetPhone(pool)))
+	mux.HandleFunc("DELETE /api/v1/profile/phone", login.ForUser(DeletePhone(pool)))
 	mux.HandleFunc("GET /api/v1/profile/photos", login.ForUser(ListPhotos(pool, photos)))
 	mux.HandleFunc("POST /api/v1/profile/photos", login.ForUser(AddPhoto(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(OrderPhotos(pool)))
@@ -137,12 +141,18 @@ func expectFieldError(t *testing.T, res *httptest.ResponseRecorder, field, messa
 // its keys in alphabetical order.
 func (a *app) expectPart(t *testing.T, token, part, want string) {
 	t.Helper()
-	res := a.send("GET", "/api/v1/profile", token, "")
-	var profile map[string]any
-	if err := json.Unmarshal(res.Body.Bytes(), &profile); err != nil || res.Code != http.StatusOK {
-		t.Fatalf("expected 200 and a profile, got %d %s", res.Code, res.Body)
+	a.expectPartOf(t, "/api/v1/profile", token, part, want)
+}
+
+// expectPartOf does the same for the answer of any address.
+func (a *app) expectPartOf(t *testing.T, url, token, part, want string) {
+	t.Helper()
+	res := a.send("GET", url, token, "")
+	var answer map[string]any
+	if err := json.Unmarshal(res.Body.Bytes(), &answer); err != nil || res.Code != http.StatusOK {
+		t.Fatalf("expected 200 and JSON, got %d %s", res.Code, res.Body)
 	}
-	got, err := json.Marshal(profile[part]) // Go writes the keys of a map in alphabetical order
+	got, err := json.Marshal(answer[part]) // Go writes the keys of a map in alphabetical order
 	if err != nil {
 		t.Fatal(err)
 	}

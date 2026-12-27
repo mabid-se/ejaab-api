@@ -118,11 +118,20 @@ type Candidate struct {
 	WhoCanInvite              string
 	AlbumVisibility           string
 	BlurUntilAccepted         bool
+	FirstNameOnly             bool
+	PhoneNumber               pgtype.Text
+	PhoneVisibility           pgtype.Text
 }
 
 type CandidateLanguage struct {
 	CandidateID pgtype.UUID
 	OptionID    pgtype.UUID
+	Level       string
+}
+
+type FieldVisibility struct {
+	CandidateID pgtype.UUID
+	Field       string
 	Level       string
 }
 

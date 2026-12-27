@@ -1,6 +1,6 @@
 # M2-15: Field visibility, first name only, and phone number
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -70,3 +70,20 @@ Log the cause of a `500`. Never log a phone number.
 | --- | --- | --- |
 | AC-1 to AC-9 | HTTP with the local database | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- There are three new columns on `candidates`, not four. The fourth, when the number was verified, comes with M2-25, as its spec says. Until then `verified` is always `false`. M2-25 must clear it when the number changes.
+- An empty list of fields (`{}`) changes nothing and gives `204`.
+- A missing `firstNameOnly` is refused, so a surname is never shown by accident.
+- A number with spaces or hyphens is refused, as `openapi.yaml` already says. The app removes them first.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | The settings had no `fields` | pass |
+| AC-2, AC-3, AC-9 | `404`: the endpoint did not exist | pass |
+| AC-4 to AC-8 | `404`: the endpoints did not exist | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

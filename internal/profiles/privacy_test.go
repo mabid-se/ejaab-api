@@ -17,11 +17,18 @@ const (
 	openAlbum       = `{"albumVisibility":"verified_users","blurUntilAccepted":false}` // the starting value
 )
 
-// expectPrivacy opens the privacy settings. The two parts are JSON, as in the requests.
+// expectPrivacyPart opens the privacy settings and checks one part of them, written
+// as JSON with its keys in alphabetical order.
+func (a *app) expectPrivacyPart(t *testing.T, token, part, want string) {
+	t.Helper()
+	a.expectPartOf(t, privacyURL, token, part, want)
+}
+
+// expectPrivacy checks who can invite and the photo settings, written as in the requests.
 func (a *app) expectPrivacy(t *testing.T, token, whoCanInvite, photos string) {
 	t.Helper()
-	expect(t, a.send("GET", privacyURL, token, ""), http.StatusOK,
-		`{"photos":`+photos+`,`+strings.TrimPrefix(whoCanInvite, "{"))
+	a.expectPrivacyPart(t, token, "whoCanInvite", strings.TrimSuffix(strings.TrimPrefix(whoCanInvite, `{"whoCanInvite":`), "}"))
+	a.expectPrivacyPart(t, token, "photos", photos)
 }
 
 func TestOnlyPeopleWhoMeetTheMandatoryPreferencesCanInviteAtFirst(t *testing.T) {
@@ -101,19 +108,31 @@ func TestTheAlbumNeedsAKnownLevelAndABlurAnswer(t *testing.T) {
 	a.expectPrivacy(t, hafsa, meetsMandatory, strict)
 }
 
+// changes are right requests, one for each address that changes a privacy setting.
+var changes = []struct{ method, url, body string }{
+	{"PUT", invitationsURL, anyoneVerified},
+	{"PUT", photoPrivacyURL, openAlbum},
+	{"PUT", fieldPrivacyURL, `{"smoking":"only_me"}`},
+	{"PUT", namePrivacyURL, `{"firstNameOnly":true}`},
+	{"PUT", phoneURL, privatePhone},
+	{"DELETE", phoneURL, ""},
+}
+
 func TestOnlyALoggedInCandidateHasPrivacySettings(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 
 	for _, token := range []string{a.signUp(t, "hafsa", "candidate"), a.signUp(t, "farhan", "representative")} {
 		expect(t, a.send("GET", privacyURL, token, ""), http.StatusConflict, noProfile)
-		expect(t, a.send("PUT", invitationsURL, token, anyoneVerified), http.StatusConflict, noProfile)
-		expect(t, a.send("PUT", photoPrivacyURL, token, openAlbum), http.StatusConflict, noProfile)
+		for _, change := range changes {
+			expect(t, a.send(change.method, change.url, token, change.body), http.StatusConflict, noProfile)
+		}
 	}
-	for _, res := range []*httptest.ResponseRecorder{
-		a.send("GET", privacyURL, "", ""), a.send("PUT", invitationsURL, "", anyoneVerified),
-		a.send("PUT", photoPrivacyURL, "", openAlbum),
-	} {
+	answers := []*httptest.ResponseRecorder{a.send("GET", privacyURL, "", "")}
+	for _, change := range changes {
+		answers = append(answers, a.send(change.method, change.url, "", change.body))
+	}
+	for _, res := range answers {
 		if res.Code != http.StatusUnauthorized {
 			t.Errorf("expected 401, got %d %s", res.Code, res.Body)
 		}
@@ -128,6 +147,7 @@ func TestAProblemInTheDatabaseGivesAGeneralErrorForPrivacy(t *testing.T) {
 
 	const general = `{"errors":[],"message":"Something went wrong. Please try again.","statusCode":500}`
 	expect(t, a.send("GET", privacyURL, hafsa, ""), http.StatusInternalServerError, general)
-	expect(t, a.send("PUT", invitationsURL, hafsa, anyoneVerified), http.StatusInternalServerError, general)
-	expect(t, a.send("PUT", photoPrivacyURL, hafsa, openAlbum), http.StatusInternalServerError, general)
+	for _, change := range changes {
+		expect(t, a.send(change.method, change.url, hafsa, change.body), http.StatusInternalServerError, general)
+	}
 }

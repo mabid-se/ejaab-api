@@ -98,6 +98,21 @@ UPDATE candidates SET who_can_invite = $2 WHERE id = $1;
 -- name: SavePhotoPrivacy :exec
 UPDATE candidates SET album_visibility = $2, blur_until_accepted = $3 WHERE id = $1;
 
+-- name: ListFieldVisibility :many
+SELECT field, level FROM field_visibility WHERE candidate_id = $1;
+
+-- name: SaveFieldVisibility :exec
+-- unnest turns the two lists into rows: the first field with the first level, and so on.
+INSERT INTO field_visibility (candidate_id, field, level)
+SELECT @candidate_id, unnest(@fields::text[]), unnest(@levels::text[])
+ON CONFLICT (candidate_id, field) DO UPDATE SET level = excluded.level;
+
+-- name: SaveNamePrivacy :exec
+UPDATE candidates SET first_name_only = $2 WHERE id = $1;
+
+-- name: SavePhone :exec
+UPDATE candidates SET phone_number = $2, phone_visibility = $3 WHERE id = $1;
+
 -- name: ListPhotos :many
 -- The main photo is first.
 SELECT id, visibility FROM photos WHERE candidate_id = $1 AND removed_at IS NULL ORDER BY position;
