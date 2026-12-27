@@ -51,7 +51,7 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			"maritalStatusAndChildren": readMaritalStatusAndChildren(candidate),
 			"familyAndRelocation":      readFamilyAndRelocation(candidate),
 			"careerAndLifestyle":       readCareerAndLifestyle(candidate),
-			"missing":                  missing(candidate),
+			"missing":                  missing(candidate, profile.HasPhoto),
 		})
 	}
 }
@@ -71,7 +71,7 @@ func writeNoProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, 
 }
 
 // missing lists the answers that are still needed before a profile can go live.
-func missing(candidate db.Candidate) []string {
+func missing(candidate db.Candidate, hasPhoto bool) []string {
 	fields := []string{} // not nil, so the apps never receive null
 	if !candidate.FirstName.Valid {
 		fields = append(fields, "firstName")
@@ -90,6 +90,9 @@ func missing(candidate db.Candidate) []string {
 	}
 	if !candidate.Sect.Valid {
 		fields = append(fields, "sect")
+	}
+	if !hasPhoto {
+		fields = append(fields, "photo")
 	}
 	return fields
 }
@@ -110,37 +113,63 @@ func (e conflict) Error() string { return string(e) }
 // optionProblem is the message for an answer that is not in its list.
 const optionProblem = "Please choose one of the options."
 
-// saveSection saves one section of the user's own profile. Every section uses
-// it, so who may change a profile is decided only here. The save function checks
-// the answers and writes them. If it returns an error, nothing is saved.
-func saveSection(
-	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID,
+// errNoProfile says that the account has no candidate, or is deleted. It is not
+// pgx.ErrNoRows, because a missing setting gives that error too.
+var errNoProfile = errors.New("the account has no profile")
+
+// changeProfile runs a change to the user's own profile. Every change uses it, so
+// who may change a profile is decided only here. If save returns an error, nothing
+// is saved.
+func changeProfile(
+	ctx context.Context, pool *pgxpool.Pool, accountID pgtype.UUID,
 	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
-) {
-	err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
-		locked, err := db.New(tx).LockCandidate(r.Context(), accountID)
+) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+		locked, err := db.New(tx).LockCandidate(ctx, accountID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errNoProfile
+		}
 		if err != nil {
 			return err
 		}
 		candidate := locked.Candidate
 		candidate.Country = residence(candidate, locked.SignUpCountry)
-		return save(r.Context(), tx, candidate)
+		return save(ctx, tx, candidate)
 	})
+}
+
+// writeChangeError answers when changeProfile returned an error.
+func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, err error) {
 	// Go idea: errors.As looks for an error of this type, and copies it into wrong.
 	var wrong wrongAnswer
 	var notNow conflict
 	switch {
-	case err == nil:
-		w.WriteHeader(http.StatusNoContent)
 	case errors.As(err, &wrong):
 		httpx.WriteFieldError(w, wrong.field, wrong.message)
 	case errors.As(err, &notNow):
 		httpx.WriteError(w, http.StatusConflict, string(notNow))
-	case errors.Is(err, pgx.ErrNoRows): // only LockCandidate returns this
+	case errors.Is(err, errNoSuchPhoto):
+		httpx.WriteError(w, http.StatusNotFound, "Photo not found.")
+	case errors.Is(err, errTooManyNewPhotos):
+		httpx.WriteError(w, http.StatusTooManyRequests, "Too many photos today. Please try again tomorrow.")
+	case errors.Is(err, errNoProfile):
 		writeNoProfile(w, r, pool, accountID)
 	default:
 		httpx.WriteServerError(w, "profile not saved", err)
 	}
+}
+
+// saveSection makes a change to the user's own profile and answers 204, or says
+// what is wrong. The save function checks the answers and writes them.
+func saveSection(
+	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID,
+	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
+) {
+	if err := changeProfile(r.Context(), pool, accountID, save); err != nil {
+		writeChangeError(w, r, pool, accountID, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // findOption finds the option that a candidate chose from a list, and the name of

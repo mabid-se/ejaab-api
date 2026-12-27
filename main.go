@@ -23,6 +23,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/options"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
+	"github.com/mabid-se/ejaab-api/internal/storage"
 )
 
 // contract is openapi.yaml, copied into the program for the Swagger page. The
@@ -43,7 +44,7 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 //
 // Go idea: this router is called a "mux". The HTTP method is part of the
 // pattern, so "GET /health" does not answer POST requests.
-func newRouter(pool *pgxpool.Pool, login auth.Service, showDocs bool) http.Handler {
+func newRouter(pool *pgxpool.Pool, login auth.Service, photos storage.Bucket, showDocs bool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("GET /health/ready", health.Ready(pool))
@@ -73,6 +74,10 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, showDocs bool) http.Handl
 	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(profiles.DeletePreference(pool)))
 	mux.HandleFunc("GET /api/v1/profile/privacy", login.ForUser(profiles.GetPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/invitations", login.ForUser(profiles.SetWhoCanInvite(pool)))
+	mux.HandleFunc("GET /api/v1/profile/photos", login.ForUser(profiles.ListPhotos(pool, photos)))
+	mux.HandleFunc("POST /api/v1/profile/photos", login.ForUser(profiles.AddPhoto(pool, photos)))
+	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(profiles.OrderPhotos(pool)))
+	mux.HandleFunc("DELETE /api/v1/profile/photos/{id}", login.ForUser(profiles.DeletePhoto(pool)))
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
 	admin.AddRoutes(mux, login)
 	if showDocs {
@@ -110,9 +115,11 @@ func main() {
 		Secret: cfg.JWTSecret,
 	}
 
+	photos := storage.NewBucket(storage.EUAddress(cfg.R2AccountID), cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2PhotosBucket)
+
 	log.Printf("API running on http://localhost:%s", cfg.Port)
 
 	// ListenAndServe keeps running until something goes wrong. It then returns
 	// the error, and log.Fatal prints it and stops the program.
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, cfg.APIDocs)))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, cfg.APIDocs)))
 }

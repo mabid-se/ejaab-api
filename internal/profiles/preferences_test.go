@@ -433,3 +433,13 @@ func sorted(preferences ...string) []string {
 	slices.Sort(preferences)
 	return preferences
 }
+
+func TestAMissingMandatoryLimitIsAServerError(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.candidate(t, "hafsa", "female")
+	a.exec(t, "DELETE FROM settings WHERE key = 'max_mandatory_preferences'")
+
+	expect(t, a.send("PUT", "/api/v1/profile/preferences/age", hafsa, `{"level":"mandatory","min":25,"max":30}`),
+		http.StatusInternalServerError, `{"errors":[],"message":"Something went wrong. Please try again.","statusCode":500}`)
+}

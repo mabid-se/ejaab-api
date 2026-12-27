@@ -23,7 +23,7 @@ func TestACandidateSavesTheirFamilyRoleAndRelocation(t *testing.T) {
 		`"relocation":"either","relocationCountries":[]}`)
 	a.expectPart(t, ali, "familyAndRelocation", emptyFamily) // only her own profile changed
 	// All of them are optional, so none is missing.
-	a.expectPart(t, ali, "missing", `["firstName","nationalities","city","maritalStatus","sect"]`)
+	a.expectPart(t, ali, "missing", `["firstName","nationalities","city","maritalStatus","sect","photo"]`)
 }
 
 func TestFamilyAndRelocationMustBeInTheList(t *testing.T) {

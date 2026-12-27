@@ -14,8 +14,8 @@ import (
 // countryList matches two-letter codes in capitals with commas between: PK,GB
 var countryList = regexp.MustCompile(`^[A-Z]{2}(,[A-Z]{2})*$`)
 
-// maxMandatory matches a whole number from 1 to 20.
-var maxMandatory = regexp.MustCompile(`^([1-9]|1[0-9]|20)$`)
+// oneToTwenty matches a whole number from 1 to 20.
+var oneToTwenty = regexp.MustCompile(`^([1-9]|1[0-9]|20)$`)
 
 // Problem says what is wrong with a new value, or "" if it can be saved. Every
 // new setting needs its check here.
@@ -23,7 +23,7 @@ func Problem(key, value string) string {
 	if key == "open_markets" && !countryList.MatchString(value) {
 		return "Please enter at least one country code, such as PK,GB."
 	}
-	if key == "max_mandatory_preferences" && !maxMandatory.MatchString(value) {
+	if (key == "max_mandatory_preferences" || key == "max_photos") && !oneToTwenty.MatchString(value) {
 		return "Please enter a whole number from 1 to 20."
 	}
 	return ""
@@ -52,12 +52,22 @@ func OpenMarkets(ctx context.Context, database db.DBTX) ([]string, error) {
 // MaxMandatoryPreferences returns how many partner preferences a candidate can
 // have as Mandatory (DEC-185).
 func MaxMandatoryPreferences(ctx context.Context, database db.DBTX) (int, error) {
-	value, err := db.New(database).GetSetting(ctx, "max_mandatory_preferences")
+	return readOneToTwenty(ctx, database, "max_mandatory_preferences")
+}
+
+// MaxPhotos returns how many photos a candidate can have.
+func MaxPhotos(ctx context.Context, database db.DBTX) (int, error) {
+	return readOneToTwenty(ctx, database, "max_photos")
+}
+
+// readOneToTwenty reads a setting that holds a whole number from 1 to 20.
+func readOneToTwenty(ctx context.Context, database db.DBTX, key string) (int, error) {
+	value, err := db.New(database).GetSetting(ctx, key)
 	if err != nil {
-		return 0, fmt.Errorf("read setting max_mandatory_preferences: %w", err)
+		return 0, fmt.Errorf("read setting %s: %w", key, err)
 	}
-	if !maxMandatory.MatchString(value) {
-		return 0, fmt.Errorf("setting max_mandatory_preferences is badly written: %q", value)
+	if !oneToTwenty.MatchString(value) {
+		return 0, fmt.Errorf("setting %s is badly written: %q", key, value)
 	}
 	return strconv.Atoi(value)
 }

@@ -144,6 +144,14 @@ type Option struct {
 	Hidden   bool
 }
 
+type Photo struct {
+	ID          pgtype.UUID
+	CandidateID pgtype.UUID
+	Position    int32
+	CreatedAt   pgtype.Timestamptz
+	RemovedAt   pgtype.Timestamptz
+}
+
 type Preference struct {
 	CandidateID    pgtype.UUID
 	Field          string

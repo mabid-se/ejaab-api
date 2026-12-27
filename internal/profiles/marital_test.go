@@ -31,10 +31,10 @@ func TestMaritalStatusIsNeededToGoLive(t *testing.T) {
 	hafsa := a.candidate(t, "hafsa", "female")
 
 	expect(t, a.send("PUT", maritalURL, hafsa, `{"hasChildren":false}`), http.StatusNoContent, "")
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect","photo"]`)
 
 	expect(t, a.send("PUT", maritalURL, hafsa, `{"maritalStatus":"never_married"}`), http.StatusNoContent, "")
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","sect"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","sect","photo"]`)
 }
 
 func TestMaritalStatusAndChildrenMustBeInTheList(t *testing.T) {

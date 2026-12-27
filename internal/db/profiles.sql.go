@@ -26,6 +26,34 @@ func (q *Queries) AddCandidateLanguage(ctx context.Context, arg AddCandidateLang
 	return err
 }
 
+const addPhoto = `-- name: AddPhoto :exec
+INSERT INTO photos (id, candidate_id, position)
+SELECT $1, $2, coalesce(max(position), 0) + 1 FROM photos WHERE candidate_id = $2 AND removed_at IS NULL
+`
+
+type AddPhotoParams struct {
+	ID          pgtype.UUID
+	CandidateID pgtype.UUID
+}
+
+// The new photo becomes the last one.
+func (q *Queries) AddPhoto(ctx context.Context, arg AddPhotoParams) error {
+	_, err := q.db.Exec(ctx, addPhoto, arg.ID, arg.CandidateID)
+	return err
+}
+
+const countNewPhotos = `-- name: CountNewPhotos :one
+SELECT count(*) FROM photos WHERE candidate_id = $1 AND created_at > now() - interval '24 hours'
+`
+
+// Removed photos count too, so nobody can add and remove photos without end.
+func (q *Queries) CountNewPhotos(ctx context.Context, candidateID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countNewPhotos, candidateID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteCandidateLanguages = `-- name: DeleteCandidateLanguages :exec
 DELETE FROM candidate_languages WHERE candidate_id = $1
 `
@@ -76,7 +104,8 @@ func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (G
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, accounts.country AS sign_up_country, cities.name AS city_name
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, accounts.country AS sign_up_country, cities.name AS city_name,
+    EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo
 FROM candidates
 JOIN accounts ON accounts.id = candidates.account_id
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
@@ -87,6 +116,7 @@ type GetProfileRow struct {
 	Candidate     Candidate
 	SignUpCountry pgtype.Text
 	CityName      pgtype.Text
+	HasPhoto      bool
 }
 
 // LEFT JOIN also returns a candidate who has not chosen a city yet.
@@ -138,6 +168,7 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.WhoCanInvite,
 		&i.SignUpCountry,
 		&i.CityName,
+		&i.HasPhoto,
 	)
 	return i, err
 }
@@ -202,6 +233,31 @@ func (q *Queries) ListChosenOptions(ctx context.Context, ids []pgtype.UUID) ([]L
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPhotos = `-- name: ListPhotos :many
+SELECT id FROM photos WHERE candidate_id = $1 AND removed_at IS NULL ORDER BY position
+`
+
+// The main photo is first.
+func (q *Queries) ListPhotos(ctx context.Context, candidateID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listPhotos, candidateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -302,6 +358,38 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.SignUpCountry,
 	)
 	return i, err
+}
+
+const orderPhotos = `-- name: OrderPhotos :exec
+UPDATE photos SET position = array_position($2::uuid[], id) WHERE candidate_id = $1 AND removed_at IS NULL
+`
+
+type OrderPhotosParams struct {
+	CandidateID pgtype.UUID
+	Ids         []pgtype.UUID
+}
+
+// Each photo gets the place that its ID has in the list.
+func (q *Queries) OrderPhotos(ctx context.Context, arg OrderPhotosParams) error {
+	_, err := q.db.Exec(ctx, orderPhotos, arg.CandidateID, arg.Ids)
+	return err
+}
+
+const removePhoto = `-- name: RemovePhoto :execrows
+UPDATE photos SET removed_at = now() WHERE id = $1 AND candidate_id = $2 AND removed_at IS NULL
+`
+
+type RemovePhotoParams struct {
+	ID          pgtype.UUID
+	CandidateID pgtype.UUID
+}
+
+func (q *Queries) RemovePhoto(ctx context.Context, arg RemovePhotoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removePhoto, arg.ID, arg.CandidateID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const saveBasics = `-- name: SaveBasics :exec

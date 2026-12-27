@@ -64,6 +64,7 @@ docker compose down                 # stop
 | `internal/options/`          | The lists that users choose from, such as professions                               |
 | `internal/profiles/`         | Reads the profile of a candidate and saves it, one section at a time                |
 | `internal/settings/`         | Platform settings read from the database, e.g. the open markets                     |
+| `internal/storage/`          | Keeps photos in Cloudflare R2 and makes links that open them for 15 minutes         |
 | `internal/testdb/`           | Gives each test its own temporary local database, never Neon                        |
 | `internal/db/`               | Written by sqlc; don't edit by hand                                                 |
 | `sqlc.yaml`                  | Settings for sqlc                                                                   |
@@ -72,5 +73,6 @@ docker compose down                 # stop
 | `docs/GOOGLE_SETUP.md`       | How to set up Google sign-in                                                        |
 | `docs/APPLE_SETUP.md`        | How to set up Apple sign-in                                                         |
 | `docs/LOCATION_SETUP.md`     | How to install the location file                                                    |
+| `docs/R2_SETUP.md`           | How to set up Cloudflare R2, which stores the photos                                |
 | `migrations/`                | Numbered SQL files that build the database                                          |
 | `.github/workflows/test.yml` | Runs the tests on GitHub on every push                                              |

@@ -35,12 +35,13 @@ Update this file at the end of every slice.
 - **M2-10:** "Prefer not to say" warning. The apps show the text from `openapi.yaml`, so the API needed no code.
 - **M2-12:** Mandatory limit. A preference without a level is Preferred, and a candidate can have at most 5 Mandatory ones. Super Admins and Admins can change the 5 to any number from 1 to 20, and each change is in the audit log. Not yet tried on `ejaab-dev`.
 - **M2-11:** Who can invite. A candidate chooses who may send them invitations: anyone verified, or only people who meet their Mandatory preferences (the default). M5 will use the setting. Not yet tried on `ejaab-dev`.
+- **M2-13:** Photo upload. A candidate adds up to 16 photos, puts them in order and removes them. They are private in Cloudflare R2, without the place and time that a phone saves in them, and each link works for 15 minutes. A photo is now needed to go live. Admins can change the 16 to any number from 1 to 20. Not yet tried with the real R2.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. M2-11 is on the branch `M2-11-WhoCanInvite`, and M2-13 starts from it.
+**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. M2-13 is on the branch `M2-13-PhotoUpload`, and M2-14 starts from it.
 
 1. M2-16 ✅ Option lists
 2. M2-01 ✅ Basic profile fields
@@ -54,7 +55,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 10. M2-09 ✅ Partner preferences, with M2-10 ✅ "Prefer not to say" warning
 11. M2-12 ✅ Mandatory limit
 12. M2-11 ✅ Who can invite
-13. M2-13 Photo upload
+13. M2-13 ✅ Photo upload
 14. M2-14 Photo privacy
 15. M2-15 Field visibility
 16. M2-25 WhatsApp phone verification
@@ -71,9 +72,9 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
 Each slice adds its steps here. None of them stops the building.
 
-1. M2-13 and M2-18: the owner did steps 1 to 4 of `docs/R2_SETUP.md` on 2026-12-27 (both EU buckets, the key and `.env`). Still to do after M2-13 is built: step 5, the test with a real photo.
+1. M2-13 and M2-18: the owner did steps 1 to 4 of `docs/R2_SETUP.md` on 2026-12-27 (both EU buckets, the key and `.env`). Still to do: step 5, the test with a real photo. It can be done now, after `goose up`.
 2. M2-25: get a WhatsApp Business number and put it in `internal/config/constants.go`. The guide comes with that slice. Until then a made-up number is used and the feature is off.
-3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 and M2-09 only add a new table, M2-01, M2-02, M2-04, M2-05, M2-06, M2-07 and M2-08 only new, empty columns, M2-03 both, M2-12 only the new setting, and M2-11 only a new column with the default answer, so no data can be lost.
+3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 and M2-09 only add a new table, M2-01, M2-02, M2-04, M2-05, M2-06, M2-07 and M2-08 only new, empty columns, M2-03 both, M2-12 only the new setting, M2-13 a new table and a new setting, and M2-11 only a new column with the default answer, so no data can be lost.
 4. M2-16: read the starting options in `migrations/00014_create_options.sql`. Wrong or missing ones can be changed later in the dashboard.
 
 ## Test with the apps
@@ -88,6 +89,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 4. M1-15: check that the login and all those changes are in the audit log.
 5. M2-16: add a profession, rename it, hide it and show it again.
 6. M2-12: change the Mandatory limit from 5 to 7 and back to 5. Then try 21: it must be refused.
+7. M2-13: do the same with the photo limit (16 at first).
 
 **When `ejaab-mobile` has the screens:**
 
@@ -107,6 +109,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 14. M2-10: choose "Prefer not to say" for sect. The app must show the warning, and the answer must still be saved.
 15. M2-12: make five preferences Mandatory, then a sixth: it must be refused with a message. Change one to Preferred and try again: it must work.
 16. M2-11: open the privacy settings: "only people who meet my Mandatory preferences" must be chosen. Choose "anyone verified" and open them again: it must be kept.
+17. M2-13: add three photos and make the last one the main photo. Remove one. Then choose a picture that is not a JPEG: the app must turn it into one.
 
 **Before the API goes live:**
 

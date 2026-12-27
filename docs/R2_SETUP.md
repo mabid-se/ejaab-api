@@ -6,8 +6,6 @@ Never put a real key in this file, in Git or in a chat. Real values go only in `
 
 *Checked against Cloudflare's documentation on 2026-12-27. Button names may change.*
 
-**You can do steps 1 to 4 now. Step 5 works after M2-13 is built.**
-
 ## 1. Turn on R2
 
 1. Log in to the [Cloudflare dashboard](https://dash.cloudflare.com).
@@ -47,8 +45,15 @@ The account ID is in the address at the bottom of the key page. It is the part b
 
 ## 5. Test it
 
-1. Restart the API.
-2. Add a photo in the app, look at it, then remove it.
+You need an account with a candidate profile. Until the app has the photo screen, use the Swagger page:
+
+1. Run `goose up`, then restart the API with `API_DOCS=true` in `.env`.
+2. Open http://localhost:8080/api/docs and log in with an emailed code. Put the access token under **Authorize**.
+3. `POST /api/v1/profile/photos`: choose a JPEG photo and send it. The answer is `201` with a link.
+4. Open the link in the browser: you see the photo. After 15 minutes the same link must fail.
+5. `DELETE /api/v1/profile/photos/{id}` with the photo's ID: the answer is `204`.
+
+The file stays in R2 after step 5. That is normal: M7-10 deletes the files of removed photos later.
 
 ## Before launch
 

@@ -13,18 +13,26 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 )
 
 const testSecret = "fake-secret-that-is-32-characters"
 
-// app is the profiles part of the API with its own database.
+// app is the profiles part of the API with its own database and file storage.
 type app struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
+	r2      *fakeR2
 }
 
 func newApp(t *testing.T) *app {
+	t.Helper()
+	r2, photos := newFakeR2(t)
+	return newAppWith(t, r2, photos)
+}
+
+func newAppWith(t *testing.T, r2 *fakeR2, photos storage.Bucket) *app {
 	t.Helper()
 	pool := testdb.New(t)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
@@ -43,7 +51,11 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(DeletePreference(pool)))
 	mux.HandleFunc("GET /api/v1/profile/privacy", login.ForUser(GetPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/invitations", login.ForUser(SetWhoCanInvite(pool)))
-	return &app{handler: httpx.Wrap(mux), pool: pool}
+	mux.HandleFunc("GET /api/v1/profile/photos", login.ForUser(ListPhotos(pool, photos)))
+	mux.HandleFunc("POST /api/v1/profile/photos", login.ForUser(AddPhoto(pool, photos)))
+	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(OrderPhotos(pool)))
+	mux.HandleFunc("DELETE /api/v1/profile/photos/{id}", login.ForUser(DeletePhoto(pool)))
+	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2}
 }
 
 // query runs SQL that returns one text.
@@ -164,7 +176,7 @@ func TestACandidateSavesTheirBasicsAndReadsThemBack(t *testing.T) {
 	// The whole object is compared, so a date of birth in it would fail the test.
 	a.expectPart(t, hafsa, "basics", `{"age":26,"city":{"id":"`+lahore+`","name":"Lahore"},"country":"PK",`+
 		`"firstName":"Hafsa","gender":"female","lastName":"Khan","nationalities":["PK","GB"],"origin":"AF"}`)
-	a.expectPart(t, hafsa, "missing", `["maritalStatus","sect"]`)
+	a.expectPart(t, hafsa, "missing", `["maritalStatus","sect","photo"]`)
 }
 
 func TestANewProfileHasOnlyTheCountryFromSignUp(t *testing.T) {
@@ -174,10 +186,10 @@ func TestANewProfileHasOnlyTheCountryFromSignUp(t *testing.T) {
 
 	a.expectPart(t, hafsa, "basics", `{"age":26,"city":null,"country":"PK","firstName":null,"gender":"female",`+
 		`"lastName":null,"nationalities":[],"origin":null}`)
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect","photo"]`)
 
 	a.exec(t, "UPDATE accounts SET country = NULL")
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","country","city","maritalStatus","sect"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","country","city","maritalStatus","sect","photo"]`)
 }
 
 func TestSurnameAndOriginCanBeLeftOut(t *testing.T) {
@@ -240,7 +252,7 @@ func TestANameMustLookLikeAName(t *testing.T) {
 			expectFieldError(t, a.send("PUT", basicsURL, hafsa, basics(lahore, map[string]any{"lastName": name})), "lastName", message)
 		}
 	}
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect"]`) // nothing was saved
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect","photo"]`) // nothing was saved
 
 	// The limit counts letters, not bytes: an Urdu letter is two bytes.
 	for _, name := range []string{strings.Repeat("ح", 50), "حفصہ", "Zoë", "Noor-ul-Ain", "D'Souza", "D’Souza", "M. Ali"} {
@@ -359,7 +371,7 @@ func TestEveryoneReadsAndChangesOnlyTheirOwnProfile(t *testing.T) {
 	aliID := a.query(t, "SELECT id::text FROM candidates WHERE gender = 'male'")
 
 	expect(t, a.send("PUT", basicsURL, hafsa, basics(lahore, nil)), http.StatusNoContent, "")
-	a.expectPart(t, ali, "missing", `["firstName","nationalities","city","maritalStatus","sect"]`) // Ali's is still empty
+	a.expectPart(t, ali, "missing", `["firstName","nationalities","city","maritalStatus","sect","photo"]`) // Ali's is still empty
 	expect(t, a.send("PUT", basicsURL, ali, basics(karachi, map[string]any{"firstName": "Ali"})), http.StatusNoContent, "")
 	// An ID in the request changes nothing: Hafsa still saves her own profile.
 	expect(t, a.send("PUT", basicsURL, hafsa, basics(lahore, map[string]any{"id": aliID, "accountId": aliID})), http.StatusNoContent, "")

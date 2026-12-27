@@ -1,6 +1,7 @@
 -- name: GetProfile :one
 -- LEFT JOIN also returns a candidate who has not chosen a city yet.
-SELECT sqlc.embed(candidates), accounts.country AS sign_up_country, cities.name AS city_name
+SELECT sqlc.embed(candidates), accounts.country AS sign_up_country, cities.name AS city_name,
+    EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo
 FROM candidates
 JOIN accounts ON accounts.id = candidates.account_id
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
@@ -93,3 +94,23 @@ DELETE FROM preferences WHERE candidate_id = $1 AND field = ANY(@fields::text[])
 
 -- name: SaveWhoCanInvite :exec
 UPDATE candidates SET who_can_invite = $2 WHERE id = $1;
+
+-- name: ListPhotos :many
+-- The main photo is first.
+SELECT id FROM photos WHERE candidate_id = $1 AND removed_at IS NULL ORDER BY position;
+
+-- name: CountNewPhotos :one
+-- Removed photos count too, so nobody can add and remove photos without end.
+SELECT count(*) FROM photos WHERE candidate_id = $1 AND created_at > now() - interval '24 hours';
+
+-- name: AddPhoto :exec
+-- The new photo becomes the last one.
+INSERT INTO photos (id, candidate_id, position)
+SELECT $1, $2, coalesce(max(position), 0) + 1 FROM photos WHERE candidate_id = $2 AND removed_at IS NULL;
+
+-- name: OrderPhotos :exec
+-- Each photo gets the place that its ID has in the list.
+UPDATE photos SET position = array_position(@ids::uuid[], id) WHERE candidate_id = $1 AND removed_at IS NULL;
+
+-- name: RemovePhoto :execrows
+UPDATE photos SET removed_at = now() WHERE id = $1 AND candidate_id = $2 AND removed_at IS NULL;

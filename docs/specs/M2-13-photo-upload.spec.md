@@ -1,6 +1,6 @@
 # M2-13: Photo upload
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -74,3 +74,29 @@ Log why storage failed. Never log a link, because it opens the photo.
 | --- | --- | --- |
 | AC-1 to AC-10 | HTTP with the local database and a fake R2 server | `internal/profiles` |
 | Real R2 | Owner, after the setup: add, see and remove a photo | By hand |
+
+Decided while building:
+
+- 3 MB is 3 x 1024 x 1024 bytes.
+- The 30 photos a day are checked before the 16, so nobody removes a photo to make room and then still can't add one.
+- The limits are checked before and after storing. If another photo took the last place meanwhile, the stored file is deleted again.
+- The server opens one picture at a time, because a big one can need 200 MB of memory for a moment.
+- Without R2, the list still works for someone without photos. With photos it is `503`, because no links can be made.
+- `openapi.yaml` already shows `visibility` on each photo. The API sends it from M2-14 on.
+- Found and fixed: if a limit is missing from the settings, the answer was "There is no profile yet." It is now `500`, also for the Mandatory limit of M2-12.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | Written together with the code, so it never failed | pass |
+| AC-2 | The hidden data was still in the file | pass |
+| AC-3 | Every wrong file was stored | pass |
+| AC-4 | A 17th photo was accepted, and both at the same moment; admins had no `max_photos` | pass |
+| AC-5, AC-6, AC-8 | The endpoints did nothing yet | pass |
+| AC-7 | `photo` was not in `missing` | pass |
+| AC-9 | Passed at once: AC-1's code already did it | pass |
+| AC-10 | Photo 31 was accepted | pass |
+| A missing limit is a `500` | "There is no profile yet." | pass |
+| Migrations | Up, down and up again on a local database | pass |
+| Real R2 | Owner, step 5 of `docs/R2_SETUP.md` | not yet run |

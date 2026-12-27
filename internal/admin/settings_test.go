@@ -51,7 +51,8 @@ func TestAnAdminSeesEachSettingWithItsLastChange(t *testing.T) {
 
 	expectJSON(t, a.call("GET", settingsURL, "Bearer "+token), http.StatusOK,
 		`{"data":[{"key":"max_mandatory_preferences","value":"5","updatedAt":"2026-12-01T09:30:00Z"},`+
-			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":2,"total":2}}`)
+			`{"key":"max_photos","value":"16","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":3,"total":3}}`)
 }
 
 func TestACountryThatAnAdminOpensCanBeChosenAtOnce(t *testing.T) {
@@ -125,9 +126,20 @@ func TestABadlyWrittenSettingIsRefused(t *testing.T) {
 
 func TestAnAdminChangesTheMandatoryLimit(t *testing.T) {
 	t.Parallel()
+	expectANumberFrom1To20(t, "max_mandatory_preferences", "5")
+}
+
+func TestAnAdminChangesThePhotoLimit(t *testing.T) {
+	t.Parallel()
+	expectANumberFrom1To20(t, "max_photos", "16")
+}
+
+// expectANumberFrom1To20 checks a setting that holds such a number: what it is at
+// first, what is refused, and that each change is saved and in the audit log.
+func expectANumberFrom1To20(t *testing.T, key, first string) {
+	t.Helper()
 	a := newAPI(t)
 	token := a.logIn(t, "sana@example.com")
-	const key = "max_mandatory_preferences"
 	save := func(body string) *httptest.ResponseRecorder {
 		return a.send("PUT", settingsURL+"/"+key, "Bearer "+token, body)
 	}
@@ -135,8 +147,8 @@ func TestAnAdminChangesTheMandatoryLimit(t *testing.T) {
 	for _, value := range []string{"", "0", "21", "100", "-1", "+5", "05", "5.5", "5 ", "five", "PK"} {
 		expectError(t, save(`{"value":"`+value+`"}`), http.StatusBadRequest, "value", "Please enter a whole number from 1 to 20.")
 	}
-	if got := a.readSetting(t, token, key).Value; got != "5" {
-		t.Errorf("expected 5, got %s", got)
+	if got := a.readSetting(t, token, key).Value; got != first {
+		t.Errorf("expected %s, got %s", first, got)
 	}
 
 	for _, value := range []string{"1", "20", "9", "10", "7"} {

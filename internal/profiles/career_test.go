@@ -23,7 +23,7 @@ func TestACandidateSavesTheirCareerAndLifestyle(t *testing.T) {
 		`"partnerCareer":"no_preference","revert":false,"smoking":"never"}`)
 	a.expectPart(t, ali, "careerAndLifestyle", emptyCareer) // only her own profile changed
 	// All of them are optional, so none is missing.
-	a.expectPart(t, ali, "missing", `["firstName","nationalities","city","maritalStatus","sect"]`)
+	a.expectPart(t, ali, "missing", `["firstName","nationalities","city","maritalStatus","sect","photo"]`)
 }
 
 func TestCareerAndLifestyleMustBeInTheList(t *testing.T) {
