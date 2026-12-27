@@ -1,6 +1,6 @@
 # M2-06: Marital status and children
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -65,3 +65,21 @@ Log the cause of a `500`. Never log an answer.
 | --- | --- | --- |
 | AC-1 to AC-5 | HTTP with the local database | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- Without children, any answer to "live with me" is refused, also `false`. An empty answer is fine.
+- Unknown fields, such as a child's name, are ignored and never saved, as in the other sections.
+- The database also refuses a "live with me" answer without children.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | The endpoint did not exist (`404`), then `missing` did not list marital status | pass |
+| AC-2, AC-3 | A wrong answer gave `500` | pass |
+| AC-4 | Passed at once: every save replaces the whole section | pass |
+| AC-5 | Passed at once: there is no field for it | pass |
+| Only a logged-in candidate | Passed at once: every section shares this check | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

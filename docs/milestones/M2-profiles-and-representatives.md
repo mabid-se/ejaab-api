@@ -25,7 +25,7 @@
 **3. Lifestyle, religion and expectations**
 
 - M2-05 ✅ Religious practice fields: Religious practice fields (DEC-033), sect, movement, madhhab (DEC-034, DEC-037). _(also in `ejaab-mobile`)_ [F2.2]
-- M2-06 Marital status, children: Marital status and children fields (DEC-043, DEC-025). _(also in `ejaab-mobile`)_ [F2.2]
+- M2-06 ✅ Marital status, children: Marital status and children fields (DEC-043, DEC-025). _(also in `ejaab-mobile`)_ [F2.2]
 - M2-07 Family and relocation: Family involvement, living arrangement, relocation (DEC-031, DEC-021, DEC-022). _(also in `ejaab-mobile`)_ [F2.2]
 - M2-08 Career and lifestyle: Career fields, marriage timeline, revert, smoking (DEC-026, DEC-069, DEC-027, DEC-041). _(also in `ejaab-mobile`)_ [F2.2]
 

@@ -60,3 +60,9 @@ UPDATE candidates SET about_me = $2, about_my_family = $3, looking_for = $4 WHER
 UPDATE candidates
 SET practice = $2, prayer = $3, hijab = $4, beard = $5, halal_diet = $6, sect = $7, movement = $8, madhhab = $9
 WHERE id = $1;
+
+-- name: SaveMaritalStatusAndChildren :exec
+UPDATE candidates
+SET marital_status = $2, has_children = $3, children_live_with_me = $4, future_children = $5,
+    accept_partner_with_children = $6
+WHERE id = $1;

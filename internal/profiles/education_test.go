@@ -43,7 +43,7 @@ func TestACandidateSavesTheirEducationAndWork(t *testing.T) {
 	a.expectPart(t, ali, "educationAndWork", emptyWork) // only her own profile changed
 
 	// None of these answers is needed to go live.
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","sect"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect"]`)
 }
 
 func TestAFirstLevelOptionIsEnough(t *testing.T) {

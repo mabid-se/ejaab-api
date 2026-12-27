@@ -44,11 +44,11 @@ func TestOnlySectIsNeededToGoLive(t *testing.T) {
 	hafsa := a.candidate(t, "hafsa", "female")
 
 	expect(t, a.send("PUT", religionURL, hafsa, `{"practice":"practising"}`), http.StatusNoContent, "")
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","sect"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect"]`)
 
 	// "Prefer not to say" is an answer.
 	expect(t, a.send("PUT", religionURL, hafsa, `{"sect":"prefer_not_to_say"}`), http.StatusNoContent, "")
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus"]`)
 }
 
 func TestReligiousPracticeCanBeEmptiedAgain(t *testing.T) {

@@ -74,33 +74,38 @@ type AuditLog struct {
 }
 
 type Candidate struct {
-	ID               pgtype.UUID
-	AccountID        pgtype.UUID
-	Gender           string
-	DateOfBirth      pgtype.Date
-	CreatedAt        pgtype.Timestamptz
-	FirstName        pgtype.Text
-	LastName         pgtype.Text
-	Nationalities    []string
-	Origin           pgtype.Text
-	Country          pgtype.Text
-	CityID           pgtype.UUID
-	EducationLevelID pgtype.UUID
-	FieldOfStudyID   pgtype.UUID
-	ProfessionID     pgtype.UUID
-	JobTitle         pgtype.Text
-	HeightCm         pgtype.Int4
-	AboutMe          pgtype.Text
-	AboutMyFamily    pgtype.Text
-	LookingFor       pgtype.Text
-	Practice         pgtype.Text
-	Prayer           pgtype.Text
-	Hijab            pgtype.Text
-	Beard            pgtype.Bool
-	HalalDiet        pgtype.Text
-	Sect             pgtype.Text
-	Movement         pgtype.Text
-	Madhhab          pgtype.Text
+	ID                        pgtype.UUID
+	AccountID                 pgtype.UUID
+	Gender                    string
+	DateOfBirth               pgtype.Date
+	CreatedAt                 pgtype.Timestamptz
+	FirstName                 pgtype.Text
+	LastName                  pgtype.Text
+	Nationalities             []string
+	Origin                    pgtype.Text
+	Country                   pgtype.Text
+	CityID                    pgtype.UUID
+	EducationLevelID          pgtype.UUID
+	FieldOfStudyID            pgtype.UUID
+	ProfessionID              pgtype.UUID
+	JobTitle                  pgtype.Text
+	HeightCm                  pgtype.Int4
+	AboutMe                   pgtype.Text
+	AboutMyFamily             pgtype.Text
+	LookingFor                pgtype.Text
+	Practice                  pgtype.Text
+	Prayer                    pgtype.Text
+	Hijab                     pgtype.Text
+	Beard                     pgtype.Bool
+	HalalDiet                 pgtype.Text
+	Sect                      pgtype.Text
+	Movement                  pgtype.Text
+	Madhhab                   pgtype.Text
+	MaritalStatus             pgtype.Text
+	HasChildren               pgtype.Bool
+	ChildrenLiveWithMe        pgtype.Bool
+	FutureChildren            pgtype.Text
+	AcceptPartnerWithChildren pgtype.Text
 }
 
 type CandidateLanguage struct {

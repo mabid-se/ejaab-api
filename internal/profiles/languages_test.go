@@ -47,7 +47,7 @@ func TestACandidateSavesTheirLanguagesAndHeight(t *testing.T) {
 	// Ali's own answers are still there, and none of these is needed to go live.
 	a.expectPart(t, ali, "languagesAndHeight",
 		`{"heightCm":180,"languages":[{"languageId":"`+urdu+`","level":"basic","name":"Urdu"}]}`)
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","sect"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect"]`)
 }
 
 func TestLanguagesAndHeightCanBeEmptiedAgain(t *testing.T) {

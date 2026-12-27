@@ -33,7 +33,7 @@ func TestACandidateSavesTheirTextsWithLineBreaks(t *testing.T) {
 	a.expectPart(t, ali, "texts", emptyTexts) // only her own profile changed
 
 	// None of these texts is needed to go live.
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","sect"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect"]`)
 }
 
 func TestATextHasUpTo1000Characters(t *testing.T) {

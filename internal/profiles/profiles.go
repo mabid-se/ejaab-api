@@ -43,12 +43,13 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"basics":             readBasics(candidate, profile.CityName),
-			"educationAndWork":   educationAndWork,
-			"languagesAndHeight": languagesAndHeight,
-			"texts":              readTexts(candidate),
-			"religion":           readReligion(candidate),
-			"missing":            missing(candidate),
+			"basics":                   readBasics(candidate, profile.CityName),
+			"educationAndWork":         educationAndWork,
+			"languagesAndHeight":       languagesAndHeight,
+			"texts":                    readTexts(candidate),
+			"religion":                 readReligion(candidate),
+			"maritalStatusAndChildren": readMaritalStatusAndChildren(candidate),
+			"missing":                  missing(candidate),
 		})
 	}
 }
@@ -81,6 +82,9 @@ func missing(candidate db.Candidate) []string {
 	}
 	if !candidate.CityID.Valid {
 		fields = append(fields, "city")
+	}
+	if !candidate.MaritalStatus.Valid {
+		fields = append(fields, "maritalStatus")
 	}
 	if !candidate.Sect.Valid {
 		fields = append(fields, "sect")
