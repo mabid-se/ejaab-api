@@ -46,6 +46,7 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			"basics":             readBasics(candidate, profile.CityName),
 			"educationAndWork":   educationAndWork,
 			"languagesAndHeight": languagesAndHeight,
+			"texts":              readTexts(candidate),
 			"missing":            missing(candidate),
 		})
 	}

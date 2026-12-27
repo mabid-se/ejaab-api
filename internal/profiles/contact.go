@@ -22,6 +22,9 @@ var (
 		`[\p{L}\p{N}]\.(?:(?:com|org|info|edu|pk|uk|ae)\b|(?:me|io|ly|net)/)`)
 )
 
+// contactProblem is the message for an answer with contact details.
+const contactProblem = "Please remove contact details, such as phone numbers, emails and links."
+
 // hasContactDetails says whether a text has a phone number, an email address, a
 // web address or a user name. People exchange these only after they connect
 // (DEC-095). It can't find every trick, such as a number written in words.

@@ -1,6 +1,6 @@
 # M2-04: Free-text sections
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -65,3 +65,21 @@ Log the cause of a `500`. Never log a text, or that one was refused.
 | AC-1 to AC-3, AC-6 | HTTP with the local database | `internal/profiles` |
 | AC-4, AC-5 | The check alone, with a table of examples | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- Spaces around a text don't count towards the 1,000 characters. A line break counts as one.
+- Other control characters, such as tabs, become spaces, as in the job title.
+- A text that is too long and has contact details gets the message about the length first.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-6 | The endpoint did not exist (`404`) | pass |
+| AC-2 | A text that was too long gave `500` | pass |
+| AC-3 | Texts with contact details were saved | pass |
+| AC-4, AC-5 | Built and tested in M2-02 (`contact_test.go`) | pass |
+| Only a logged-in candidate | The endpoint did not exist (`404`) | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

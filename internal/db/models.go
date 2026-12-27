@@ -90,6 +90,9 @@ type Candidate struct {
 	ProfessionID     pgtype.UUID
 	JobTitle         pgtype.Text
 	HeightCm         pgtype.Int4
+	AboutMe          pgtype.Text
+	AboutMyFamily    pgtype.Text
+	LookingFor       pgtype.Text
 }
 
 type CandidateLanguage struct {

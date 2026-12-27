@@ -61,7 +61,7 @@ func SetEducationAndWork(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http
 				return wrongAnswer{"jobTitle", "Please use up to 80 characters."}
 			}
 			if hasContactDetails(jobTitle) {
-				return wrongAnswer{"jobTitle", "Please remove contact details, such as phone numbers, emails and links."}
+				return wrongAnswer{"jobTitle", contactProblem}
 			}
 			return db.New(tx).SaveEducationAndWork(ctx, db.SaveEducationAndWorkParams{
 				ID:               candidate.ID,

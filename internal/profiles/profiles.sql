@@ -52,3 +52,6 @@ DELETE FROM candidate_languages WHERE candidate_id = $1;
 
 -- name: AddCandidateLanguage :exec
 INSERT INTO candidate_languages (candidate_id, option_id, level) VALUES ($1, $2, $3);
+
+-- name: SaveTexts :exec
+UPDATE candidates SET about_me = $2, about_my_family = $3, looking_for = $4 WHERE id = $1;

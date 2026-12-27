@@ -33,6 +33,7 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("PUT /api/v1/profile/basics", login.ForUser(SetBasics(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/education-and-work", login.ForUser(SetEducationAndWork(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/languages-and-height", login.ForUser(SetLanguagesAndHeight(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/texts", login.ForUser(SetTexts(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool}
 }
 

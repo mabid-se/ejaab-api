@@ -1,0 +1,75 @@
+package profiles
+
+import (
+	"context"
+	"net/http"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mabid-se/ejaab-api/internal/db"
+	"github.com/mabid-se/ejaab-api/internal/httpx"
+)
+
+// readTexts is the texts section as the apps see it.
+func readTexts(candidate db.Candidate) map[string]any {
+	return map[string]any{
+		"aboutMe": candidate.AboutMe, "aboutMyFamily": candidate.AboutMyFamily, "lookingFor": candidate.LookingFor,
+	}
+}
+
+// SetTexts answers PUT /api/v1/profile/texts.
+func SetTexts(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		// A text that is left out or null becomes "" here.
+		var body struct{ AboutMe, AboutMyFamily, LookingFor string }
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+			aboutMe, err := checkText("aboutMe", body.AboutMe)
+			if err != nil {
+				return err
+			}
+			aboutMyFamily, err := checkText("aboutMyFamily", body.AboutMyFamily)
+			if err != nil {
+				return err
+			}
+			lookingFor, err := checkText("lookingFor", body.LookingFor)
+			if err != nil {
+				return err
+			}
+			return db.New(tx).SaveTexts(ctx, db.SaveTextsParams{
+				ID: candidate.ID, AboutMe: aboutMe, AboutMyFamily: aboutMyFamily, LookingFor: lookingFor,
+			})
+		})
+	}
+}
+
+// checkText cleans one text and checks it. An empty text is saved as NULL.
+func checkText(field, text string) (pgtype.Text, error) {
+	text = cleanText(text)
+	if utf8.RuneCountInString(text) > 1000 { // the database has the same limit
+		return pgtype.Text{}, wrongAnswer{field, "Please use up to 1,000 characters."}
+	}
+	if hasContactDetails(text) {
+		return pgtype.Text{}, wrongAnswer{field, contactProblem}
+	}
+	return pgtype.Text{String: text, Valid: text != ""}, nil
+}
+
+// cleanText removes the spaces around a text and keeps its line breaks. Other
+// control characters become spaces, as in cleanLine.
+func cleanText(text string) string {
+	text = strings.ReplaceAll(text, "\r\n", "\n") // how Windows writes a line break
+	return strings.TrimSpace(strings.Map(func(char rune) rune {
+		if unicode.IsControl(char) && char != '\n' {
+			return ' '
+		}
+		return char
+	}, text))
+}

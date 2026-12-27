@@ -62,7 +62,7 @@ func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (G
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, accounts.country AS sign_up_country, cities.name AS city_name
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, accounts.country AS sign_up_country, cities.name AS city_name
 FROM candidates
 JOIN accounts ON accounts.id = candidates.account_id
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
@@ -96,6 +96,9 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.ProfessionID,
 		&i.Candidate.JobTitle,
 		&i.Candidate.HeightCm,
+		&i.Candidate.AboutMe,
+		&i.Candidate.AboutMyFamily,
+		&i.Candidate.LookingFor,
 		&i.SignUpCountry,
 		&i.CityName,
 	)
@@ -170,7 +173,7 @@ func (q *Queries) ListChosenOptions(ctx context.Context, ids []pgtype.UUID) ([]L
 }
 
 const lockCandidate = `-- name: LockCandidate :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, accounts.country AS sign_up_country
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, accounts.country AS sign_up_country
 FROM candidates JOIN accounts ON accounts.id = candidates.account_id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 FOR UPDATE OF candidates
@@ -202,6 +205,9 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.Candidate.ProfessionID,
 		&i.Candidate.JobTitle,
 		&i.Candidate.HeightCm,
+		&i.Candidate.AboutMe,
+		&i.Candidate.AboutMyFamily,
+		&i.Candidate.LookingFor,
 		&i.SignUpCountry,
 	)
 	return i, err
@@ -272,5 +278,26 @@ type SaveHeightParams struct {
 
 func (q *Queries) SaveHeight(ctx context.Context, arg SaveHeightParams) error {
 	_, err := q.db.Exec(ctx, saveHeight, arg.ID, arg.HeightCm)
+	return err
+}
+
+const saveTexts = `-- name: SaveTexts :exec
+UPDATE candidates SET about_me = $2, about_my_family = $3, looking_for = $4 WHERE id = $1
+`
+
+type SaveTextsParams struct {
+	ID            pgtype.UUID
+	AboutMe       pgtype.Text
+	AboutMyFamily pgtype.Text
+	LookingFor    pgtype.Text
+}
+
+func (q *Queries) SaveTexts(ctx context.Context, arg SaveTextsParams) error {
+	_, err := q.db.Exec(ctx, saveTexts,
+		arg.ID,
+		arg.AboutMe,
+		arg.AboutMyFamily,
+		arg.LookingFor,
+	)
 	return err
 }
