@@ -25,25 +25,38 @@ Update this file at the end of every slice.
 
 ## Next
 
-All slices of M1 are built. The owner does the steps below, then merges the pull request of `M1-19-EventRecording`, which holds the whole milestone.
+All slices of M1 are built. The owner does the steps before merging, then merges the pull request of `M1-19-EventRecording`, which holds the whole milestone.
 
 After that: a specs session for M2, on the branch `M2-Specs`.
 
-## Owner steps at the end of M1
-
-The owner does these once, after the last slice (agreed 2026-12-27). At the end of each slice, add its steps here instead of giving them to the owner. Only tell the owner earlier if the next slice can't be built without a step. After the last slice, give the owner this whole list. The owner does the steps on the last slice's branch, and merges the pull request only when all of them are done.
+## Owner steps before merging M1
 
 1. Run `goose up` once, before starting the new version. It runs every new migration (M1-14, M1-15, M1-07, M1-08, M1-20 and M1-19).
-2. M1-14: log in as an admin and open `GET /api/v1/admin/me`.
-3. M1-16: add, change, remove and re-add an admin.
-4. M1-15: open the audit log and check that the login and those changes are there.
-5. M1-15: in the master `ADMIN_DASHBOARD.md` §2, add a row for `view_audit_log` (Super Admin and Admin).
-6. M1-18: change the open markets from `PK` to `PK,GB` and back to `PK`, then check that both changes are in the audit log.
-7. M1-07: follow `docs/GOOGLE_SETUP.md` to create the Google IDs and add `GOOGLE_CLIENT_IDS` to `.env`. Then log in with Google from the app (needs the button in `ejaab-mobile`).
-8. M1-08: follow `docs/APPLE_SETUP.md` to turn on Apple sign-in, register our email sender at Apple and add `APPLE_CLIENT_IDS` to `.env`. Then log in with Apple on an iPhone (needs the button in `ejaab-mobile`).
-9. M1-20: log in as a user and send `{"allowed": true}` to `PUT /api/v1/account/analytics-consent`, then `{"allowed": false}`. After each one, open `GET /api/v1/account` and check `analyticsConsent`.
-10. M1-19: follow `docs/LOCATION_SETUP.md` to install the location file and add `LOCATION_FILE` to `.env`.
-11. M1-19: log in, then look at the table `activity_events` in Neon. There is a new `logged_in` row. Its country and city are empty on your own computer, which is normal.
+2. Start the API and check that `GET /health/ready` says `ready`.
+3. M1-15: in the master `ADMIN_DASHBOARD.md` §2, add a row for `view_audit_log` (Super Admin and Admin).
+4. Check that `M1-19-EventRecording` has a green tick on GitHub, then open and merge its pull request.
+
+## Test with the apps
+
+The owner decided on 2026-12-27 to do these in the real apps, after merging M1, because the apps are not built yet. Until then, Google and Apple login have only been tested with fake accounts.
+
+**When `ejaab-admin` has the screens:**
+
+1. M1-14: log in as an admin and check that the role is right (`GET /api/v1/admin/me`).
+2. M1-16: add, change, remove and re-add an admin.
+3. M1-18: change the open markets from `PK` to `PK,GB` and back to `PK`.
+4. M1-15: check that the login and all those changes are in the audit log.
+
+**When `ejaab-mobile` has the screens:**
+
+1. M1-07: follow `docs/GOOGLE_SETUP.md` and add `GOOGLE_CLIENT_IDS` to `.env`. Then log in with Google.
+2. M1-08: follow `docs/APPLE_SETUP.md` and add `APPLE_CLIENT_IDS` to `.env`. Then log in with Apple on an iPhone.
+3. M1-20: allow analytics, then refuse. After each one, check `analyticsConsent` in `GET /api/v1/account`.
+4. M1-19: log in, then find the new `logged_in` row in the table `activity_events` in Neon. An empty country and city are normal on your own computer.
+
+**Before the API goes live:**
+
+1. M1-19: follow `docs/LOCATION_SETUP.md` to install the location file and set `LOCATION_FILE`.
 
 ## Waiting
 
