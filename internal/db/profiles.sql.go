@@ -76,7 +76,7 @@ func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (G
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, accounts.country AS sign_up_country, cities.name AS city_name
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, accounts.country AS sign_up_country, cities.name AS city_name
 FROM candidates
 JOIN accounts ON accounts.id = candidates.account_id
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
@@ -135,6 +135,7 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.MarriageTimeline,
 		&i.Candidate.Revert,
 		&i.Candidate.Smoking,
+		&i.Candidate.WhoCanInvite,
 		&i.SignUpCountry,
 		&i.CityName,
 	)
@@ -240,7 +241,7 @@ func (q *Queries) ListPreferences(ctx context.Context, candidateID pgtype.UUID) 
 }
 
 const lockCandidate = `-- name: LockCandidate :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, accounts.country AS sign_up_country
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, accounts.country AS sign_up_country
 FROM candidates JOIN accounts ON accounts.id = candidates.account_id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 FOR UPDATE OF candidates
@@ -297,6 +298,7 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.Candidate.MarriageTimeline,
 		&i.Candidate.Revert,
 		&i.Candidate.Smoking,
+		&i.Candidate.WhoCanInvite,
 		&i.SignUpCountry,
 	)
 	return i, err
@@ -531,5 +533,19 @@ func (q *Queries) SaveTexts(ctx context.Context, arg SaveTextsParams) error {
 		arg.AboutMyFamily,
 		arg.LookingFor,
 	)
+	return err
+}
+
+const saveWhoCanInvite = `-- name: SaveWhoCanInvite :exec
+UPDATE candidates SET who_can_invite = $2 WHERE id = $1
+`
+
+type SaveWhoCanInviteParams struct {
+	ID           pgtype.UUID
+	WhoCanInvite string
+}
+
+func (q *Queries) SaveWhoCanInvite(ctx context.Context, arg SaveWhoCanInviteParams) error {
+	_, err := q.db.Exec(ctx, saveWhoCanInvite, arg.ID, arg.WhoCanInvite)
 	return err
 }

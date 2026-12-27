@@ -115,6 +115,7 @@ type Candidate struct {
 	MarriageTimeline          pgtype.Text
 	Revert                    pgtype.Bool
 	Smoking                   pgtype.Text
+	WhoCanInvite              string
 }
 
 type CandidateLanguage struct {

@@ -90,3 +90,6 @@ SET level = excluded.level, accepted_values = excluded.accepted_values,
 
 -- name: DeletePreferences :exec
 DELETE FROM preferences WHERE candidate_id = $1 AND field = ANY(@fields::text[]);
+
+-- name: SaveWhoCanInvite :exec
+UPDATE candidates SET who_can_invite = $2 WHERE id = $1;

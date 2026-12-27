@@ -41,6 +41,8 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("GET /api/v1/profile/preferences", login.ForUser(ListPreferences(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/preferences/{field}", login.ForUser(SetPreference(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(DeletePreference(pool)))
+	mux.HandleFunc("GET /api/v1/profile/privacy", login.ForUser(GetPrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/invitations", login.ForUser(SetWhoCanInvite(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool}
 }
 

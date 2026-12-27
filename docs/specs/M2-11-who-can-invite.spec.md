@@ -1,6 +1,6 @@
 # M2-11: Who can send me invitations
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -57,3 +57,16 @@ Log the cause of a `500`.
 | --- | --- | --- |
 | AC-1 to AC-5 | HTTP with the local database | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- The privacy settings are only in `GET /api/v1/profile/privacy`, not in `GET /api/v1/profile`, because representatives will read the profile later.
+- `openapi.yaml` already shows the whole `Privacy` answer. Until M2-14, M2-15 and M2-25 are built, the API sends only `whoCanInvite`.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-5, and a database problem | `404`: the endpoints did not exist | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |
