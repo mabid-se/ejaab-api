@@ -76,3 +76,17 @@ WHERE id = $1;
 UPDATE candidates
 SET career_plan = $2, partner_career = $3, marriage_timeline = $4, revert = $5, smoking = $6
 WHERE id = $1;
+
+-- name: ListPreferences :many
+SELECT * FROM preferences WHERE candidate_id = $1 ORDER BY field;
+
+-- name: SavePreference :exec
+-- If there already is a preference for this field, the new one replaces it.
+INSERT INTO preferences (candidate_id, field, level, accepted_values, minimum, maximum)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (candidate_id, field) DO UPDATE
+SET level = excluded.level, accepted_values = excluded.accepted_values,
+    minimum = excluded.minimum, maximum = excluded.maximum;
+
+-- name: DeletePreferences :exec
+DELETE FROM preferences WHERE candidate_id = $1 AND field = ANY(@fields::text[]);

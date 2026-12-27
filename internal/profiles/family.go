@@ -54,9 +54,15 @@ func SetFamilyAndRelocation(pool *pgxpool.Pool) func(w http.ResponseWriter, r *h
 			if len(countryCodes) > 20 || !areCountries(countryCodes) || (len(countryCodes) > 0 && !relocation.Valid) {
 				return wrongAnswer{"relocationCountries", "Please answer the relocation question and choose up to 20 countries."}
 			}
-			return db.New(tx).SaveFamilyAndRelocation(ctx, db.SaveFamilyAndRelocationParams{
+			err = db.New(tx).SaveFamilyAndRelocation(ctx, db.SaveFamilyAndRelocationParams{
 				ID: candidate.ID, FamilyRole: familyRole, LivingArrangement: livingArrangement,
 				Relocation: relocation, RelocationCountries: countryCodes,
+			})
+			if err != nil {
+				return err
+			}
+			return removeUnanswered(ctx, tx, candidate.ID, map[string]pgtype.Text{
+				"familyRole": familyRole, "livingArrangement": livingArrangement, "relocation": relocation,
 			})
 		})
 	}

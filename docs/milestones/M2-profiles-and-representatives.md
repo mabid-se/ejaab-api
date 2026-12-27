@@ -31,9 +31,9 @@
 
 **4. Partner preferences**
 
-- M2-09 Partner preferences: Mandatory / Preferred / No Preference per field, with field-level restrictions (FR-MAT-003). _(also in `ejaab-mobile`)_ [F2.3: DEC-006]
+- M2-09 ✅ Partner preferences: Mandatory / Preferred / No Preference per field, with field-level restrictions (FR-MAT-003). _(also in `ejaab-mobile`)_ [F2.3: DEC-006]
 - M2-12 Mandatory preference limit: Preferred by default, and a limit on Mandatory preferences (DEC-185). _(also in `ejaab-mobile`)_ [F2.3: DEC-006]
-- M2-10 Prefer-not-to-say warning: "Prefer not to say" warning (DEC-070). _(also in `ejaab-mobile`)_ [F2.3: DEC-006]
+- M2-10 ✅ Prefer-not-to-say warning: "Prefer not to say" warning (DEC-070). _(also in `ejaab-mobile`)_ [F2.3: DEC-006]
 - M2-11 Who can invite: "Who can send me invitations" setting (DEC-053). _(also in `ejaab-mobile`)_ [F2.3: DEC-006]
 
 **5. Photos, privacy and phone**

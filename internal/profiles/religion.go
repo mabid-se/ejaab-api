@@ -21,6 +21,17 @@ func readReligion(candidate db.Candidate) map[string]any {
 	}
 }
 
+// The answers to choose from. The database has the same lists, and preferences
+// use them too.
+var (
+	practices  = []string{"very_practising", "practising", "moderately_practising", "not_practising", "prefer_not_to_say"}
+	prayers    = []string{"always", "usually", "sometimes", "rarely", "prefer_not_to_say"}
+	hijabs     = []string{"hijab", "niqab", "neither"}
+	halalDiets = []string{"strictly_halal", "mostly", "not_particular"}
+	sects      = []string{"sunni", "shia", "just_muslim", "other", "prefer_not_to_say"}
+	madhhabs   = []string{"hanafi", "shafii", "maliki", "hanbali", "jafari", "other"}
+)
+
 // movements are the ones that fit each sect. Any other sect has none.
 var movements = map[string][]string{
 	"sunni": {"deobandi", "barelvi", "ahl_e_hadith_salafi", "other"},
@@ -40,20 +51,19 @@ func SetReligion(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 			return
 		}
 		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
-			var hijabs []string // stays empty for a man, so any answer is refused
+			var hijabAnswers []string // stays empty for a man, so any answer is refused
 			if candidate.Gender == "female" {
-				hijabs = []string{"hijab", "niqab", "neither"}
+				hijabAnswers = hijabs
 			}
-			practice, err := oneOf("practice", body.Practice,
-				"very_practising", "practising", "moderately_practising", "not_practising", "prefer_not_to_say")
+			practice, err := oneOf("practice", body.Practice, practices...)
 			if err != nil {
 				return err
 			}
-			prayer, err := oneOf("prayer", body.Prayer, "always", "usually", "sometimes", "rarely", "prefer_not_to_say")
+			prayer, err := oneOf("prayer", body.Prayer, prayers...)
 			if err != nil {
 				return err
 			}
-			hijab, err := oneOf("hijab", body.Hijab, hijabs...)
+			hijab, err := oneOf("hijab", body.Hijab, hijabAnswers...)
 			if err != nil {
 				return err
 			}
@@ -64,11 +74,11 @@ func SetReligion(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 				}
 				beard = pgtype.Bool{Bool: *body.Beard, Valid: true}
 			}
-			halalDiet, err := oneOf("halalDiet", body.HalalDiet, "strictly_halal", "mostly", "not_particular")
+			halalDiet, err := oneOf("halalDiet", body.HalalDiet, halalDiets...)
 			if err != nil {
 				return err
 			}
-			sect, err := oneOf("sect", body.Sect, "sunni", "shia", "just_muslim", "other", "prefer_not_to_say")
+			sect, err := oneOf("sect", body.Sect, sects...)
 			if err != nil {
 				return err
 			}
@@ -76,7 +86,7 @@ func SetReligion(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 			if err != nil {
 				return err
 			}
-			madhhab, err := oneOf("madhhab", body.Madhhab, "hanafi", "shafii", "maliki", "hanbali", "jafari", "other")
+			madhhab, err := oneOf("madhhab", body.Madhhab, madhhabs...)
 			if err != nil {
 				return err
 			}

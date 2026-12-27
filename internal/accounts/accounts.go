@@ -183,9 +183,13 @@ func SetCandidate(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			if err != nil || accountType.String != "candidate" {
 				return err
 			}
-			return queries.SaveCandidate(r.Context(), db.SaveCandidateParams{
+			err = queries.SaveCandidate(r.Context(), db.SaveCandidateParams{
 				AccountID: accountID, Gender: body.Gender, DateOfBirth: pgtype.Date{Time: dateOfBirth, Valid: true},
 			})
+			if err != nil {
+				return err
+			}
+			return queries.RemoveWrongGenderPreferences(r.Context(), accountID)
 		})
 		if errors.Is(err, pgx.ErrNoRows) { // the account is deleted
 			auth.WriteLogInAgain(w)

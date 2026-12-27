@@ -3694,7 +3694,8 @@ components:
       description: >-
         For livingArrangement, relocation, futureChildren, partnerCareer,
         existingChildren, familyRole and marriageTimeline, send only the level: both
-        people's own answers are compared
+        people's own answers are compared. Only a man can prefer hijab, and only a woman
+        beard
       type: object
       properties:
         level:

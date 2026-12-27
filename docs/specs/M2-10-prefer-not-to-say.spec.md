@@ -1,6 +1,6 @@
 # M2-10: "Prefer not to say" warning
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -47,3 +47,5 @@ Not applicable: no new code.
 | AC-1 | HTTP with the local database | `internal/profiles`, in M2-05 |
 | AC-2 | Read `openapi.yaml` | By hand |
 | AC-3 | The preference check | `internal/profiles`, in M2-09 |
+
+Results (2026-12-27): AC-1 passes in M2-05 and AC-3 in M2-09. AC-2: `openapi.yaml` has the warning and its text at the religion section, which holds all three fields.

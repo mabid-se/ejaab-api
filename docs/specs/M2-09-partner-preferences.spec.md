@@ -1,6 +1,6 @@
 # M2-09: Partner preferences
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -75,3 +75,25 @@ Log the cause of a `500`. Never log a preference.
 | AC-1, AC-2, AC-6, AC-9 | HTTP with the local database | `internal/profiles` |
 | AC-3 to AC-5, AC-7, AC-8 | The check alone, with a table of examples | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- A corrected gender also removes the hijab or beard preference, because AC-8 no longer allows it. Hijab and beard answers already work this way (M2-05).
+- A value that is sent twice is saved once. Anything that the field doesn't need, such as `values` for an age, is ignored.
+- A hidden option is refused, unless it is already in this preference (as in M2-02 and M2-03).
+- An empty or unknown `level` gets "Please choose one of the options." M2-12 makes an empty level Preferred, and adds `maxMandatory` to the list.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2 | The endpoints did not exist (`404`) | pass |
+| AC-3, AC-5, AC-7, AC-8 | Every wrong preference was accepted | pass |
+| AC-4 | Passed at once with the code for AC-1 | pass |
+| AC-6 | Accepted without her own answer, and kept after she emptied it | pass |
+| AC-9 | Passed at once: the general `404` was already there | pass |
+| Options must be in their list | Options from another list were accepted | pass |
+| Corrected gender | The hijab or beard preference stayed | pass |
+| Only a logged-in candidate | The endpoints did not exist (`404`) | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

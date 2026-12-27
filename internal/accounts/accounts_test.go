@@ -697,3 +697,43 @@ func TestCorrectingTheGenderEmptiesHijabAndBeard(t *testing.T) {
 		t.Errorf("expected empty hijab and beard answers, got %q and %q", h, b)
 	}
 }
+
+// Only a man can prefer a hijab and only a woman a beard, so a corrected gender
+// removes that preference.
+func TestCorrectingTheGenderRemovesTheHijabOrBeardPreference(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa, ali := a.signUp(t, "hafsa@example.com"), a.signUp(t, "ali@example.com")
+	a.choose(t, hafsa, "candidate")
+	a.choose(t, ali, "candidate")
+	a.saveDetails(t, hafsa, "female", "2000-05-31")
+	a.saveDetails(t, ali, "male", "2001-03-15")
+	if _, err := a.pool.Exec(t.Context(), `INSERT INTO preferences (candidate_id, field, level, accepted_values)
+		SELECT id, CASE gender WHEN 'male' THEN 'hijab' ELSE 'beard' END, 'preferred', ARRAY['x'] FROM candidates
+		UNION ALL SELECT id, 'sect', 'preferred', ARRAY['sunni'] FROM candidates`); err != nil {
+		t.Fatal(err)
+	}
+	// expectFields compares the fields that one account has preferences for.
+	expectFields := func(email, want string) {
+		t.Helper()
+		var got string
+		err := a.pool.QueryRow(t.Context(), `SELECT string_agg(field, ' ' ORDER BY field) FROM preferences
+			JOIN candidates ON candidates.id = candidate_id JOIN accounts ON accounts.id = account_id
+			WHERE email = $1`, email).Scan(&got)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s: expected preferences for %q, got %q", email, want, got)
+		}
+	}
+
+	a.saveDetails(t, hafsa, "female", "2000-06-01") // only a new date of birth
+	expectFields("hafsa@example.com", "beard sect")
+
+	a.saveDetails(t, hafsa, "male", "2000-06-01")
+	expectFields("hafsa@example.com", "sect")
+	expectFields("ali@example.com", "hijab sect") // his gender did not change
+	a.saveDetails(t, ali, "female", "2001-03-15")
+	expectFields("ali@example.com", "sect")
+}

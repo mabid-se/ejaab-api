@@ -143,6 +143,15 @@ type Option struct {
 	Hidden   bool
 }
 
+type Preference struct {
+	CandidateID    pgtype.UUID
+	Field          string
+	Level          string
+	AcceptedValues []string
+	Minimum        pgtype.Int4
+	Maximum        pgtype.Int4
+}
+
 type Session struct {
 	ID               pgtype.UUID
 	AccountID        pgtype.UUID

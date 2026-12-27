@@ -38,6 +38,9 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("PUT /api/v1/profile/marital-status-and-children", login.ForUser(SetMaritalStatusAndChildren(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/family-and-relocation", login.ForUser(SetFamilyAndRelocation(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/career-and-lifestyle", login.ForUser(SetCareerAndLifestyle(pool)))
+	mux.HandleFunc("GET /api/v1/profile/preferences", login.ForUser(ListPreferences(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/preferences/{field}", login.ForUser(SetPreference(pool)))
+	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(DeletePreference(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool}
 }
 

@@ -64,6 +64,19 @@ func (q *Queries) LockAccount(ctx context.Context, id pgtype.UUID) (pgtype.Text,
 	return type_, err
 }
 
+const removeWrongGenderPreferences = `-- name: RemoveWrongGenderPreferences :exec
+DELETE FROM preferences USING candidates
+WHERE candidates.id = preferences.candidate_id AND candidates.account_id = $1
+    AND preferences.field = CASE candidates.gender WHEN 'male' THEN 'beard' ELSE 'hijab' END
+`
+
+// Only a man can prefer a hijab and only a woman a beard, so a corrected gender
+// removes that preference.
+func (q *Queries) RemoveWrongGenderPreferences(ctx context.Context, accountID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, removeWrongGenderPreferences, accountID)
+	return err
+}
+
 const saveCandidate = `-- name: SaveCandidate :exec
 INSERT INTO candidates (account_id, gender, date_of_birth) VALUES ($1, $2, $3)
 ON CONFLICT (account_id) DO UPDATE

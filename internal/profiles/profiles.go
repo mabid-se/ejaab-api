@@ -102,6 +102,11 @@ type wrongAnswer struct{ field, message string }
 
 func (e wrongAnswer) Error() string { return "wrong answer in " + e.field }
 
+// conflict is the message for a change that is not possible now, sent as a 409.
+type conflict string
+
+func (e conflict) Error() string { return string(e) }
+
 // optionProblem is the message for an answer that is not in its list.
 const optionProblem = "Please choose one of the options."
 
@@ -123,11 +128,14 @@ func saveSection(
 	})
 	// Go idea: errors.As looks for an error of this type, and copies it into wrong.
 	var wrong wrongAnswer
+	var notNow conflict
 	switch {
 	case err == nil:
 		w.WriteHeader(http.StatusNoContent)
 	case errors.As(err, &wrong):
 		httpx.WriteFieldError(w, wrong.field, wrong.message)
+	case errors.As(err, &notNow):
+		httpx.WriteError(w, http.StatusConflict, string(notNow))
 	case errors.Is(err, pgx.ErrNoRows): // only LockCandidate returns this
 		writeNoProfile(w, r, pool, accountID)
 	default:

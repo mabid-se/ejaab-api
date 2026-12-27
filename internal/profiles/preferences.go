@@ -1,0 +1,279 @@
+package profiles
+
+import (
+	"context"
+	"errors"
+	"math"
+	"net/http"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mabid-se/ejaab-api/internal/db"
+	"github.com/mabid-se/ejaab-api/internal/httpx"
+)
+
+// preferenceField says what a preference about one field may hold. Only one of
+// values, countries, list, lowest with highest, and ownAnswer is set.
+type preferenceField struct {
+	values          []string // the answers to choose from
+	countries       bool     // country codes
+	list            string   // options from this list
+	lowest, highest float64  // a range between these numbers
+	// ownAnswer is set when M4 compares both people's own answers. It returns the
+	// candidate's own answer to the question.
+	//
+	// Go idea: a field can hold a function, just like a number or a text.
+	ownAnswer     func(candidate db.Candidate) pgtype.Text
+	onlyPreferred bool // it can't be Mandatory (FR-MAT-003)
+}
+
+// preferenceFields are all the fields that can have a preference. The database
+// has the same list of names.
+var preferenceFields = map[string]preferenceField{
+	"maritalStatus": {values: maritalStatuses},
+	"sect":          {values: sects},
+	"movement":      {values: slices.Concat(movements["sunni"], movements["shia"]), onlyPreferred: true},
+	"madhhab":       {values: madhhabs, onlyPreferred: true},
+	"practice":      {values: practices},
+	"prayer":        {values: prayers},
+	"hijab":         {values: hijabs},
+	"beard":         {values: []string{"true", "false"}},
+	"halalDiet":     {values: halalDiets},
+	"revert":        {values: []string{"true", "false"}},
+	"smoking":       {values: smokingAnswers},
+
+	"nationality":    {countries: true},
+	"country":        {countries: true},
+	"city":           {list: "city"},
+	"educationLevel": {list: "education_level"},
+	"fieldOfStudy":   {list: "field_of_study"},
+	"profession":     {list: "profession"},
+	"language":       {list: "language"},
+
+	"age":      {lowest: 18, highest: 100},
+	"heightCm": {lowest: 120, highest: 230},
+
+	"livingArrangement": {ownAnswer: func(c db.Candidate) pgtype.Text { return c.LivingArrangement }},
+	"relocation":        {ownAnswer: func(c db.Candidate) pgtype.Text { return c.Relocation }},
+	"futureChildren":    {ownAnswer: func(c db.Candidate) pgtype.Text { return c.FutureChildren }},
+	"partnerCareer":     {ownAnswer: func(c db.Candidate) pgtype.Text { return c.PartnerCareer }},
+	"existingChildren":  {ownAnswer: func(c db.Candidate) pgtype.Text { return c.AcceptPartnerWithChildren }},
+	"familyRole":        {ownAnswer: func(c db.Candidate) pgtype.Text { return c.FamilyRole }, onlyPreferred: true},
+	"marriageTimeline":  {ownAnswer: func(c db.Candidate) pgtype.Text { return c.MarriageTimeline }, onlyPreferred: true},
+}
+
+// preferenceInput is a preference as the apps send it.
+type preferenceInput struct {
+	Level  string
+	Values []string
+	// Pointers stay nil when a side is left out or null. They are not whole
+	// numbers yet, so 25.5 gets the message about the range.
+	Min, Max *float64
+}
+
+// ListPreferences answers GET /api/v1/profile/preferences.
+func ListPreferences(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		queries := db.New(pool)
+		profile, err := queries.GetProfile(r.Context(), accountID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			writeNoProfile(w, r, pool, accountID)
+			return
+		}
+		if err != nil {
+			httpx.WriteServerError(w, "profile not read", err)
+			return
+		}
+		rows, err := queries.ListPreferences(r.Context(), profile.Candidate.ID)
+		if err != nil {
+			httpx.WriteServerError(w, "preferences not read", err)
+			return
+		}
+		list := []map[string]any{} // not nil, so the apps never receive null
+		for _, row := range rows {
+			preference := map[string]any{"field": row.Field, "level": row.Level}
+			if row.AcceptedValues != nil {
+				preference["values"] = row.AcceptedValues
+			}
+			if row.Minimum.Valid || row.Maximum.Valid {
+				preference["min"], preference["max"] = row.Minimum, row.Maximum
+			}
+			list = append(list, preference)
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
+			"data": list, "meta": map[string]int{"page": 1, "pageSize": len(list), "total": len(list)},
+		})
+	}
+}
+
+// SetPreference answers PUT /api/v1/profile/preferences/{field}.
+func SetPreference(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		name := r.PathValue("field")
+		field, known := preferenceFields[name]
+		if !known {
+			httpx.WriteError(w, http.StatusNotFound, "Not found.")
+			return
+		}
+		var body preferenceInput
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+			if err := checkPreference(name, candidate.Gender, body); err != nil {
+				return err
+			}
+			if field.ownAnswer != nil && !field.ownAnswer(candidate).Valid {
+				return conflict("Please answer this question about yourself first.")
+			}
+			// Only what this kind of field needs is saved. The rest stays NULL.
+			preference := db.SavePreferenceParams{CandidateID: candidate.ID, Field: name, Level: body.Level}
+			switch {
+			case field.list != "":
+				ids, err := preferredOptions(ctx, tx, candidate.ID, name, body.Values)
+				if err != nil {
+					return err
+				}
+				preference.AcceptedValues = ids
+			case field.highest > 0:
+				preference.Minimum, preference.Maximum = wholeNumber(body.Min), wholeNumber(body.Max)
+			case field.ownAnswer == nil:
+				for _, value := range body.Values { // a value that is sent twice is saved once
+					if !slices.Contains(preference.AcceptedValues, value) {
+						preference.AcceptedValues = append(preference.AcceptedValues, value)
+					}
+				}
+			}
+			return db.New(tx).SavePreference(ctx, preference)
+		})
+	}
+}
+
+// wholeNumber turns one side of a range into what the database saves: NULL when
+// it is empty.
+func wholeNumber(side *float64) pgtype.Int4 {
+	if side == nil {
+		return pgtype.Int4{}
+	}
+	return pgtype.Int4{Int32: int32(*side), Valid: true}
+}
+
+// DeletePreference answers DELETE /api/v1/profile/preferences/{field}.
+func DeletePreference(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		name := r.PathValue("field")
+		if _, known := preferenceFields[name]; !known {
+			httpx.WriteError(w, http.StatusNotFound, "Not found.")
+			return
+		}
+		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+			return db.New(tx).DeletePreferences(ctx, db.DeletePreferencesParams{CandidateID: candidate.ID, Fields: []string{name}})
+		})
+	}
+}
+
+// removeUnanswered removes the preferences that compare an answer which the
+// candidate has just emptied. answers holds the new answer for each of these fields.
+func removeUnanswered(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, answers map[string]pgtype.Text) error {
+	var fields []string
+	for field, answer := range answers {
+		if !answer.Valid {
+			fields = append(fields, field)
+		}
+	}
+	return db.New(tx).DeletePreferences(ctx, db.DeletePreferencesParams{CandidateID: candidateID, Fields: fields})
+}
+
+// valuesProblem is the message for an accepted value that can't be used.
+var valuesProblem = wrongAnswer{"values", "Please choose from the options."}
+
+// checkPreference says what is wrong with a preference, or returns nil. It can't
+// see the lists of options or the candidate's own answers: those are in the database.
+func checkPreference(name, gender string, input preferenceInput) error {
+	field := preferenceFields[name]
+	if input.Level != "mandatory" && input.Level != "preferred" {
+		return wrongAnswer{"level", optionProblem}
+	}
+	if field.onlyPreferred && input.Level == "mandatory" {
+		return wrongAnswer{"level", "This can only be Preferred."}
+	}
+	if field.ownAnswer != nil { // only the level is used
+		return nil
+	}
+	if field.highest > 0 {
+		return checkRange(input.Min, input.Max, field.lowest, field.highest)
+	}
+
+	if len(input.Values) == 0 || len(input.Values) > 50 {
+		return valuesProblem
+	}
+	// Someone looks for a partner of the other gender, so only a man can prefer a
+	// hijab, and only a woman a beard.
+	if (name == "hijab" && gender != "male") || (name == "beard" && gender != "female") {
+		return valuesProblem
+	}
+	for _, value := range input.Values {
+		if field.countries && !countries[value] {
+			return valuesProblem
+		}
+		// "Prefer not to say" is an answer about yourself, never a wish (DEC-070).
+		if field.values != nil && (value == "prefer_not_to_say" || !slices.Contains(field.values, value)) {
+			return valuesProblem
+		}
+	}
+	return nil
+}
+
+// checkRange checks a range of whole numbers. One side may be empty, not both.
+func checkRange(low, high *float64, lowest, highest float64) error {
+	wrong := wrongAnswer{"min", "Please enter a valid range."}
+	if low == nil && high == nil {
+		return wrong
+	}
+	for _, side := range []*float64{low, high} {
+		if side != nil && (*side < lowest || *side > highest || *side != math.Trunc(*side)) {
+			return wrong
+		}
+	}
+	if low != nil && high != nil && *low > *high {
+		return wrong
+	}
+	return nil
+}
+
+// preferredOptions checks that each option is in the list of this field, and
+// returns their IDs, each one once. A hidden option is only accepted if it is
+// already in the candidate's preference.
+func preferredOptions(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, name string, values []string) ([]string, error) {
+	saved, err := db.New(tx).ListPreferences(ctx, candidateID)
+	if err != nil {
+		return nil, err
+	}
+	var current []pgtype.UUID
+	for _, preference := range saved {
+		if preference.Field != name {
+			continue
+		}
+		for _, value := range preference.AcceptedValues {
+			var id pgtype.UUID
+			if err := id.Scan(value); err != nil {
+				return nil, err
+			}
+			current = append(current, id)
+		}
+	}
+	var ids []string
+	for _, value := range values {
+		id, _, err := findOption(ctx, tx, preferenceFields[name].list, value, valuesProblem, current...)
+		if err != nil {
+			return nil, err
+		}
+		if !slices.Contains(ids, id.String()) { // String always writes an ID in the same way
+			ids = append(ids, id.String())
+		}
+	}
+	return ids, nil
+}

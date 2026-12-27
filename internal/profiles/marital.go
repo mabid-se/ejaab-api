@@ -22,6 +22,10 @@ func readMaritalStatusAndChildren(candidate db.Candidate) map[string]any {
 	}
 }
 
+// maritalStatuses are the answers to choose from. The database has the same list,
+// and preferences use it too.
+var maritalStatuses = []string{"never_married", "divorced", "widowed", "annulled", "divorce_in_progress"}
+
 // SetMaritalStatusAndChildren answers PUT /api/v1/profile/marital-status-and-children.
 func SetMaritalStatusAndChildren(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
@@ -35,8 +39,7 @@ func SetMaritalStatusAndChildren(pool *pgxpool.Pool) func(w http.ResponseWriter,
 			return
 		}
 		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
-			maritalStatus, err := oneOf("maritalStatus", body.MaritalStatus,
-				"never_married", "divorced", "widowed", "annulled", "divorce_in_progress")
+			maritalStatus, err := oneOf("maritalStatus", body.MaritalStatus, maritalStatuses...)
 			if err != nil {
 				return err
 			}
@@ -52,10 +55,16 @@ func SetMaritalStatusAndChildren(pool *pgxpool.Pool) func(w http.ResponseWriter,
 			if err != nil {
 				return err
 			}
-			return db.New(tx).SaveMaritalStatusAndChildren(ctx, db.SaveMaritalStatusAndChildrenParams{
+			err = db.New(tx).SaveMaritalStatusAndChildren(ctx, db.SaveMaritalStatusAndChildrenParams{
 				ID: candidate.ID, MaritalStatus: maritalStatus, HasChildren: body.HasChildren,
 				ChildrenLiveWithMe: body.ChildrenLiveWithMe, FutureChildren: futureChildren,
 				AcceptPartnerWithChildren: acceptPartner,
+			})
+			if err != nil {
+				return err
+			}
+			return removeUnanswered(ctx, tx, candidate.ID, map[string]pgtype.Text{
+				"futureChildren": futureChildren, "existingChildren": acceptPartner,
 			})
 		})
 	}

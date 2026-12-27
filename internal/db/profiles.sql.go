@@ -35,6 +35,20 @@ func (q *Queries) DeleteCandidateLanguages(ctx context.Context, candidateID pgty
 	return err
 }
 
+const deletePreferences = `-- name: DeletePreferences :exec
+DELETE FROM preferences WHERE candidate_id = $1 AND field = ANY($2::text[])
+`
+
+type DeletePreferencesParams struct {
+	CandidateID pgtype.UUID
+	Fields      []string
+}
+
+func (q *Queries) DeletePreferences(ctx context.Context, arg DeletePreferencesParams) error {
+	_, err := q.db.Exec(ctx, deletePreferences, arg.CandidateID, arg.Fields)
+	return err
+}
+
 const getListOption = `-- name: GetListOption :one
 SELECT coalesce(parents.name, '')::text AS parent_name,
     (options.hidden OR coalesce(parents.hidden, false))::boolean AS hidden
@@ -184,6 +198,37 @@ func (q *Queries) ListChosenOptions(ctx context.Context, ids []pgtype.UUID) ([]L
 	for rows.Next() {
 		var i ListChosenOptionsRow
 		if err := rows.Scan(&i.ID, &i.Name, &i.ParentName); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPreferences = `-- name: ListPreferences :many
+SELECT candidate_id, field, level, accepted_values, minimum, maximum FROM preferences WHERE candidate_id = $1 ORDER BY field
+`
+
+func (q *Queries) ListPreferences(ctx context.Context, candidateID pgtype.UUID) ([]Preference, error) {
+	rows, err := q.db.Query(ctx, listPreferences, candidateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Preference
+	for rows.Next() {
+		var i Preference
+		if err := rows.Scan(
+			&i.CandidateID,
+			&i.Field,
+			&i.Level,
+			&i.AcceptedValues,
+			&i.Minimum,
+			&i.Maximum,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -401,6 +446,36 @@ func (q *Queries) SaveMaritalStatusAndChildren(ctx context.Context, arg SaveMari
 		arg.ChildrenLiveWithMe,
 		arg.FutureChildren,
 		arg.AcceptPartnerWithChildren,
+	)
+	return err
+}
+
+const savePreference = `-- name: SavePreference :exec
+INSERT INTO preferences (candidate_id, field, level, accepted_values, minimum, maximum)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (candidate_id, field) DO UPDATE
+SET level = excluded.level, accepted_values = excluded.accepted_values,
+    minimum = excluded.minimum, maximum = excluded.maximum
+`
+
+type SavePreferenceParams struct {
+	CandidateID    pgtype.UUID
+	Field          string
+	Level          string
+	AcceptedValues []string
+	Minimum        pgtype.Int4
+	Maximum        pgtype.Int4
+}
+
+// If there already is a preference for this field, the new one replaces it.
+func (q *Queries) SavePreference(ctx context.Context, arg SavePreferenceParams) error {
+	_, err := q.db.Exec(ctx, savePreference,
+		arg.CandidateID,
+		arg.Field,
+		arg.Level,
+		arg.AcceptedValues,
+		arg.Minimum,
+		arg.Maximum,
 	)
 	return err
 }

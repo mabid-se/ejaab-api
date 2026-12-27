@@ -21,6 +21,13 @@ SET gender = excluded.gender, date_of_birth = excluded.date_of_birth,
     hijab = CASE WHEN candidates.gender = excluded.gender THEN candidates.hijab END,
     beard = CASE WHEN candidates.gender = excluded.gender THEN candidates.beard END;
 
+-- name: RemoveWrongGenderPreferences :exec
+-- Only a man can prefer a hijab and only a woman a beard, so a corrected gender
+-- removes that preference.
+DELETE FROM preferences USING candidates
+WHERE candidates.id = preferences.candidate_id AND candidates.account_id = $1
+    AND preferences.field = CASE candidates.gender WHEN 'male' THEN 'beard' ELSE 'hijab' END;
+
 -- name: LockAccount :one
 -- FOR UPDATE makes any other request that locks this account wait until this
 -- transaction ends, so the type can't change while details are being saved.

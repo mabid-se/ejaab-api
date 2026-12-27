@@ -68,6 +68,9 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, showDocs bool) http.Handl
 	mux.HandleFunc("PUT /api/v1/profile/marital-status-and-children", login.ForUser(profiles.SetMaritalStatusAndChildren(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/family-and-relocation", login.ForUser(profiles.SetFamilyAndRelocation(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/career-and-lifestyle", login.ForUser(profiles.SetCareerAndLifestyle(pool)))
+	mux.HandleFunc("GET /api/v1/profile/preferences", login.ForUser(profiles.ListPreferences(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/preferences/{field}", login.ForUser(profiles.SetPreference(pool)))
+	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(profiles.DeletePreference(pool)))
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
 	admin.AddRoutes(mux, login)
 	if showDocs {

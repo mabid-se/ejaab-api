@@ -20,6 +20,10 @@ func readCareerAndLifestyle(candidate db.Candidate) map[string]any {
 	}
 }
 
+// smokingAnswers are the answers to choose from. The database has the same list,
+// and preferences use it too.
+var smokingAnswers = []string{"never", "occasionally", "regularly", "trying_to_quit"}
+
 // SetCareerAndLifestyle answers PUT /api/v1/profile/career-and-lifestyle.
 func SetCareerAndLifestyle(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
@@ -48,14 +52,19 @@ func SetCareerAndLifestyle(pool *pgxpool.Pool) func(w http.ResponseWriter, r *ht
 			if err != nil {
 				return err
 			}
-			smoking, err := oneOf("smoking", body.Smoking,
-				"never", "occasionally", "regularly", "trying_to_quit")
+			smoking, err := oneOf("smoking", body.Smoking, smokingAnswers...)
 			if err != nil {
 				return err
 			}
-			return db.New(tx).SaveCareerAndLifestyle(ctx, db.SaveCareerAndLifestyleParams{
+			err = db.New(tx).SaveCareerAndLifestyle(ctx, db.SaveCareerAndLifestyleParams{
 				ID: candidate.ID, CareerPlan: careerPlan, PartnerCareer: partnerCareer,
 				MarriageTimeline: marriageTimeline, Revert: body.Revert, Smoking: smoking,
+			})
+			if err != nil {
+				return err
+			}
+			return removeUnanswered(ctx, tx, candidate.ID, map[string]pgtype.Text{
+				"partnerCareer": partnerCareer, "marriageTimeline": marriageTimeline,
 			})
 		})
 	}
