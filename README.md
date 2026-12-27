@@ -38,7 +38,9 @@ go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0   # once
 sqlc generate
 ```
 
-## Docker (needed only near launch)
+## Docker (needed from M3-06 on)
+
+Install it first: `docs/DOCKER_SETUP.md`.
 
 ```bash
 docker compose up -d                # build and start
@@ -74,5 +76,8 @@ docker compose down                 # stop
 | `docs/APPLE_SETUP.md`        | How to set up Apple sign-in                                                         |
 | `docs/LOCATION_SETUP.md`     | How to install the location file                                                    |
 | `docs/R2_SETUP.md`           | How to set up Cloudflare R2, which stores the photos                                |
+| `docs/WHATSAPP_SETUP.md`     | How to set up WhatsApp, which verifies phone numbers                                |
+| `docs/DOMAIN_SETUP.md`       | How to set up `ejaab.app` and its email addresses                                   |
+| `docs/DOCKER_SETUP.md`       | How to install Docker                                                               |
 | `migrations/`                | Numbered SQL files that build the database                                          |
 | `.github/workflows/test.yml` | Runs the tests on GitHub on every push                                              |
