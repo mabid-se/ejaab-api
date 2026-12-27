@@ -154,9 +154,12 @@ func main() {
 		Pool: pool, Number: config.WhatsAppNumber, AppSecret: cfg.WhatsAppAppSecret, VerifyToken: cfg.WhatsAppVerifyToken,
 	}
 
-	// The scheduled jobs run next to the server, in the same program. M2-22 adds the
-	// first one to the list.
-	go jobs.Runner{Pool: pool, Email: login.Email, Jobs: []jobs.Job{}, Now: time.Now}.Start(context.Background())
+	// The scheduled jobs run next to the server, in the same program.
+	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
+	go jobs.Runner{Pool: pool, Email: login.Email, Now: time.Now, Jobs: []jobs.Job{
+		// Every day at 05:00 UTC, which is 10:00 in Pakistan.
+		{Name: "consent_reminder", Every: 24 * time.Hour, At: 5 * time.Hour, Run: accounts.RemindRepresentatives(notifier)},
+	}}.Start(context.Background())
 
 	log.Printf("API running on http://localhost:%s", cfg.Port)
 

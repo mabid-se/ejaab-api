@@ -176,6 +176,7 @@ type Link struct {
 	ExpiresAt            pgtype.Timestamptz
 	UsedAt               pgtype.Timestamptz
 	RepresentativeLinkID pgtype.UUID
+	RemindedAt           pgtype.Timestamptz
 }
 
 type LoginCode struct {

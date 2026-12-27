@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -50,9 +51,10 @@ func TestAnAdminSeesEachSettingWithItsLastChange(t *testing.T) {
 	a.exec(t, "UPDATE settings SET updated_at = $1", changed)
 
 	expectJSON(t, a.call("GET", settingsURL, "Bearer "+token), http.StatusOK,
-		`{"data":[{"key":"max_mandatory_preferences","value":"5","updatedAt":"2026-12-01T09:30:00Z"},`+
+		`{"data":[{"key":"consent_reminder_days","value":"14","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"max_mandatory_preferences","value":"5","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_photos","value":"16","updatedAt":"2026-12-01T09:30:00Z"},`+
-			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":3,"total":3}}`)
+			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":4,"total":4}}`)
 }
 
 func TestACountryThatAnAdminOpensCanBeChosenAtOnce(t *testing.T) {
@@ -126,17 +128,22 @@ func TestABadlyWrittenSettingIsRefused(t *testing.T) {
 
 func TestAnAdminChangesTheMandatoryLimit(t *testing.T) {
 	t.Parallel()
-	expectANumberFrom1To20(t, "max_mandatory_preferences", "5")
+	expectAWholeNumber(t, "max_mandatory_preferences", "5", 20)
 }
 
 func TestAnAdminChangesThePhotoLimit(t *testing.T) {
 	t.Parallel()
-	expectANumberFrom1To20(t, "max_photos", "16")
+	expectAWholeNumber(t, "max_photos", "16", 20)
 }
 
-// expectANumberFrom1To20 checks a setting that holds such a number: what it is at
-// first, what is refused, and that each change is saved and in the audit log.
-func expectANumberFrom1To20(t *testing.T, key, first string) {
+func TestAnAdminChangesTheDaysBeforeAConsentReminder(t *testing.T) {
+	t.Parallel()
+	expectAWholeNumber(t, "consent_reminder_days", "14", 90)
+}
+
+// expectAWholeNumber checks a setting that holds a number from 1 to highest: what it is
+// at first, what is refused, and that each change is saved and in the audit log.
+func expectAWholeNumber(t *testing.T, key, first string, highest int) {
 	t.Helper()
 	a := newAPI(t)
 	token := a.logIn(t, "sana@example.com")
@@ -144,14 +151,14 @@ func expectANumberFrom1To20(t *testing.T, key, first string) {
 		return a.send("PUT", settingsURL+"/"+key, "Bearer "+token, body)
 	}
 
-	for _, value := range []string{"", "0", "21", "100", "-1", "+5", "05", "5.5", "5 ", "five", "PK"} {
-		expectError(t, save(`{"value":"`+value+`"}`), http.StatusBadRequest, "value", "Please enter a whole number from 1 to 20.")
+	for _, value := range []string{"", "0", strconv.Itoa(highest + 1), "100", "-1", "+5", "05", "5.5", "5 ", "five", "PK"} {
+		expectError(t, save(`{"value":"`+value+`"}`), http.StatusBadRequest, "value", "Please enter a whole number from 1 to "+strconv.Itoa(highest)+".")
 	}
 	if got := a.readSetting(t, token, key).Value; got != first {
 		t.Errorf("expected %s, got %s", first, got)
 	}
 
-	for _, value := range []string{"1", "20", "9", "10", "7"} {
+	for _, value := range []string{"1", strconv.Itoa(highest), "9", "10", "7"} {
 		if res := save(`{"value":"` + value + `"}`); res.Code != http.StatusOK {
 			t.Errorf("expected 200 for %s, got %d %s", value, res.Code, res.Body)
 		}

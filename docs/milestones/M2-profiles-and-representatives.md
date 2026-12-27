@@ -52,7 +52,7 @@
 - M2-23 ✅ Basic push notifications: register the device and send generic text (DEC-152). _(also in `ejaab-mobile`)_ [F2.6: DEC-046 to DEC-050]
 - M2-21 ✅ Manage representatives: Max 3 representatives; add/remove; candidate one-tap re-confirm; notifications of changes; activity history (DEC-047, DEC-050). _(also in `ejaab-mobile`)_ [F2.6: DEC-046 to DEC-050]
 - M2-24 ✅ Scheduled-job runner: Scheduled-job runner that retries and alerts an admin after repeated failure (DEC-154, NFR-012). [F2.6: DEC-046 to DEC-050]
-- M2-22 Consent reminder: 14-day consent reminder (DEC-048). [F2.6: DEC-046 to DEC-050]
+- M2-22 ✅ Consent reminder: 14-day consent reminder (DEC-048). [F2.6: DEC-046 to DEC-050]
 
 ## Main rules
 

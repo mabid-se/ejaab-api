@@ -1,6 +1,6 @@
 # M2-22: Consent reminder
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -56,3 +56,21 @@ Log how many reminders were sent. Never log who got one.
 | AC-1 to AC-4, AC-6 | The job with the local database, links with an old date, and fake Expo and email | `internal/accounts` |
 | AC-5 | HTTP and the job | `internal/admin`, `internal/accounts` |
 | Real use | Owner sets the period to 1 day on `ejaab-dev` | By hand |
+
+Decided while building:
+
+- The job runs every day at 05:00 UTC, which is 10:00 in Pakistan.
+- Only the newest link of a candidate counts. A representative who never made a link is not reminded.
+- After the candidate agreed, only the representative they agreed to is reminded, and not if the candidate removed them. Someone who was invited later is not reminded.
+- If Expo or the email service refuses a reminder, that one is lost, because it may never be sent twice. The job then stops and is tried again (M2-24), so the others are not lost too.
+
+Results (2026-12-28):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-3, AC-6 | The job was empty: nobody was reminded | pass |
+| AC-4 | Passed with the empty job too, because nobody may be reminded | pass |
+| AC-5 | The job was empty, and the setting did not have its 1 to 90 check | pass |
+| Error table | No error for a broken setting or without a database | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, with the period at 1 day on `ejaab-dev` | not yet run |

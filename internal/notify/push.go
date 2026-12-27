@@ -48,16 +48,18 @@ func (s Service) Send(accountID pgtype.UUID, n Notification) {
 	// Go idea: "go" starts a function that runs at the same time as the rest, called a
 	// "goroutine". The caller doesn't wait for it.
 	go func() {
-		// Not the context of the request, because that ends with the response.
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		if err := s.deliver(ctx, accountID, n); err != nil {
+		if err := s.SendNow(accountID, n); err != nil {
 			slog.Error("notification not sent", "type", n.kind, "error", err)
 		}
 	}()
 }
 
-func (s Service) deliver(ctx context.Context, accountID pgtype.UUID, n Notification) error {
+// SendNow does the same as Send, but waits until it is done. It is for scheduled jobs,
+// which send many notifications one after the other.
+func (s Service) SendNow(accountID pgtype.UUID, n Notification) error {
+	// Not the context of the caller: a request or job that ends must not stop it halfway.
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
 	queries := db.New(s.Pool)
 	phones, err := queries.ListPushTokens(ctx, accountID)
 	if err != nil {

@@ -23,10 +23,11 @@ const testSecret = "fake-secret-that-is-32-characters"
 
 // app is the accounts part of the API with its own database.
 type app struct {
-	handler http.Handler
-	pool    *pgxpool.Pool
-	email   *fakeEmail
-	notices testnotify.Fake
+	handler  http.Handler
+	pool     *pgxpool.Pool
+	email    *fakeEmail
+	notifier notify.Service
+	notices  testnotify.Fake
 }
 
 func newApp(t *testing.T) *app {
@@ -60,7 +61,7 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("GET /api/v1/profile", login.ForUser(profiles.Get(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/texts", login.ForUser(profiles.SetTexts(notifier)))
 	mux.HandleFunc("GET /api/v1/profile/history", login.ForUser(profiles.GetHistory(pool)))
-	return &app{handler: httpx.Wrap(mux), pool: pool, email: email, notices: notices}
+	return &app{handler: httpx.Wrap(mux), pool: pool, email: email, notifier: notifier, notices: notices}
 }
 
 // signUp creates an account and returns an access token for it.

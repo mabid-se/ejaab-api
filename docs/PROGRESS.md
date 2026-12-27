@@ -45,13 +45,14 @@ Update this file at the end of every slice.
 - **M2-20:** Representative roles. A candidate sees their representatives and makes each one a Full manager, Assistant or Wali. They can adjust what a Full manager or Assistant may do. Every profile, preference, photo and ID endpoint checks it, and a change counts at once. Browsing, invitations and chat will use their permissions in M4, M5 and M6. Not yet tried on `ejaab-dev`.
 - **M2-23:** Push notifications. The app registers a phone after each login, and logging out ends its notifications. The API can send four general texts, without names, through Expo, or by email if the user has no phone. M2-21 sends the first ones. Not yet tried with a real phone.
 - **M2-21:** Manage representatives. A candidate invites up to 3 representatives with a one-time link, confirms each one with one tap, and removes them at once. The candidate and their representatives see who changed what, and the candidate is notified of a representative's changes, at most once an hour. Not yet tried on `ejaab-dev`.
-- **M2-24:** Job runner. The server can run jobs at set times. A failed job is tried again after 5 and 15 minutes, and after the third failure the Super Admins get an email, at most once a day. Two servers never run the same job together. There are no jobs yet: M2-22 adds the first one.
+- **M2-24:** Job runner. The server can run jobs at set times. A failed job is tried again after 5 and 15 minutes, and after the third failure the Super Admins get an email, at most once a day. Two servers never run the same job together. M2-22 adds the first job.
+- **M2-22:** Consent reminder. Every day at 10:00 in Pakistan, a representative is reminded once if the candidate has not agreed, or has not taken the selfie, 14 days after the link was made. Admins can change the 14 to any number from 1 to 90. Not yet tried on `ejaab-dev`.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. M2-24 is on the branch `M2-24-JobRunner`, and M2-22 starts from it.
+**Now: M2 is built.** Every slice is done, and the branch `M2-22-ConsentReminder` holds the whole milestone. The owner opens one pull request from it, and merges it after the steps below. Then the next milestone starts with its specs session.
 
 1. M2-16 ✅ Option lists
 2. M2-01 ✅ Basic profile fields
@@ -76,7 +77,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 21. M2-23 ✅ Push notifications
 22. M2-21 ✅ Manage representatives
 23. M2-24 ✅ Job runner
-24. M2-22 Consent reminder
+24. M2-22 ✅ Consent reminder
 
 ## Owner steps before merging M2
 
@@ -84,7 +85,7 @@ Each slice adds its steps here. None of them stops the building.
 
 1. M2-13 and M2-18: the owner did steps 1 to 4 of `docs/R2_SETUP.md` on 2026-12-27 (both EU buckets, the key and `.env`). Still to do: step 5, the test with a real photo and a made-up ID image. It can be done now, after `goose up`.
 2. M2-25: follow `docs/WHATSAPP_SETUP.md` to get a WhatsApp Business number, put it in `internal/config/constants.go` and add the two secrets to `.env`. Until then a made-up number is used and the feature is off. The test needs `goose up` first.
-3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 and M2-09 only add a new table, M2-01, M2-02, M2-04, M2-05, M2-06, M2-07 and M2-08 only new, empty columns, M2-03 both, M2-12 only the new setting, M2-13 a new table and a new setting, M2-18 only a new table, M2-19 only two new tables, M2-23 and M2-24 only a new table, M2-21 a new table, new empty columns and wider rules for two tables, M2-15, M2-17 and M2-25 new tables and new columns, M2-20 only a new column that is filled in for each role, and M2-11 and M2-14 only new columns with the default answers, so no data can be lost.
+3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 and M2-09 only add a new table, M2-01, M2-02, M2-04, M2-05, M2-06, M2-07 and M2-08 only new, empty columns, M2-03 both, M2-12 only the new setting, M2-13 a new table and a new setting, M2-18 only a new table, M2-19 only two new tables, M2-23 and M2-24 only a new table, M2-22 only a new setting and a new, empty column, M2-21 a new table, new empty columns and wider rules for two tables, M2-15, M2-17 and M2-25 new tables and new columns, M2-20 only a new column that is filled in for each role, and M2-11 and M2-14 only new columns with the default answers, so no data can be lost.
 4. M2-16: read the starting options in `migrations/00014_create_options.sql`. Wrong or missing ones can be changed later in the dashboard.
 5. M2-19: read the text that a candidate agrees to: "I agree to this profile, and I agree that Farhan Ahmed manages it for me." The spec had no text, so this one was written while building. To change it, tell the next session.
 
@@ -101,6 +102,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 5. M2-16: add a profession, rename it, hide it and show it again.
 6. M2-12: change the Mandatory limit from 5 to 7 and back to 5. Then try 21: it must be refused.
 7. M2-13: do the same with the photo limit (16 at first).
+8. M2-22: change the days before a consent reminder from 14 to 7 and back to 14. Then try 91: it must be refused.
 
 **When `ejaab-mobile` has the screens:**
 
@@ -130,6 +132,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 24. M2-20: as the candidate, open your representatives and make your father an Assistant. On his phone, the profile must open, but a change must be refused. Make him a Full manager and switch off "upload photos": he can change an answer, but not add a photo. Make him a Wali: he can only read, and the app shows no switches.
 25. M2-23: on a real phone, log in as the candidate and allow notifications. Let your representative change an answer: the phone must show "There is an update to your profile.", without a name. Log out and let them change another answer an hour later: the phone must stay silent, and an email must arrive.
 26. M2-21: as the candidate, add an Assistant and send the link to a second phone. Log in there with a new representative account, save a name and accept as "mother": the profile must not open yet, and the candidate must get a notification. Confirm: the profile must open. Open the history: both steps must be there. Add people until there are 3: a fourth must be refused. Remove the Assistant: their next tap must fail, and they must be notified.
+27. M2-22: set `consent_reminder_days` to 1. As a representative with a draft, make a link and don't open it. Keep the server running, or start it again later. At the first 10:00 (Pakistan time) that is more than 24 hours later, "A profile you manage is still waiting for the candidate." must arrive, and not again the next day. Then set it back to 14.
 
 **Before the API goes live:**
 
@@ -138,6 +141,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
+- M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has
 - Before real users: deleted accounts, and drafts that the candidate refused, are now kept 1 year, with their ID images (owner, 2026-12-27; it was 3 months). Ask the lawyer to check this together with OQ-007
 - Before real users: the lawyer's answer about consent for religious data (OQ-012), because M2-05 is built without a consent step
