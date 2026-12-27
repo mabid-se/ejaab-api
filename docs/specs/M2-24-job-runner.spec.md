@@ -1,6 +1,6 @@
 # M2-24: Scheduled-job runner
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -55,3 +55,20 @@ Log each run with the job's name, duration, and success or the cause of the fail
 | --- | --- | --- |
 | AC-1 to AC-8 | Local database, a fake clock, test jobs and a fake email service | `internal/jobs` |
 | Real use | The first real job, in M2-22 | By hand |
+
+Decided while building:
+
+- Each job has a fixed normal time (UTC), such as every day at 05:00, which is 10:00 in Pakistan. A new job first runs at its next normal time, not at once.
+- After the third failure, the next normal time gives three new tries: at once, after 5 minutes and after 15.
+- "One email a day" is for each job, and a day is a UTC day. If no Super Admin could be emailed, the next three failures try the email again.
+- A job can take at most 4 minutes, and then it counts as failed. The other jobs wait for it, and Neon can close a transaction that is idle for 5 minutes. A job with more work must do it in parts.
+- The list of jobs in `main.go` is empty until M2-22.
+
+Results (2026-12-28):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-8 | The runner was empty: no job ran | pass |
+| The real clock: a job that is due a minute later | Checked once by hand | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | The first real job, in M2-22 | not yet run |

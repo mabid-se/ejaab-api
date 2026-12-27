@@ -47,6 +47,16 @@ func (r Resend) SendConsentLink(ctx context.Context, to, representative, link st
 			"If you don't know this person, open the link and refuse.")
 }
 
+// SendJobAlert tells an admin that a scheduled job keeps failing. It never has the error,
+// because that can hold personal data.
+func (r Resend) SendJobAlert(ctx context.Context, to, job string) error {
+	return r.send(ctx, to, "A scheduled job keeps failing",
+		"The scheduled job \""+job+"\" failed three times in a row. "+
+			"The cause is in the server log.\n\n"+
+			"The server tries it again at its next normal time. "+
+			"You get this email at most once a day until it works.")
+}
+
 // send emails one person.
 func (r Resend) send(ctx context.Context, to, subject, text string) error {
 	res, err := postJSON(ctx, r.URL, r.APIKey, map[string]any{

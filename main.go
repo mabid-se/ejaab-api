@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
@@ -20,6 +21,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/config"
 	"github.com/mabid-se/ejaab-api/internal/health"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/jobs"
 	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/options"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
@@ -151,6 +153,10 @@ func main() {
 	wa := whatsapp.Service{
 		Pool: pool, Number: config.WhatsAppNumber, AppSecret: cfg.WhatsAppAppSecret, VerifyToken: cfg.WhatsAppVerifyToken,
 	}
+
+	// The scheduled jobs run next to the server, in the same program. M2-22 adds the
+	// first one to the list.
+	go jobs.Runner{Pool: pool, Email: login.Email, Jobs: []jobs.Job{}, Now: time.Now}.Start(context.Background())
 
 	log.Printf("API running on http://localhost:%s", cfg.Port)
 

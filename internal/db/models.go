@@ -159,6 +159,14 @@ type IdentityFile struct {
 	CreatedAt       pgtype.Timestamptz
 }
 
+type Job struct {
+	Name        string
+	NextRun     pgtype.Timestamptz
+	Failures    int32
+	LastSuccess pgtype.Timestamptz
+	LastAlert   pgtype.Timestamptz
+}
+
 type Link struct {
 	ID                   pgtype.UUID
 	Kind                 string
