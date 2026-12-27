@@ -141,6 +141,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
+- M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has
 - Before real users: deleted accounts, and drafts that the candidate refused, are now kept 1 year, with their ID images (owner, 2026-12-27; it was 3 months). Ask the lawyer to check this together with OQ-007
