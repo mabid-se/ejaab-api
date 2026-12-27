@@ -110,6 +110,11 @@ type Candidate struct {
 	LivingArrangement         pgtype.Text
 	Relocation                pgtype.Text
 	RelocationCountries       []string
+	CareerPlan                pgtype.Text
+	PartnerCareer             pgtype.Text
+	MarriageTimeline          pgtype.Text
+	Revert                    pgtype.Bool
+	Smoking                   pgtype.Text
 }
 
 type CandidateLanguage struct {

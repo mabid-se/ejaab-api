@@ -50,6 +50,7 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			"religion":                 readReligion(candidate),
 			"maritalStatusAndChildren": readMaritalStatusAndChildren(candidate),
 			"familyAndRelocation":      readFamilyAndRelocation(candidate),
+			"careerAndLifestyle":       readCareerAndLifestyle(candidate),
 			"missing":                  missing(candidate),
 		})
 	}

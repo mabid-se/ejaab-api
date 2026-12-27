@@ -124,6 +124,7 @@ func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
 		{"PUT", "/api/v1/profile/religion"},
 		{"PUT", "/api/v1/profile/marital-status-and-children"},
 		{"PUT", "/api/v1/profile/family-and-relocation"},
+		{"PUT", "/api/v1/profile/career-and-lifestyle"},
 	} {
 		rec := httptest.NewRecorder()
 

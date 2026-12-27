@@ -71,3 +71,8 @@ WHERE id = $1;
 UPDATE candidates
 SET family_role = $2, living_arrangement = $3, relocation = $4, relocation_countries = $5
 WHERE id = $1;
+
+-- name: SaveCareerAndLifestyle :exec
+UPDATE candidates
+SET career_plan = $2, partner_career = $3, marriage_timeline = $4, revert = $5, smoking = $6
+WHERE id = $1;

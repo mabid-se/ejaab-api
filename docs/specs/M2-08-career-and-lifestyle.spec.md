@@ -1,6 +1,6 @@
 # M2-08: Career, timeline, revert and smoking
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -62,3 +62,20 @@ Log the cause of a `500`. Never log an answer.
 | AC-1 to AC-4 | HTTP with the local database | `internal/profiles` |
 | AC-5 | Read through `openapi.yaml` | By hand |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- A `revert` that is not `true`, `false` or empty gets the general `400` "The request could not be read.", like the yes/no answers in M2-06.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | The endpoint did not exist (`404`) | pass |
+| AC-2 | Passed at once with the code for AC-1 | pass |
+| AC-3 | A wrong answer gave `500` | pass |
+| AC-4 | Passed at once: every save replaces the whole section | pass |
+| AC-5 | Searched `openapi.yaml`, the profile code and the migrations: no such field | pass |
+| Only a logged-in candidate | Passed at once: every section shares this check | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |
