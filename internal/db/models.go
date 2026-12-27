@@ -131,6 +131,16 @@ type CandidateLanguage struct {
 	Level       string
 }
 
+type Consent struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	AccountID        pgtype.UUID
+	RepresentativeID pgtype.UUID
+	Relationship     string
+	ConsentText      string
+	CreatedAt        pgtype.Timestamptz
+}
+
 type FieldVisibility struct {
 	CandidateID pgtype.UUID
 	Field       string
@@ -146,6 +156,16 @@ type IdentityFile struct {
 	SelfieFile      pgtype.UUID
 	SentAt          []pgtype.Timestamptz
 	CreatedAt       pgtype.Timestamptz
+}
+
+type Link struct {
+	ID          pgtype.UUID
+	Kind        string
+	CandidateID pgtype.UUID
+	TokenHash   []byte
+	CreatedAt   pgtype.Timestamptz
+	ExpiresAt   pgtype.Timestamptz
+	UsedAt      pgtype.Timestamptz
 }
 
 type LoginCode struct {

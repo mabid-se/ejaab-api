@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"slices"
@@ -41,15 +42,27 @@ const (
 )
 
 // changeAsRepresentative runs a change by a representative and answers with this
-// status, or says what is wrong. The account is locked, so two changes by the same
-// person wait for each other. If change returns an error, nothing is saved.
+// status, or says what is wrong.
 func changeAsRepresentative(
 	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, status int,
 	change func(queries *db.Queries) error,
 ) {
-	err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
+	if err := asRepresentative(r.Context(), pool, accountID, change); err != nil {
+		writeChangeError(w, err)
+		return
+	}
+	w.WriteHeader(status)
+}
+
+// asRepresentative runs a change by a representative. The account is locked, so two
+// changes by the same person wait for each other. If change returns an error, nothing
+// is saved.
+func asRepresentative(
+	ctx context.Context, pool *pgxpool.Pool, accountID pgtype.UUID, change func(queries *db.Queries) error,
+) error {
+	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
-		accountType, err := queries.LockAccount(r.Context(), accountID)
+		accountType, err := queries.LockAccount(ctx, accountID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errAccountDeleted
 		}
@@ -61,17 +74,25 @@ func changeAsRepresentative(
 		}
 		return change(queries)
 	})
+}
+
+// writeChangeError answers when a change was refused or failed.
+func writeChangeError(w http.ResponseWriter, err error) {
 	// Go idea: errors.As looks for an error of this type, and copies it into notNow.
 	var notNow conflict
 	switch {
-	case err == nil:
-		w.WriteHeader(status)
 	case errors.As(err, &notNow):
 		httpx.WriteError(w, http.StatusConflict, string(notNow))
 	case errors.Is(err, errAccountDeleted):
 		auth.WriteLogInAgain(w)
+	case errors.Is(err, errLinkClosed):
+		httpx.WriteError(w, http.StatusGone, "This link no longer works. Please ask for a new one.")
+	case errors.Is(err, errNotAgreed):
+		httpx.WriteFieldError(w, "agreed", "Please agree first.")
+	case errors.Is(err, errTooManyLinks):
+		httpx.WriteError(w, http.StatusTooManyRequests, "Too many links today. Please try again tomorrow.")
 	default:
-		httpx.WriteServerError(w, "change by a representative not saved", err)
+		httpx.WriteServerError(w, "draft or link not changed", err)
 	}
 }
 
@@ -225,12 +246,17 @@ func CancelDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 			if err != nil {
 				return err
 			}
-			if err := queries.HideDraft(r.Context(), draft.ID); err != nil {
-				return err
-			}
-			return queries.EndLinks(r.Context(), draft.ID)
+			return hideDraft(r.Context(), queries, draft.ID)
 		})
 	}
+}
+
+// hideDraft hides a draft that was cancelled or refused, and ends the access to it.
+func hideDraft(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID) error {
+	if err := queries.HideDraft(ctx, candidateID); err != nil {
+		return err
+	}
+	return queries.EndLinks(ctx, candidateID)
 }
 
 // lockDraft finds the draft of a representative. After the candidate has joined, it is
@@ -260,7 +286,7 @@ func readRepresentative(r *http.Request, queries *db.Queries, accountID pgtype.U
 	if own.Role.Valid {
 		candidate = map[string]any{
 			"firstName": own.CandidateFirstName, "relationship": own.Relationship, "role": own.Role,
-			"consentStatus": "waiting", // M2-19 adds the other ones
+			"consentStatus": profiles.ConsentStatus(own.Joined, own.Agreed, own.HasSelfie),
 		}
 	}
 	return map[string]any{"firstName": own.FirstName, "lastName": own.LastName, "candidate": candidate}, nil

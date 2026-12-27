@@ -71,15 +71,12 @@ func (a *app) expectCount(t *testing.T, want int, sql string) {
 	}
 }
 
-// joins makes Ali agree to his draft. M2-19 builds the real way.
-func (a *app) joins(t *testing.T, email string) (token string) {
+// joins makes Ali agree to the draft of this representative, with a new account.
+func (a *app) joins(t *testing.T, representative, email string) (token string) {
 	t.Helper()
 	token = a.signUp(t, email)
-	a.choose(t, token, "candidate")
-	if _, err := a.pool.Exec(t.Context(), `UPDATE candidates SET account_id = accounts.id FROM accounts
-		WHERE email = $1 AND candidates.deleted_at IS NULL`, email); err != nil {
-		t.Fatal(err)
-	}
+	link := a.link(t, representative)
+	expect(t, a.send("POST", acceptURL, token, agree(link)), http.StatusNoContent, "")
 	return token
 }
 
@@ -278,16 +275,16 @@ func TestAfterTheCandidateJoinedOnlyTheyCorrectOrDelete(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	farhan := a.withDraft(t, "farhan@example.com")
-	ali := a.joins(t, "ali@example.com")
+	ali := a.joins(t, farhan, "ali@example.com")
 
 	expect(t, a.send("DELETE", draftURL, farhan, ""), http.StatusConflict, onlyCandidateNow)
 	expect(t, a.send("PATCH", draftURL, farhan, `{"dateOfBirth":"1999-01-01"}`), http.StatusConflict, onlyCandidateNow)
 	expect(t, a.send("PATCH", draftURL, farhan, `{"relationship":"uncle"}`), http.StatusConflict, onlyCandidateNow)
 
-	a.expectAccount(t, ali, `{"dateOfBirth":"2001-03-15","gender":"male"}`, `"candidate"`)
-	a.expectRepresentative(t, farhan, aliAsSon)
+	a.expectJoined(t, ali, "2001-03-15")
+	a.expectRepresentative(t, farhan, strings.Replace(aliAsSon, "waiting", "selfie_needed", 1))
 	a.saveDetails(t, ali, "male", "2001-03-16")
-	a.expectAccount(t, ali, `{"dateOfBirth":"2001-03-16","gender":"male"}`, `"candidate"`)
+	a.expectJoined(t, ali, "2001-03-16")
 }
 
 func TestOnlyARepresentativeUsesTheseAddresses(t *testing.T) {

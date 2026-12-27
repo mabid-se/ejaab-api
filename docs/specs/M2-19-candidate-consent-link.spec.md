@@ -1,6 +1,6 @@
 # M2-19: Candidate consent link
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -73,3 +73,23 @@ Log why an email failed. Never log a link, token, name or email.
 | --- | --- | --- |
 | AC-1 to AC-10 | HTTP with the local database and a fake email service | `internal/accounts` |
 | Real use | Owner, with two phones or accounts, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- The spec had no text for the consent (AC-4). It is now: "I agree to this profile, and I agree that Farhan Ahmed manages it for me." It is in `openapi.yaml`, the app shows it, and the record keeps it with the name. The owner can change it in `internal/accounts/consent.go` and `openapi.yaml` together.
+- The limit of 5 links counts for the representative, so cancelling a draft and starting again gives no extra links.
+- If the email can't be sent, the new link is deleted, the old one still works, and the try doesn't count for the limit.
+- AC-8 also refuses every account that chose "representative", even without a name.
+- An account that is not a representative gets `409` "Only a representative can do this." when it asks for a link, as in M2-17.
+- M2-21 adds its kind to the `CHECK` on `links.kind`.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-10 | The endpoints were empty: `200` with nothing in it | pass |
+| `consentStatus` in the profile (AC-5) | `null` | pass |
+| Two people agree and one refuses at the same moment | The endpoints were empty | pass |
+| Text of the email | Written after the code, so it never failed | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

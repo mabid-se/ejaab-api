@@ -1825,7 +1825,8 @@ paths:
       summary: Make the consent link for the candidate
       description: >-
         For the representative of a draft. A new link replaces the old one. Share the
-        link from the phone, or send an email address and we email it too. (M2-19)
+        link from the phone, or send an email address and we email it too. If the email
+        can't be sent, the old link still works. (M2-19)
       security:
         - accessToken: []
       requestBody:
@@ -1851,7 +1852,9 @@ paths:
         "401":
           $ref: "#/components/responses/NotLoggedIn"
         "409":
-          description: There is no draft, or the candidate already joined
+          description: >-
+            There is no draft, or the candidate already joined. For an account that is not
+            a representative the message is "Only a representative can do this."
           content:
             application/json:
               schema:
@@ -1918,8 +1921,10 @@ paths:
       operationId: acceptLink
       summary: Agree to a link
       description: >-
-        For logged-in users. For kind consent, send "agreed": true: the profile
-        becomes the user's own, and the app then asks for the selfie. For kind
+        For logged-in users. For kind consent, show this text with the
+        representativeName from the link: "I agree to this profile, and I agree that
+        <name> manages it for me." We keep it as a record. Then send "agreed": true: the
+        profile becomes the user's own, and the app then asks for the selfie. For kind
         representative, send "relationship": the user then waits until the candidate
         confirms. (M2-19, M2-21)
       security:

@@ -81,7 +81,10 @@ func (q *Queries) EndLinks(ctx context.Context, candidateID pgtype.UUID) error {
 
 const getRepresentative = `-- name: GetRepresentative :one
 SELECT representatives.first_name, representatives.last_name, candidates.first_name AS candidate_first_name,
-    representative_links.relationship, representative_links.role
+    representative_links.relationship, representative_links.role,
+    (candidates.account_id IS NOT NULL)::boolean AS joined,
+    EXISTS (SELECT 1 FROM consents WHERE candidate_id = candidates.id) AS agreed,
+    EXISTS (SELECT 1 FROM identity_files WHERE candidate_id = candidates.id AND selfie_file IS NOT NULL) AS has_selfie
 FROM representatives
 LEFT JOIN representative_links
     ON representative_links.account_id = representatives.account_id AND representative_links.status = 'active'
@@ -95,6 +98,9 @@ type GetRepresentativeRow struct {
 	CandidateFirstName pgtype.Text
 	Relationship       pgtype.Text
 	Role               pgtype.Text
+	Joined             bool
+	Agreed             bool
+	HasSelfie          bool
 }
 
 // The name of a representative and the profile they manage. LEFT JOIN also returns a
@@ -108,6 +114,9 @@ func (q *Queries) GetRepresentative(ctx context.Context, accountID pgtype.UUID) 
 		&i.CandidateFirstName,
 		&i.Relationship,
 		&i.Role,
+		&i.Joined,
+		&i.Agreed,
+		&i.HasSelfie,
 	)
 	return i, err
 }

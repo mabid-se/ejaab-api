@@ -30,12 +30,27 @@ type Resend struct {
 // and is called as resend.SendLoginCode(...).
 func (r Resend) SendLoginCode(ctx context.Context, to, code string) error {
 	// The code is not in the subject, because phones show it on a locked screen.
+	return r.send(ctx, to, "Your login code",
+		"Your login code is "+code+". It works for 10 minutes.\n\n"+
+			"If you did not ask for this code, you can ignore this email. Never share the code with anyone.")
+}
+
+// SendConsentLink emails a candidate the link to the profile that a representative
+// made for them.
+func (r Resend) SendConsentLink(ctx context.Context, to, representative, link string) error {
+	// The subject doesn't say what it is about, because others may see a locked screen.
+	return r.send(ctx, to, "You have a message on Ejaab",
+		representative+" made a profile for you on Ejaab, the Muslim matrimonial app. "+
+			"Only the two of you can see it until you agree.\n\n"+
+			"Open this link on your phone to agree or refuse:\n"+link+"\n\n"+
+			"The link works for 14 days. Don't share it with anyone. "+
+			"If you don't know this person, open the link and refuse.")
+}
+
+// send emails one person.
+func (r Resend) send(ctx context.Context, to, subject, text string) error {
 	body, err := json.Marshal(map[string]any{
-		"from":    "Ejaab <" + r.From + ">",
-		"to":      []string{to},
-		"subject": "Your login code",
-		"text": "Your login code is " + code + ". It works for 10 minutes.\n\n" +
-			"If you did not ask for this code, you can ignore this email. Never share the code with anyone.",
+		"from": "Ejaab <" + r.From + ">", "to": []string{to}, "subject": subject, "text": text,
 	})
 	if err != nil {
 		return err

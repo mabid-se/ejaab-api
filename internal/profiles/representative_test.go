@@ -135,3 +135,23 @@ func TestTheCandidateAndTheRepresentativeShareOneProfile(t *testing.T) {
 	}
 	a.expectPart(t, ali, "missing", `["nationalities","city","maritalStatus","sect","photo"]`)
 }
+
+func TestTheProfileSaysWhereTheConsentStands(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	farhan := a.representative(t, "farhan")
+	a.expectPart(t, farhan, "consentStatus", `"waiting"`)
+
+	// Ali agrees with his link, which internal/accounts tests.
+	ali := a.signUp(t, "ali", "candidate")
+	a.exec(t, "UPDATE candidates SET account_id = accounts.id FROM accounts WHERE email = 'ali@example.com'")
+	a.exec(t, `INSERT INTO consents (candidate_id, account_id, representative_id, relationship, consent_text)
+		SELECT candidate_id, candidates.account_id, representative_links.account_id, 'father', 'I agree.'
+		FROM representative_links JOIN candidates ON candidates.id = candidate_id`)
+	a.expectPart(t, farhan, "consentStatus", `"selfie_needed"`)
+	a.expectPart(t, ali, "consentStatus", `"selfie_needed"`)
+
+	a.exec(t, "INSERT INTO identity_files (candidate_id, selfie_file) SELECT id, gen_random_uuid() FROM candidates")
+	a.expectPart(t, farhan, "consentStatus", `"complete"`)
+	a.expectPart(t, ali, "consentStatus", `"complete"`)
+}

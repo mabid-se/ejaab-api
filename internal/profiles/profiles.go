@@ -51,9 +51,24 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			"maritalStatusAndChildren": readMaritalStatusAndChildren(candidate),
 			"familyAndRelocation":      readFamilyAndRelocation(candidate),
 			"careerAndLifestyle":       readCareerAndLifestyle(candidate),
+			"consentStatus":            ConsentStatus(candidate.AccountID.Valid, profile.Agreed, profile.HasSelfie),
 			"missing":                  missing(candidate, profile.HasPhoto),
 		})
 	}
+}
+
+// ConsentStatus says whether the candidate still has to agree to a profile that a
+// representative made. joined means that the candidate has their own login.
+func ConsentStatus(joined, agreed, hasSelfie bool) string {
+	switch {
+	case !joined:
+		return "waiting"
+	case !agreed: // they made the profile themselves
+		return "not_needed"
+	case !hasSelfie:
+		return "selfie_needed"
+	}
+	return "complete"
 }
 
 // WriteNoProfile answers when an account has no candidate.

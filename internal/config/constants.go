@@ -7,3 +7,7 @@ package config
 // digits only. This one is made up and belongs to nobody. Until it is replaced, phone
 // verification is off. See docs/WHATSAPP_SETUP.md.
 const WhatsAppNumber = "15555550100"
+
+// LinkAddress is the first part of every one-time link. The token comes after it. The
+// app opens this address, or ejaab-web shows where to download the app.
+const LinkAddress = "https://ejaab.app/link/"

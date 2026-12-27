@@ -44,6 +44,37 @@ func TestLoginCodeIsSentThroughResend(t *testing.T) {
 	}
 }
 
+func TestTheConsentLinkIsSentThroughResend(t *testing.T) {
+	var got struct {
+		Subject, Text string
+		To            []string
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
+			t.Errorf("expected JSON, got %v", err)
+		}
+	}))
+	defer server.Close()
+
+	err := Resend{URL: server.URL}.SendConsentLink(t.Context(), "ali@example.com", "Farhan Ahmed", "https://ejaab.app/link/abc")
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.To) != 1 || got.To[0] != "ali@example.com" {
+		t.Errorf("wrong receiver: %v", got.To)
+	}
+	for _, part := range []string{"Farhan Ahmed", "https://ejaab.app/link/abc", "14 days"} {
+		if !strings.Contains(got.Text, part) {
+			t.Errorf("%q is missing from the email: %q", part, got.Text)
+		}
+	}
+	// Others may see the subject on a locked screen.
+	if got.Subject == "" || strings.Contains(got.Subject, "Farhan") || strings.Contains(got.Subject, "profile") {
+		t.Errorf("expected a subject that gives nothing away, got %q", got.Subject)
+	}
+}
+
 func TestARefusedEmailIsAnErrorWithoutPersonalData(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusUnauthorized)

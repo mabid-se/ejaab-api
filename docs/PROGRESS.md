@@ -41,12 +41,13 @@ Update this file at the end of every slice.
 - **M2-25:** WhatsApp phone verification. A candidate gets a link that opens WhatsApp with a ready message to us. When it arrives from their number within 30 minutes, the number is verified. Another number is not verified again. It is off until the owner sets it up. Not yet tried with the real WhatsApp.
 - **M2-17:** Representative draft. A representative saves their own name and makes a draft profile for one candidate, fills in every section, corrects mistakes and can cancel it. They never see or change the privacy settings or the phone number. After the candidate joins (M2-19), only the candidate can correct or delete it. Not yet tried on `ejaab-dev`.
 - **M2-18:** ID and selfie. A candidate chooses an ID document and sends its front and back, and a selfie. No user endpoint ever shows them again, and a new image deletes the old file for good. A representative can send the document but never the selfie. Not yet tried with the real R2.
+- **M2-19:** Candidate consent link. A representative gets a one-time link for the candidate, to share or have emailed, at most 5 a day. The candidate sees who made the profile and refuses without an account, or logs in and agrees: the profile is then theirs, and we keep a record of what they agreed to. The app sees whether consent and selfie are done. Not yet tried on `ejaab-dev`.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. M2-18 is on the branch `M2-18-IdAndSelfie`, and M2-19 starts from it.
+**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. M2-19 is on the branch `M2-19-CandidateConsentLink`, and M2-20 starts from it.
 
 1. M2-16 ✅ Option lists
 2. M2-01 ✅ Basic profile fields
@@ -66,7 +67,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 16. M2-25 ✅ WhatsApp phone verification
 17. M2-17 ✅ Representative draft
 18. M2-18 ✅ ID and selfie
-19. M2-19 Candidate consent link
+19. M2-19 ✅ Candidate consent link
 20. M2-20 Representative roles
 21. M2-23 Push notifications
 22. M2-21 Manage representatives
@@ -79,8 +80,9 @@ Each slice adds its steps here. None of them stops the building.
 
 1. M2-13 and M2-18: the owner did steps 1 to 4 of `docs/R2_SETUP.md` on 2026-12-27 (both EU buckets, the key and `.env`). Still to do: step 5, the test with a real photo and a made-up ID image. It can be done now, after `goose up`.
 2. M2-25: follow `docs/WHATSAPP_SETUP.md` to get a WhatsApp Business number, put it in `internal/config/constants.go` and add the two secrets to `.env`. Until then a made-up number is used and the feature is off. The test needs `goose up` first.
-3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 and M2-09 only add a new table, M2-01, M2-02, M2-04, M2-05, M2-06, M2-07 and M2-08 only new, empty columns, M2-03 both, M2-12 only the new setting, M2-13 a new table and a new setting, M2-18 only a new table, M2-15, M2-17 and M2-25 new tables and new columns, and M2-11 and M2-14 only new columns with the default answers, so no data can be lost.
+3. Every slice: run `goose up` once, after the last slice. It adds all the new tables to `ejaab-dev`. M2-16 and M2-09 only add a new table, M2-01, M2-02, M2-04, M2-05, M2-06, M2-07 and M2-08 only new, empty columns, M2-03 both, M2-12 only the new setting, M2-13 a new table and a new setting, M2-18 only a new table, M2-19 only two new tables, M2-15, M2-17 and M2-25 new tables and new columns, and M2-11 and M2-14 only new columns with the default answers, so no data can be lost.
 4. M2-16: read the starting options in `migrations/00014_create_options.sql`. Wrong or missing ones can be changed later in the dashboard.
+5. M2-19: read the text that a candidate agrees to: "I agree to this profile, and I agree that Farhan Ahmed manages it for me." The spec had no text, so this one was written while building. To change it, tell the next session.
 
 ## Test with the apps
 
@@ -120,6 +122,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 20. M2-25: after `docs/WHATSAPP_SETUP.md`, tap "Verify with WhatsApp", send the message and go back to the app: the number must be verified. Change it from Private to Open: it must stay verified. Change the number: it must not be verified.
 21. M2-17: as a representative, save your name and make a draft for your son. Fill in a section and add a photo, then open the privacy settings: it must be refused. Correct the date of birth, then cancel the draft: it must be gone, and you can start a new one.
 22. M2-18: choose "national ID card" and send the front, back and a selfie: all three must show as sent. Choose a driving licence from Pakistan: it must be refused. Change to a passport: the front and back must be gone, and the selfie must stay. Use made-up pictures. As a representative, try the selfie: it must be refused.
+23. M2-19: as a representative with a draft, make a link and send it to a second phone. Open it there: the first name, your name and your relationship must show before the login. Log in with a new account and agree: the profile must be there, and the app asks for the selfie. Open the link again: it must no longer work. Then make a new draft with another representative, send its link by email and refuse it: the draft must be gone.
 
 **Before the API goes live:**
 
@@ -131,5 +134,6 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has
 - Before real users: deleted accounts, and drafts that the candidate refused, are now kept 1 year, with their ID images (owner, 2026-12-27; it was 3 months). Ask the lawyer to check this together with OQ-007
 - Before real users: the lawyer's answer about consent for religious data (OQ-012), because M2-05 is built without a consent step
+- Before real users: ask the lawyer to check the consent text of M2-19 too, together with OQ-012
 - M8: if hosting puts another server in front of the API, change how the internet address is read, or all users share one login limit and every event gets a wrong location. The live server also needs the location file (`docs/LOCATION_SETUP.md`), updated from time to time
 - Before real users: Resend keeps its email logs, with email addresses, in the US, but NFR-SEC-034 says EU hosting. Decide whether to accept this (owner, with the lawyer)

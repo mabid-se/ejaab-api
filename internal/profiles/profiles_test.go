@@ -201,6 +201,8 @@ func TestANewProfileHasOnlyTheCountryFromSignUp(t *testing.T) {
 		`"lastName":null,"nationalities":[],"origin":null}`)
 	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","maritalStatus","sect","photo"]`)
 
+	a.expectPart(t, hafsa, "consentStatus", `"not_needed"`)
+
 	a.exec(t, "UPDATE accounts SET country = NULL")
 	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","country","city","maritalStatus","sect","photo"]`)
 }

@@ -13,6 +13,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 )
 
@@ -22,6 +23,7 @@ const testSecret = "fake-secret-that-is-32-characters"
 type app struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
+	email   *fakeEmail
 }
 
 func newApp(t *testing.T) *app {
@@ -38,7 +40,13 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("POST /api/v1/representative/candidate", login.ForUser(CreateDraft(pool)))
 	mux.HandleFunc("PATCH /api/v1/representative/candidate", login.ForUser(CorrectDraft(pool)))
 	mux.HandleFunc("DELETE /api/v1/representative/candidate", login.ForUser(CancelDraft(pool)))
-	return &app{handler: httpx.Wrap(mux), pool: pool}
+	email := newFakeEmail(t)
+	mux.HandleFunc("POST /api/v1/representative/consent-link",
+		login.ForUser(CreateConsentLink(pool, notify.Resend{URL: email.url, From: "login@example.com"})))
+	mux.HandleFunc("POST /api/v1/links/view", ViewLink(pool))
+	mux.HandleFunc("POST /api/v1/links/accept", login.ForUser(AcceptLink(pool)))
+	mux.HandleFunc("POST /api/v1/links/decline", DeclineLink(pool))
+	return &app{handler: httpx.Wrap(mux), pool: pool, email: email}
 }
 
 // signUp creates an account and returns an access token for it.

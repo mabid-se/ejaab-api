@@ -95,8 +95,10 @@ func TestLoginAddressesAreConnected(t *testing.T) {
 	}
 }
 
-func TestSessionAddressesAreConnected(t *testing.T) {
-	for _, address := range []string{"/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/admin/auth/logout"} {
+func TestAddressesWithATokenInTheRequestAreConnected(t *testing.T) {
+	for _, address := range []string{
+		"/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/admin/auth/logout", "/api/v1/links/view", "/api/v1/links/decline",
+	} {
 		rec := httptest.NewRecorder()
 
 		newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, storage.Bucket{}, whatsapp.Service{}, false).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
@@ -133,6 +135,8 @@ func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
 		{"POST", "/api/v1/representative/candidate"},
 		{"PATCH", "/api/v1/representative/candidate"},
 		{"DELETE", "/api/v1/representative/candidate"},
+		{"POST", "/api/v1/representative/consent-link"},
+		{"POST", "/api/v1/links/accept"},
 		{"GET", "/api/v1/identity"},
 		{"PUT", "/api/v1/identity/document"},
 		{"PUT", "/api/v1/identity/images/selfie"},

@@ -3,7 +3,9 @@
 -- finds it in the same way. LEFT JOIN also returns a draft, which has no owner yet, and
 -- a candidate who has not chosen a city yet.
 SELECT sqlc.embed(candidates), owners.country AS sign_up_country, cities.name AS city_name,
-    EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo
+    EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo,
+    EXISTS (SELECT 1 FROM consents WHERE candidate_id = candidates.id) AS agreed,
+    EXISTS (SELECT 1 FROM identity_files WHERE candidate_id = candidates.id AND selfie_file IS NOT NULL) AS has_selfie
 FROM accounts AS users
 LEFT JOIN representative_links AS links ON links.account_id = users.id AND links.status = 'active'
 JOIN candidates ON candidates.account_id = users.id OR candidates.id = links.candidate_id
