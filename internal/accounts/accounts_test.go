@@ -46,6 +46,8 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("POST /api/v1/links/view", ViewLink(pool))
 	mux.HandleFunc("POST /api/v1/links/accept", login.ForUser(AcceptLink(pool)))
 	mux.HandleFunc("POST /api/v1/links/decline", DeclineLink(pool))
+	mux.HandleFunc("PUT /api/v1/push-token", login.ForUser(SetPushToken(pool)))
+	mux.HandleFunc("POST /api/v1/auth/logout", login.Logout)
 	mux.HandleFunc("GET /api/v1/profile/representatives", login.ForUser(ListRepresentatives(pool)))
 	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(ChangeRepresentative(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool, email: email}

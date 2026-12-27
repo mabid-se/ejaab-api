@@ -215,6 +215,12 @@ type Preference struct {
 	Maximum        pgtype.Int4
 }
 
+type PushToken struct {
+	Token     string
+	SessionID pgtype.UUID
+	CreatedAt pgtype.Timestamptz
+}
+
 type Representative struct {
 	AccountID pgtype.UUID
 	FirstName string

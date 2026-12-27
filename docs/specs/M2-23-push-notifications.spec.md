@@ -1,6 +1,6 @@
 # M2-23: Basic push notifications
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -63,3 +63,23 @@ Log Expo's short error code and the type of notification. Never log a push token
 | --- | --- | --- |
 | AC-1 to AC-8 | Local database, fake Expo and fake email service | `internal/notify`, `internal/accounts` |
 | Real phone | Owner, from `ejaab-mobile`, on a real phone | By hand |
+
+Decided while building:
+
+- A login has one phone. If the app sends a new `pushToken` for the same login, it replaces the old one.
+- If Expo no longer knows any of the user's phones, the user has no phone, so the email is sent.
+- If Expo is down or refuses the request, there is no email: it is only logged.
+- The fixed list has the four texts of M2-21 and M2-22. The email has the subject "You have a message on Ejaab".
+- `main.go` only connects the endpoint. M2-21 connects the sending, with its first notification.
+- Notifications are sent without a sound, because the spec doesn't ask for one.
+- At most 100 phones of one user are notified, because Expo accepts 100 in one request.
+
+Results (2026-12-28):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-4 | The endpoint was empty: `200`, and nobody was notified | pass |
+| AC-5 to AC-8 | Sending was empty: no notification, email or log line | pass |
+| Error table | `200` instead of `400`, `401` and `500` | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real phone | Owner, from `ejaab-mobile`, after M2-21 | not yet run |

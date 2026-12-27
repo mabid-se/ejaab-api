@@ -1,4 +1,4 @@
-// Package notify sends messages to users. For now that is only email.
+// Package notify sends messages to users, by email and on their phones.
 package notify
 
 import (
@@ -13,8 +13,8 @@ import (
 // ResendURL is where Resend accepts emails.
 const ResendURL = "https://api.resend.com/emails"
 
-// client gives up after 10 seconds, so a silent email service can't keep the
-// user waiting.
+// client gives up after 10 seconds, so a silent service can't keep the user
+// waiting.
 var client = &http.Client{Timeout: 10 * time.Second}
 
 // Resend is our email service.
@@ -49,20 +49,9 @@ func (r Resend) SendConsentLink(ctx context.Context, to, representative, link st
 
 // send emails one person.
 func (r Resend) send(ctx context.Context, to, subject, text string) error {
-	body, err := json.Marshal(map[string]any{
+	res, err := postJSON(ctx, r.URL, r.APIKey, map[string]any{
 		"from": "Ejaab <" + r.From + ">", "to": []string{to}, "subject": subject, "text": text,
 	})
-	if err != nil {
-		return err
-	}
-	req, err := http.NewRequestWithContext(ctx, "POST", r.URL, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+r.APIKey)
-	req.Header.Set("Content-Type", "application/json")
-
-	res, err := client.Do(req)
 	if err != nil {
 		return err
 	}
@@ -75,4 +64,22 @@ func (r Resend) send(ctx context.Context, to, subject, text string) error {
 		return fmt.Errorf("resend answered %d %q", res.StatusCode, reason.Name)
 	}
 	return nil
+}
+
+// postJSON sends body to another service. Without a key, the request has no login. The
+// caller must close the body of the response.
+func postJSON(ctx context.Context, url, key string, body any) (*http.Response, error) {
+	text, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(text))
+	if err != nil {
+		return nil, err
+	}
+	if key != "" {
+		req.Header.Set("Authorization", "Bearer "+key)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	return client.Do(req)
 }
