@@ -2085,8 +2085,9 @@ paths:
           $ref: "#/components/responses/OnlyCandidate"
         "409":
           description: >-
-            There are already 3, counting open links and people who wait, or there is no
-            profile yet ("There is no profile yet.")
+            There are already 3, counting open links and people who wait. Or the candidate
+            has no name yet ("Please add your own name first.") or no profile yet ("There is
+            no profile yet.")
           content:
             application/json:
               schema:
@@ -2160,8 +2161,8 @@ paths:
       operationId: removeRepresentative
       summary: Remove a representative
       description: >-
-        Only for the candidate, never for a representative. Counts at once. Also
-        cancels an open link or a waiting person. (M2-21)
+        Only for the candidate, never for a representative. Counts at once, and the
+        person is notified. Also cancels an open link or a waiting person. (M2-21)
       security:
         - accessToken: []
       responses:
@@ -2218,7 +2219,9 @@ paths:
                 message: Representative not found.
                 errors: []
         "409":
-          description: This person is not waiting
+          description: >-
+            This person is not waiting, or there is no profile yet ("There is no profile
+            yet.")
           content:
             application/json:
               schema:
@@ -2235,7 +2238,7 @@ paths:
       summary: See who changed what
       description: >-
         For the candidate and active representatives. Newest first, 50 on each page.
-        (M2-21)
+        Changes to privacy settings and the phone number are not in it. (M2-21)
       security:
         - accessToken: []
       parameters:
@@ -4005,6 +4008,7 @@ components:
           required: [name, isCandidate]
           properties:
             name:
+              description: Empty for a candidate who has not saved their name yet
               type: string
               example: Farhan Ahmed
             isCandidate:
@@ -4023,7 +4027,10 @@ components:
             - representative_removed
             - role_changed
         fields:
-          description: Which answers changed, without the old and new values
+          description: >-
+            Which answers changed, without the old and new values. The names are those in
+            GET /api/v1/profile (dateOfBirth for the age), or for preferences_changed the
+            field of the preference. Empty for the other actions
           type: array
           items:
             type: string

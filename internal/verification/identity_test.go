@@ -16,6 +16,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
+	"github.com/mabid-se/ejaab-api/internal/testnotify"
 	"github.com/mabid-se/ejaab-api/internal/testr2"
 )
 
@@ -43,6 +44,7 @@ type app struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
 	r2      *testr2.Fake
+	notices testnotify.Fake
 }
 
 func newApp(t *testing.T) *app {
@@ -55,11 +57,12 @@ func newAppWith(t *testing.T, r2 *testr2.Fake, bucket storage.Bucket) *app {
 	t.Helper()
 	pool := testdb.New(t)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
+	notifier, notices := testnotify.New(t, pool)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/identity", login.ForUser(GetIdentity(pool)))
-	mux.HandleFunc("PUT /api/v1/identity/document", login.ForUser(SetDocument(pool, bucket)))
-	mux.HandleFunc("PUT /api/v1/identity/images/{kind}", login.ForUser(SetImage(pool, bucket)))
-	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2}
+	mux.HandleFunc("PUT /api/v1/identity/document", login.ForUser(SetDocument(notifier, bucket)))
+	mux.HandleFunc("PUT /api/v1/identity/images/{kind}", login.ForUser(SetImage(notifier, bucket)))
+	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2, notices: notices}
 }
 
 // query runs SQL that returns one text.
@@ -472,4 +475,32 @@ func TestOnlyALoggedInCandidateOrTheirRepresentativeHasAnIdentity(t *testing.T) 
 	if n := len(a.r2.Files()); n != 0 {
 		t.Errorf("expected no stored files, got %d", n)
 	}
+}
+
+func TestTheHistorySaysWhoChangedTheIDDocument(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	farhan := a.farhan(t)
+	ali := a.signUp(t, "ali", "candidate")
+	a.exec(t, "UPDATE candidates SET account_id = accounts.id FROM accounts WHERE email = 'ali@example.com'")
+	small := testr2.Picture(t, 400, 400)
+	expectHistory := func(want string) {
+		t.Helper()
+		if got := a.query(t, `SELECT coalesce(string_agg(split_part(email, '@', 1) || ' ' || action || fields::text, ', ' ORDER BY profile_history.created_at), '')
+			FROM profile_history JOIN accounts ON accounts.id = account_id`); got != want {
+			t.Errorf("expected the history %q, got %q", want, got)
+		}
+	}
+
+	a.save(t, documentURL, ali, idCard)
+	a.notices.Expect(t) // he did it himself
+	a.save(t, imagesURL+"front", farhan, small)
+	a.notices.Expect(t, "ali@example.com: There is an update to your profile.")
+	expectHistory("ali id_document_changed{}, farhan id_document_changed{}")
+
+	a.save(t, documentURL, farhan, idCard)    // the same one
+	a.save(t, imagesURL+"selfie", ali, small) // not part of the document
+	expect(t, a.send("PUT", imagesURL+"back", farhan, "no picture"), http.StatusBadRequest,
+		`{"errors":[{"field":"image","message":"Please take the picture again."}],"message":"Please check the details you entered.","statusCode":400}`)
+	expectHistory("ali id_document_changed{}, farhan id_document_changed{}")
 }

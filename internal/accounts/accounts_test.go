@@ -14,7 +14,9 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/notify"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
+	"github.com/mabid-se/ejaab-api/internal/testnotify"
 )
 
 const testSecret = "fake-secret-that-is-32-characters"
@@ -24,12 +26,14 @@ type app struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
 	email   *fakeEmail
+	notices testnotify.Fake
 }
 
 func newApp(t *testing.T) *app {
 	t.Helper()
 	pool := testdb.New(t)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
+	notifier, notices := testnotify.New(t, pool)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/v1/account", login.ForUser(Get(pool)))
 	mux.HandleFunc("PUT /api/v1/account/type", login.ForUser(SetType(pool)))
@@ -44,13 +48,19 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("POST /api/v1/representative/consent-link",
 		login.ForUser(CreateConsentLink(pool, notify.Resend{URL: email.url, From: "login@example.com"})))
 	mux.HandleFunc("POST /api/v1/links/view", ViewLink(pool))
-	mux.HandleFunc("POST /api/v1/links/accept", login.ForUser(AcceptLink(pool)))
+	mux.HandleFunc("POST /api/v1/links/accept", login.ForUser(AcceptLink(notifier)))
 	mux.HandleFunc("POST /api/v1/links/decline", DeclineLink(pool))
 	mux.HandleFunc("PUT /api/v1/push-token", login.ForUser(SetPushToken(pool)))
 	mux.HandleFunc("POST /api/v1/auth/logout", login.Logout)
 	mux.HandleFunc("GET /api/v1/profile/representatives", login.ForUser(ListRepresentatives(pool)))
-	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(ChangeRepresentative(pool)))
-	return &app{handler: httpx.Wrap(mux), pool: pool, email: email}
+	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(ChangeRepresentative(notifier)))
+	mux.HandleFunc("POST /api/v1/profile/representatives", login.ForUser(InviteRepresentative(notifier)))
+	mux.HandleFunc("POST /api/v1/profile/representatives/{id}/confirm", login.ForUser(ConfirmRepresentative(notifier)))
+	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(RemoveRepresentative(notifier)))
+	mux.HandleFunc("GET /api/v1/profile", login.ForUser(profiles.Get(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/texts", login.ForUser(profiles.SetTexts(notifier)))
+	mux.HandleFunc("GET /api/v1/profile/history", login.ForUser(profiles.GetHistory(pool)))
+	return &app{handler: httpx.Wrap(mux), pool: pool, email: email, notices: notices}
 }
 
 // signUp creates an account and returns an access token for it.

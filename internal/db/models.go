@@ -123,6 +123,7 @@ type Candidate struct {
 	PhoneVisibility           pgtype.Text
 	PhoneVerifiedAt           pgtype.Timestamptz
 	DeletedAt                 pgtype.Timestamptz
+	ChangesNotifiedAt         pgtype.Timestamptz
 }
 
 type CandidateLanguage struct {
@@ -159,13 +160,14 @@ type IdentityFile struct {
 }
 
 type Link struct {
-	ID          pgtype.UUID
-	Kind        string
-	CandidateID pgtype.UUID
-	TokenHash   []byte
-	CreatedAt   pgtype.Timestamptz
-	ExpiresAt   pgtype.Timestamptz
-	UsedAt      pgtype.Timestamptz
+	ID                   pgtype.UUID
+	Kind                 string
+	CandidateID          pgtype.UUID
+	TokenHash            []byte
+	CreatedAt            pgtype.Timestamptz
+	ExpiresAt            pgtype.Timestamptz
+	UsedAt               pgtype.Timestamptz
+	RepresentativeLinkID pgtype.UUID
 }
 
 type LoginCode struct {
@@ -215,6 +217,15 @@ type Preference struct {
 	Maximum        pgtype.Int4
 }
 
+type ProfileHistory struct {
+	ID          pgtype.UUID
+	CandidateID pgtype.UUID
+	AccountID   pgtype.UUID
+	Action      string
+	Fields      []string
+	CreatedAt   pgtype.Timestamptz
+}
+
 type PushToken struct {
 	Token     string
 	SessionID pgtype.UUID
@@ -232,7 +243,7 @@ type RepresentativeLink struct {
 	ID           pgtype.UUID
 	CandidateID  pgtype.UUID
 	AccountID    pgtype.UUID
-	Relationship string
+	Relationship pgtype.Text
 	Role         string
 	Status       string
 	CreatedAt    pgtype.Timestamptz

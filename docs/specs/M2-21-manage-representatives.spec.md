@@ -1,6 +1,6 @@
 # M2-21: Manage representatives
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -76,3 +76,25 @@ Log the cause of a `500`. Never log a name, link or changed field.
 | AC-1 to AC-6, AC-9 | HTTP with the local database, fake Expo and email | `internal/accounts` |
 | AC-7, AC-8, AC-10 | HTTP, over all profile sections | `internal/profiles` |
 | Real use | Owner, with two accounts, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- The candidate also needs a first name before they invite someone ("Please add your own name first."), because whoever opens the link must see who asks.
+- A link that is over 14 days old disappears from the list and no longer counts for the 3.
+- Someone who waits can't make a draft or accept another link, until they are removed.
+- Someone who waits is also notified when they are removed. Confirming and changing a role send no notification, because the spec doesn't ask for it.
+- "One notification an hour": a change within an hour of the last notification is only in the history. Nothing is sent later for it.
+- The history starts with the draft, and also has corrections of the gender and date of birth. A new selfie is not in it.
+- An entry about a representative doesn't say which one, because the contract has no place for it.
+- The name in an entry is the person's name of today. It is empty for a candidate who has not saved a name yet.
+- A new row in `profile_history` could make two changes by the same person block each other. The lock on the account is now a lighter one, which prevents that.
+
+Results (2026-12-28):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-6 | The endpoints were empty: `200` with nothing in it | pass |
+| AC-7 to AC-10 | Nothing was recorded, and nobody was notified | pass |
+| Two changes by the same person at the same moment | With the old lock: `500` | pass |
+| Migration | Up, down and up again on a local database, also with old rows | pass |
+| Real use | Owner, with two accounts, from `ejaab-mobile` | not yet run |

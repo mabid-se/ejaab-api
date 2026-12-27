@@ -30,9 +30,11 @@ WHERE candidates.id = preferences.candidate_id AND candidates.id = $1
     AND preferences.field = CASE candidates.gender WHEN 'male' THEN 'beard' ELSE 'hijab' END;
 
 -- name: LockAccount :one
--- FOR UPDATE makes any other request that locks this account wait until this
--- transaction ends, so the type can't change while details are being saved.
-SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE;
+-- FOR NO KEY UPDATE makes any other request that locks this account wait until this
+-- transaction ends, so the type can't change while details are being saved. Unlike FOR
+-- UPDATE, it lets profile_history point to the account meanwhile. Otherwise two changes
+-- by the same person could wait for each other forever.
+SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE;
 
 -- name: HasDetails :one
 -- Whether the user saved details as a candidate, or their name as a representative.

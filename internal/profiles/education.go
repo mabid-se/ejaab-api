@@ -13,6 +13,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 )
 
 // readEducationAndWork is the education and work section as the apps see it.
@@ -36,14 +37,14 @@ func readEducationAndWork(ctx context.Context, pool *pgxpool.Pool, candidate db.
 }
 
 // SetEducationAndWork answers PUT /api/v1/profile/education-and-work.
-func SetEducationAndWork(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func SetEducationAndWork(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		// An answer that is left out or null becomes "" here.
 		var body struct{ EducationLevelID, FieldOfStudyID, ProfessionID, JobTitle string }
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveAnswers(w, r, notifier, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			level, err := optionalOption(ctx, tx, "education_level", "educationLevelId", body.EducationLevelID, candidate.EducationLevelID)
 			if err != nil {
 				return err

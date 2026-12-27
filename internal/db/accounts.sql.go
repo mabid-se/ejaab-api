@@ -54,11 +54,13 @@ func (q *Queries) HasDetails(ctx context.Context, accountID pgtype.UUID) (bool, 
 }
 
 const lockAccount = `-- name: LockAccount :one
-SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL FOR UPDATE
+SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE
 `
 
-// FOR UPDATE makes any other request that locks this account wait until this
-// transaction ends, so the type can't change while details are being saved.
+// FOR NO KEY UPDATE makes any other request that locks this account wait until this
+// transaction ends, so the type can't change while details are being saved. Unlike FOR
+// UPDATE, it lets profile_history point to the account meanwhile. Otherwise two changes
+// by the same person could wait for each other forever.
 func (q *Queries) LockAccount(ctx context.Context, id pgtype.UUID) (pgtype.Text, error) {
 	row := q.db.QueryRow(ctx, lockAccount, id)
 	var type_ pgtype.Text

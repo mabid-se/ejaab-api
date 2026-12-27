@@ -3,16 +3,17 @@ INSERT INTO representatives (account_id, first_name, last_name) VALUES ($1, $2, 
 ON CONFLICT (account_id) DO UPDATE SET first_name = excluded.first_name, last_name = excluded.last_name;
 
 -- name: GetRepresentative :one
--- The name of a representative and the profile they manage. LEFT JOIN also returns a
--- representative without a profile, and then its columns are empty.
+-- The name of a representative and the profile they manage or wait for. LEFT JOIN also
+-- returns a representative without a profile, and then its columns are empty.
 SELECT representatives.first_name, representatives.last_name, candidates.first_name AS candidate_first_name,
     representative_links.relationship, representative_links.role, representative_links.permissions,
+    representative_links.status,
     (candidates.account_id IS NOT NULL)::boolean AS joined,
     EXISTS (SELECT 1 FROM consents WHERE candidate_id = candidates.id) AS agreed,
     EXISTS (SELECT 1 FROM identity_files WHERE candidate_id = candidates.id AND selfie_file IS NOT NULL) AS has_selfie
 FROM representatives
 LEFT JOIN representative_links
-    ON representative_links.account_id = representatives.account_id AND representative_links.status = 'active'
+    ON representative_links.account_id = representatives.account_id AND representative_links.status IN ('waiting', 'active')
 LEFT JOIN candidates ON candidates.id = representative_links.candidate_id
 WHERE representatives.account_id = $1;
 

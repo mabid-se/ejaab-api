@@ -7,10 +7,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 )
 
 // readReligion is the religion section as the apps see it.
@@ -39,7 +39,7 @@ var movements = map[string][]string{
 }
 
 // SetReligion answers PUT /api/v1/profile/religion.
-func SetReligion(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func SetReligion(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		// An answer that is left out or null becomes "" here. Beard is a pointer,
 		// so that no answer (nil) is not the same as false.
@@ -50,7 +50,7 @@ func SetReligion(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveAnswers(w, r, notifier, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			var hijabAnswers []string // stays empty for a man, so any answer is refused
 			if candidate.Gender == "female" {
 				hijabAnswers = hijabs

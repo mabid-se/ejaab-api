@@ -12,6 +12,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 )
 
 // readLanguagesAndHeight is the languages and height section as the apps see it.
@@ -32,7 +33,7 @@ func readLanguagesAndHeight(ctx context.Context, pool *pgxpool.Pool, candidate d
 var languageLevels = []string{"basic", "conversational", "fluent", "native"}
 
 // SetLanguagesAndHeight answers PUT /api/v1/profile/languages-and-height.
-func SetLanguagesAndHeight(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func SetLanguagesAndHeight(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		var body struct {
 			Languages []struct{ LanguageID, Level string }
@@ -43,7 +44,7 @@ func SetLanguagesAndHeight(pool *pgxpool.Pool) func(w http.ResponseWriter, r *ht
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveAnswers(w, r, notifier, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			var height pgtype.Int4 // saved as NULL until it gets a value
 			if body.HeightCm != nil {
 				cm := *body.HeightCm

@@ -42,7 +42,7 @@ func (a *app) representativeURL(t *testing.T, candidate string) string {
 // farhanAs is Farhan in the answers to Ali.
 func farhanAs(url, role, permissions string) string {
 	return `{"id":"` + strings.TrimPrefix(url, rolesURL+"/") + `","name":"Farhan Ahmed","permissions":` + permissions +
-		`,"relationship":"father","role":"` + role + `"}`
+		`,"relationship":"father","role":"` + role + `","status":"active"}`
 }
 
 // expectRole checks what Ali sees, and what Farhan's own account says.

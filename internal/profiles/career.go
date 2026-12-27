@@ -6,10 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 )
 
 // readCareerAndLifestyle is this section as the apps see it.
@@ -25,7 +25,7 @@ func readCareerAndLifestyle(candidate db.Candidate) map[string]any {
 var smokingAnswers = []string{"never", "occasionally", "regularly", "trying_to_quit"}
 
 // SetCareerAndLifestyle answers PUT /api/v1/profile/career-and-lifestyle.
-func SetCareerAndLifestyle(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func SetCareerAndLifestyle(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		// An answer that is left out or null becomes "" here, and empty for revert,
 		// so no answer is not the same as false.
@@ -36,7 +36,7 @@ func SetCareerAndLifestyle(pool *pgxpool.Pool) func(w http.ResponseWriter, r *ht
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveAnswers(w, r, notifier, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			careerPlan, err := oneOf("careerPlan", body.CareerPlan,
 				"continue_working", "flexible", "plan_to_stop", "not_working")
 			if err != nil {

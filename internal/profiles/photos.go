@@ -19,6 +19,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/settings"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 )
@@ -60,22 +61,22 @@ func ListPhotos(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseW
 }
 
 // AddPhoto answers POST /api/v1/profile/photos. The body is the picture itself.
-func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func AddPhoto(notifier notify.Service, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		// Reading stops with an error at the limit, so a huge file can't fill the memory.
 		sent, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxPhotoBytes))
 		// The limits are checked first, because opening a picture is much more work.
-		if err := ChangeProfile(r.Context(), pool, accountID, UploadPhotos, checkRoomForPhoto); err != nil {
-			WriteChangeError(w, r, pool, accountID, err)
+		if err := ChangeProfile(r.Context(), notifier.Pool, accountID, UploadPhotos, checkRoomForPhoto); err != nil {
+			WriteChangeError(w, r, notifier.Pool, accountID, err)
 			return
 		}
 		if readErr != nil {
-			WriteChangeError(w, r, pool, accountID, photoProblem)
+			WriteChangeError(w, r, notifier.Pool, accountID, photoProblem)
 			return
 		}
 		picture, err := CleanPhoto(sent)
 		if err != nil {
-			WriteChangeError(w, r, pool, accountID, err)
+			WriteChangeError(w, r, notifier.Pool, accountID, err)
 			return
 		}
 
@@ -96,20 +97,20 @@ func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 		// WithoutCancel makes a copy that doesn't.
 		ctx := context.WithoutCancel(r.Context())
 		var visibility string
-		err = ChangeProfile(ctx, pool, accountID, UploadPhotos, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err = ChangeAndRecord(ctx, notifier, accountID, UploadPhotos, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (Change, error) {
 			// Another photo may have taken the last place while this one was stored.
 			if err := checkRoomForPhoto(ctx, tx, candidate); err != nil {
-				return err
+				return Change{}, err
 			}
 			visibility = candidate.AlbumVisibility // a new photo follows the album
-			return db.New(tx).AddPhoto(ctx, db.AddPhotoParams{ID: id, CandidateID: candidate.ID})
+			return Change{Action: "photo_added"}, db.New(tx).AddPhoto(ctx, db.AddPhotoParams{ID: id, CandidateID: candidate.ID})
 		})
 		if err != nil {
 			// Without a row, nothing would ever delete this file.
 			if err := bucket.Delete(ctx, id.String()); err != nil {
 				slog.Error("file of a refused photo not deleted", "file", id.String(), "error", err)
 			}
-			WriteChangeError(w, r, pool, accountID, err)
+			WriteChangeError(w, r, notifier.Pool, accountID, err)
 			return
 		}
 		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": id, "url": link, "visibility": visibility})
@@ -184,48 +185,53 @@ func CleanPhoto(sent []byte) ([]byte, error) {
 }
 
 // OrderPhotos answers PUT /api/v1/profile/photos/order.
-func OrderPhotos(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func OrderPhotos(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		var body struct{ IDs []string }
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, UploadPhotos, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveChange(w, r, notifier, accountID, UploadPhotos, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (Change, error) {
 			photos, err := db.New(tx).ListPhotos(ctx, candidate.ID)
 			if err != nil {
-				return err
+				return Change{}, err
 			}
 			wrong := wrongAnswer{"ids", "Please list each photo once."}
 			if len(body.IDs) != len(photos) {
-				return wrong
+				return Change{}, wrong
 			}
 			var order []pgtype.UUID
-			for _, text := range body.IDs {
+			same := true
+			for i, text := range body.IDs {
 				var id pgtype.UUID
 				isThis := func(photo db.ListPhotosRow) bool { return photo.ID == id }
 				if id.Scan(text) != nil || !slices.ContainsFunc(photos, isThis) || slices.Contains(order, id) {
-					return wrong
+					return Change{}, wrong
 				}
 				order = append(order, id)
+				same = same && photos[i].ID == id
 			}
-			return db.New(tx).OrderPhotos(ctx, db.OrderPhotosParams{CandidateID: candidate.ID, Ids: order})
+			if same {
+				return Change{}, nil
+			}
+			return Change{Action: "photos_reordered"}, db.New(tx).OrderPhotos(ctx, db.OrderPhotosParams{CandidateID: candidate.ID, Ids: order})
 		})
 	}
 }
 
 // DeletePhoto answers DELETE /api/v1/profile/photos/{id}.
-func DeletePhoto(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func DeletePhoto(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		saveSection(w, r, pool, accountID, UploadPhotos, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveChange(w, r, notifier, accountID, UploadPhotos, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (Change, error) {
 			var id pgtype.UUID
 			if id.Scan(r.PathValue("id")) != nil { // not written like an ID
-				return errNoSuchPhoto
+				return Change{}, errNoSuchPhoto
 			}
 			removed, err := db.New(tx).RemovePhoto(ctx, db.RemovePhotoParams{ID: id, CandidateID: candidate.ID})
 			if err == nil && removed == 0 {
-				return errNoSuchPhoto
+				return Change{}, errNoSuchPhoto
 			}
-			return err
+			return Change{Action: "photo_removed"}, err
 		})
 	}
 }

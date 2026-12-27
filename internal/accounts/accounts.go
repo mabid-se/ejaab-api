@@ -16,6 +16,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/settings"
 )
 
@@ -202,13 +203,15 @@ func SetCandidate(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			if err != nil || accountType.String != "candidate" {
 				return err
 			}
-			candidateID, err := queries.SaveCandidate(r.Context(), db.SaveCandidateParams{
-				AccountID: accountID, Gender: body.Gender, DateOfBirth: pgtype.Date{Time: dateOfBirth, Valid: true},
+			return profiles.RecordCorrection(r.Context(), queries, accountID, func() error {
+				candidateID, err := queries.SaveCandidate(r.Context(), db.SaveCandidateParams{
+					AccountID: accountID, Gender: body.Gender, DateOfBirth: pgtype.Date{Time: dateOfBirth, Valid: true},
+				})
+				if err != nil {
+					return err
+				}
+				return queries.RemoveWrongGenderPreferences(r.Context(), candidateID)
 			})
-			if err != nil {
-				return err
-			}
-			return queries.RemoveWrongGenderPreferences(r.Context(), candidateID)
 		})
 		if errors.Is(err, pgx.ErrNoRows) { // the account is deleted
 			auth.WriteLogInAgain(w)

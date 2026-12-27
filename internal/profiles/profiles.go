@@ -141,22 +141,29 @@ func ChangeProfile(
 	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
 ) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-		locked, err := db.New(tx).LockCandidate(ctx, accountID)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ErrNoProfile
-		}
+		candidate, err := lockCandidate(ctx, db.New(tx), accountID)
 		if err != nil {
 			return err
 		}
-		candidate := locked.Candidate
 		if candidate.AccountID != accountID {
 			if err := checkPermission(ctx, tx, candidate.ID, accountID, permission); err != nil {
 				return err
 			}
 		}
-		candidate.Country = residence(candidate, locked.SignUpCountry)
 		return save(ctx, tx, candidate)
 	})
+}
+
+// lockCandidate reads the profile of a candidate, or the one that a representative
+// manages. Other changes to it wait until this transaction ends.
+func lockCandidate(ctx context.Context, queries *db.Queries, accountID pgtype.UUID) (db.Candidate, error) {
+	locked, err := queries.LockCandidate(ctx, accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return locked.Candidate, ErrNoProfile
+	}
+	candidate := locked.Candidate
+	candidate.Country = residence(candidate, locked.SignUpCountry)
+	return candidate, err
 }
 
 // WriteChangeError answers when ChangeProfile returned an error.
@@ -188,8 +195,9 @@ func WriteChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 	}
 }
 
-// saveSection makes a change to a profile and answers 204, or says what is wrong. A
-// representative needs this permission. The save function checks the answers and writes them.
+// saveSection makes a change that is not in the history, such as a privacy setting, and
+// answers 204, or says what is wrong. A representative needs this permission. The save
+// function checks the answers and writes them.
 func saveSection(
 	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, permission string,
 	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,

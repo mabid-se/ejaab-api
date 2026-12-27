@@ -89,6 +89,8 @@ func writeChangeError(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, http.StatusGone, "This link no longer works. Please ask for a new one.")
 	case errors.Is(err, errNotAgreed):
 		httpx.WriteFieldError(w, "agreed", "Please agree first.")
+	case errors.Is(err, errWrongRelationship):
+		httpx.WriteFieldError(w, "relationship", relationshipProblem)
 	case errors.Is(err, errTooManyLinks):
 		httpx.WriteError(w, http.StatusTooManyRequests, "Too many links today. Please try again tomorrow.")
 	default:
@@ -178,8 +180,9 @@ func CreateDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 				return err
 			}
 			return queries.LinkRepresentative(r.Context(), db.LinkRepresentativeParams{
-				CandidateID: candidateID, AccountID: accountID, Relationship: body.Relationship,
-				Role: "full_manager", Permissions: rolePermissions["full_manager"],
+				CandidateID: candidateID, AccountID: accountID,
+				Relationship: pgtype.Text{String: body.Relationship, Valid: true},
+				Role:         "full_manager", Permissions: rolePermissions["full_manager"],
 			})
 		})
 	}
@@ -223,17 +226,20 @@ func CorrectDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			if body.DateOfBirth != nil {
 				details.DateOfBirth.Time = dateOfBirth
 			}
-			if err := queries.CorrectDraft(r.Context(), details); err != nil {
-				return err
-			}
-			if err := queries.RemoveWrongGenderPreferences(r.Context(), draft.ID); err != nil {
+			err = profiles.RecordCorrection(r.Context(), queries, accountID, func() error {
+				if err := queries.CorrectDraft(r.Context(), details); err != nil {
+					return err
+				}
+				return queries.RemoveWrongGenderPreferences(r.Context(), draft.ID)
+			})
+			if err != nil {
 				return err
 			}
 			if body.Relationship == nil {
 				return nil
 			}
 			return queries.CorrectRelationship(r.Context(), db.CorrectRelationshipParams{
-				AccountID: accountID, Relationship: *body.Relationship,
+				AccountID: accountID, Relationship: pgtype.Text{String: *body.Relationship, Valid: true},
 			})
 		})
 	}
@@ -274,7 +280,7 @@ func lockDraft(r *http.Request, queries *db.Queries, accountID pgtype.UUID) (db.
 }
 
 // readRepresentative is the "representative" part of an account: their name and the
-// profile they manage. It is nil until they have saved their name.
+// profile they manage or wait for. It is nil until they have saved their name.
 func readRepresentative(r *http.Request, queries *db.Queries, accountID pgtype.UUID) (any, error) {
 	own, err := queries.GetRepresentative(r.Context(), accountID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -287,7 +293,7 @@ func readRepresentative(r *http.Request, queries *db.Queries, accountID pgtype.U
 	if own.Role.Valid {
 		candidate = map[string]any{
 			"firstName": own.CandidateFirstName, "relationship": own.Relationship, "role": own.Role,
-			"permissions":   own.Permissions,
+			"permissions": own.Permissions, "status": own.Status,
 			"consentStatus": profiles.ConsentStatus(own.Joined, own.Agreed, own.HasSelfie),
 		}
 	}

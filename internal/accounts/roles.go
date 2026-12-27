@@ -2,7 +2,6 @@ package accounts
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"slices"
 
@@ -12,6 +11,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 )
 
@@ -21,12 +21,6 @@ var rolePermissions = map[string][]string{
 	"assistant":    {"browse", "shortlist"},
 	"wali":         {"read_conversations"}, // only reads, and can't be adjusted (DEC-036)
 }
-
-var (
-	errNoSuchRepresentative = errors.New("the profile has no representative with this ID")
-	errWrongRole            = errors.New("not a role")
-	errWrongPermissions     = errors.New("these permissions can't be given")
-)
 
 // ListRepresentatives answers GET /api/v1/profile/representatives.
 func ListRepresentatives(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
@@ -52,14 +46,18 @@ func ListRepresentatives(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http
 
 // readLink is a representative as their candidate sees them.
 func readLink(row db.ListRepresentativesRow) map[string]any {
+	var name any // stays null in the JSON while the link is open
+	if row.FirstName.Valid {
+		name = fullName(row.FirstName, row.LastName)
+	}
 	return map[string]any{
-		"id": row.ID, "name": fullName(row.FirstName, row.LastName), "relationship": row.Relationship,
-		"role": row.Role, "permissions": row.Permissions,
+		"id": row.ID, "name": name, "relationship": row.Relationship,
+		"role": row.Role, "permissions": row.Permissions, "status": row.Status,
 	}
 }
 
 // ChangeRepresentative answers PATCH /api/v1/profile/representatives/{id}.
-func ChangeRepresentative(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func ChangeRepresentative(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		// Both stay nil when they are left out. An empty list is not nil: it takes away
 		// every permission.
@@ -71,35 +69,24 @@ func ChangeRepresentative(pool *pgxpool.Pool) func(w http.ResponseWriter, r *htt
 			return
 		}
 		var changed db.ListRepresentativesRow
-		err := profiles.ChangeProfile(r.Context(), pool, accountID, profiles.OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
-			rows, err := db.New(tx).ListRepresentatives(ctx, candidate.ID)
+		err := profiles.ChangeAndRecord(r.Context(), notifier, accountID, profiles.OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (profiles.Change, error) {
+			before, err := findRepresentative(ctx, tx, candidate.ID, r.PathValue("id"))
 			if err != nil {
-				return err
+				return profiles.Change{}, err
 			}
-			var id pgtype.UUID
-			isThis := func(row db.ListRepresentativesRow) bool { return row.ID == id }
-			if id.Scan(r.PathValue("id")) != nil || !slices.ContainsFunc(rows, isThis) {
-				return errNoSuchRepresentative
+			changed = before
+			changed.Role, changed.Permissions, err = newRole(before.Role, before.Permissions, body.Role, body.Permissions)
+			if err != nil || changed.Role == before.Role && slices.Equal(changed.Permissions, before.Permissions) {
+				return profiles.Change{}, err
 			}
-			changed = rows[slices.IndexFunc(rows, isThis)]
-			changed.Role, changed.Permissions, err = newRole(changed.Role, changed.Permissions, body.Role, body.Permissions)
-			if err != nil {
-				return err
-			}
-			return db.New(tx).SaveRole(ctx, db.SaveRoleParams{ID: id, Role: changed.Role, Permissions: changed.Permissions})
+			return profiles.Change{Action: "role_changed"},
+				db.New(tx).SaveRole(ctx, db.SaveRoleParams{ID: changed.ID, Role: changed.Role, Permissions: changed.Permissions})
 		})
-		switch {
-		case err == nil:
-			httpx.WriteJSON(w, http.StatusOK, readLink(changed))
-		case errors.Is(err, errNoSuchRepresentative):
-			httpx.WriteError(w, http.StatusNotFound, "Representative not found.")
-		case errors.Is(err, errWrongRole):
-			httpx.WriteFieldError(w, "role", "Please choose a role.")
-		case errors.Is(err, errWrongPermissions):
-			httpx.WriteFieldError(w, "permissions", "Please choose from the options.")
-		default:
-			profiles.WriteChangeError(w, r, pool, accountID, err)
+		if err != nil {
+			writeRepresentativeError(w, r, notifier.Pool, accountID, err)
+			return
 		}
+		httpx.WriteJSON(w, http.StatusOK, readLink(changed))
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"reflect"
 	"slices"
 
 	"github.com/jackc/pgx/v5"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/settings"
 )
 
@@ -117,7 +119,7 @@ func ListPreferences(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Req
 }
 
 // SetPreference answers PUT /api/v1/profile/preferences/{field}.
-func SetPreference(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func SetPreference(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		name := r.PathValue("field")
 		field, known := preferenceFields[name]
@@ -132,7 +134,7 @@ func SetPreference(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reque
 		if body.Level == "" {
 			body.Level = "preferred" // Mandatory hides people, so it must be a clear choice (DEC-185)
 		}
-		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		changePreference(w, r, notifier, accountID, name, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			if err := checkPreference(name, candidate.Gender, body); err != nil {
 				return err
 			}
@@ -167,9 +169,31 @@ func SetPreference(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reque
 	}
 }
 
+// changePreference changes the preference about one field and answers 204, or says what
+// is wrong. Saving the same preference again is not a change.
+func changePreference(
+	w http.ResponseWriter, r *http.Request, notifier notify.Service, accountID pgtype.UUID, field string,
+	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
+) {
+	saveChange(w, r, notifier, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (Change, error) {
+		before, err := db.New(tx).ListPreferences(ctx, candidate.ID)
+		if err != nil {
+			return Change{}, err
+		}
+		if err := save(ctx, tx, candidate); err != nil {
+			return Change{}, err
+		}
+		after, err := db.New(tx).ListPreferences(ctx, candidate.ID)
+		if err != nil || reflect.DeepEqual(before, after) {
+			return Change{}, err
+		}
+		return Change{"preferences_changed", []string{field}}, nil
+	})
+}
+
 // checkMandatoryLimit returns a conflict if the candidate can't make this field
 // Mandatory because too many others already are. A field that is Mandatory now can
-// always stay so, also after an admin lowers the limit. saveSection has locked the
+// always stay so, also after an admin lowers the limit. changePreference has locked the
 // candidate, so two new preferences can't both take the last place.
 func checkMandatoryLimit(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, name string) error {
 	limit, err := settings.MaxMandatoryPreferences(ctx, tx)
@@ -206,14 +230,14 @@ func wholeNumber(side *float64) pgtype.Int4 {
 }
 
 // DeletePreference answers DELETE /api/v1/profile/preferences/{field}.
-func DeletePreference(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func DeletePreference(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		name := r.PathValue("field")
 		if _, known := preferenceFields[name]; !known {
 			httpx.WriteError(w, http.StatusNotFound, "Not found.")
 			return
 		}
-		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		changePreference(w, r, notifier, accountID, name, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			return db.New(tx).DeletePreferences(ctx, db.DeletePreferencesParams{CandidateID: candidate.ID, Fields: []string{name}})
 		})
 	}

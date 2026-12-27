@@ -78,7 +78,7 @@ func CreateConsentLink(pool *pgxpool.Pool, email notify.Resend) func(w http.Resp
 			if err != nil {
 				return err
 			}
-			representative = fullName(own.FirstName, own.LastName)
+			representative = fullName(pgtype.Text{String: own.FirstName, Valid: true}, own.LastName)
 			link, err = queries.CreateLink(r.Context(), db.CreateLinkParams{
 				CandidateID: candidateID, TokenHash: auth.HashToken(token),
 			})
@@ -124,6 +124,12 @@ func ViewLink(pool *pgxpool.Pool) http.HandlerFunc {
 			writeChangeError(w, err)
 			return
 		}
+		if link.Kind == "representative" {
+			httpx.WriteJSON(w, http.StatusOK, map[string]any{
+				"kind": link.Kind, "candidateFirstName": link.CandidateFirstName, "role": link.Role,
+			})
+			return
+		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"kind": link.Kind, "candidateFirstName": link.CandidateFirstName,
 			"representativeName": fullName(link.FirstName, link.LastName), "relationship": link.Relationship,
@@ -131,18 +137,19 @@ func ViewLink(pool *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
-// AcceptLink answers POST /api/v1/links/accept. The draft becomes the user's own
-// profile, and we keep a record of what they agreed to.
-func AcceptLink(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+// AcceptLink answers POST /api/v1/links/accept, for both kinds of link.
+func AcceptLink(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		var body struct {
-			Token  string
-			Agreed bool
+			Token        string
+			Agreed       bool   // for a consent link
+			Relationship string // for an invitation
 		}
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
+		var link db.LockOpenLinkRow
+		err := pgx.BeginFunc(r.Context(), notifier.Pool, func(tx pgx.Tx) error {
 			ctx, queries := r.Context(), db.New(tx)
 			accountType, err := queries.LockAccount(ctx, accountID)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -151,46 +158,61 @@ func AcceptLink(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 			if err != nil {
 				return err
 			}
-			link, err := lockOpenLink(ctx, queries, body.Token)
+			link, err = lockOpenLink(ctx, queries, body.Token)
 			if err != nil {
 				return err
+			}
+			if link.Kind == "representative" {
+				return acceptInvitation(ctx, queries, accountID, accountType.String, body.Relationship, link)
 			}
 			if !body.Agreed {
 				return errNotAgreed
 			}
-			hasDetails, err := queries.HasDetails(ctx, accountID)
-			if err != nil {
-				return err
-			}
-			if hasDetails || accountType.String == "representative" {
-				return errWrongAccount
-			}
-			if err := queries.JoinCandidate(ctx, db.JoinCandidateParams{ID: link.CandidateID, AccountID: accountID}); err != nil {
-				return err
-			}
-			if err := queries.BecomeCandidate(ctx, db.BecomeCandidateParams{ID: accountID, Country: link.Country}); err != nil {
-				return err
-			}
-			err = queries.SaveConsent(ctx, db.SaveConsentParams{
-				CandidateID: link.CandidateID, AccountID: accountID,
-				RepresentativeID: link.RepresentativeID, Relationship: link.Relationship,
-				ConsentText: fmt.Sprintf(consentText, fullName(link.FirstName, link.LastName)),
-			})
-			if err != nil {
-				return err
-			}
-			return queries.UseLink(ctx, link.ID)
+			return acceptConsent(ctx, queries, accountID, accountType.String, link)
 		})
 		if err != nil {
 			writeChangeError(w, err)
 			return
 		}
+		if link.Kind == "representative" {
+			notifier.Send(link.CandidateAccountID, notify.RepresentativeWaiting)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
+// acceptConsent makes the draft the user's own profile, and keeps a record of what they
+// agreed to.
+func acceptConsent(
+	ctx context.Context, queries *db.Queries, accountID pgtype.UUID, accountType string, link db.LockOpenLinkRow,
+) error {
+	hasDetails, err := queries.HasDetails(ctx, accountID)
+	if err != nil {
+		return err
+	}
+	if hasDetails || accountType == "representative" {
+		return errWrongAccount
+	}
+	if err := queries.JoinCandidate(ctx, db.JoinCandidateParams{ID: link.CandidateID, AccountID: accountID}); err != nil {
+		return err
+	}
+	if err := queries.BecomeCandidate(ctx, db.BecomeCandidateParams{ID: accountID, Country: link.Country}); err != nil {
+		return err
+	}
+	err = queries.SaveConsent(ctx, db.SaveConsentParams{
+		CandidateID: link.CandidateID, AccountID: accountID,
+		RepresentativeID: link.RepresentativeID, Relationship: link.Relationship.String,
+		ConsentText: fmt.Sprintf(consentText, fullName(link.FirstName, link.LastName)),
+	})
+	if err != nil {
+		return err
+	}
+	return queries.UseLink(ctx, link.ID)
+}
+
 // DeclineLink answers POST /api/v1/links/decline. It is public, so nobody needs an
-// account to say no. The draft is hidden, as when the representative cancels it.
+// account to say no. A draft is hidden, as when the representative cancels it. An
+// invitation is cancelled, as when the candidate removes it.
 func DeclineLink(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var body struct{ Token string }
@@ -202,6 +224,9 @@ func DeclineLink(pool *pgxpool.Pool) http.HandlerFunc {
 			link, err := lockOpenLink(r.Context(), queries, body.Token)
 			if err != nil {
 				return err
+			}
+			if link.Kind == "representative" {
+				return endInvitation(r.Context(), queries, link.RepresentativeLinkID)
 			}
 			if err := queries.UseLink(r.Context(), link.ID); err != nil {
 				return err
@@ -227,9 +252,9 @@ func lockOpenLink(ctx context.Context, queries *db.Queries, token string) (db.Lo
 }
 
 // fullName writes a name as "Farhan Ahmed", or "Farhan" without a surname.
-func fullName(first string, last pgtype.Text) string {
+func fullName(first, last pgtype.Text) string {
 	if !last.Valid {
-		return first
+		return first.String
 	}
-	return first + " " + last.String
+	return first.String + " " + last.String
 }

@@ -6,10 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 )
 
 // readFamilyAndRelocation is this section as the apps see it.
@@ -21,7 +21,7 @@ func readFamilyAndRelocation(candidate db.Candidate) map[string]any {
 }
 
 // SetFamilyAndRelocation answers PUT /api/v1/profile/family-and-relocation.
-func SetFamilyAndRelocation(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func SetFamilyAndRelocation(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		// An answer that is left out or null becomes "" here, or nil for the countries.
 		var body struct {
@@ -31,7 +31,7 @@ func SetFamilyAndRelocation(pool *pgxpool.Pool) func(w http.ResponseWriter, r *h
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveAnswers(w, r, notifier, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			familyRole, err := oneOf("familyRole", body.FamilyRole,
 				"independent", "family_input", "joint_decision", "family_leads")
 			if err != nil {

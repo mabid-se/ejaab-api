@@ -6,10 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 )
 
 // readMaritalStatusAndChildren is this section as its owner sees it.
@@ -27,7 +27,7 @@ func readMaritalStatusAndChildren(candidate db.Candidate) map[string]any {
 var maritalStatuses = []string{"never_married", "divorced", "widowed", "annulled", "divorce_in_progress"}
 
 // SetMaritalStatusAndChildren answers PUT /api/v1/profile/marital-status-and-children.
-func SetMaritalStatusAndChildren(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func SetMaritalStatusAndChildren(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		// A pgtype.Bool that is left out or null in the JSON is saved as NULL, so
 		// no answer is not the same as false.
@@ -38,7 +38,7 @@ func SetMaritalStatusAndChildren(pool *pgxpool.Pool) func(w http.ResponseWriter,
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveAnswers(w, r, notifier, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			maritalStatus, err := oneOf("maritalStatus", body.MaritalStatus, maritalStatuses...)
 			if err != nil {
 				return err

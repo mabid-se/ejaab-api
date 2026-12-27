@@ -11,10 +11,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/settings"
 )
 
@@ -43,7 +43,7 @@ func readBasics(candidate db.Candidate, cityName pgtype.Text) map[string]any {
 }
 
 // SetBasics answers PUT /api/v1/profile/basics.
-func SetBasics(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func SetBasics(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		// An answer that is left out or null becomes "" here.
 		var body struct {
@@ -53,7 +53,7 @@ func SetBasics(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveAnswers(w, r, notifier, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			firstName, lastName := strings.TrimSpace(body.FirstName), strings.TrimSpace(body.LastName)
 			if !IsName(firstName) {
 				return wrongAnswer{"firstName", NameProblem}

@@ -36,7 +36,7 @@ UPDATE representative_links SET relationship = $2 WHERE account_id = $1 AND stat
 
 type CorrectRelationshipParams struct {
 	AccountID    pgtype.UUID
-	Relationship string
+	Relationship pgtype.Text
 }
 
 func (q *Queries) CorrectRelationship(ctx context.Context, arg CorrectRelationshipParams) error {
@@ -82,12 +82,13 @@ func (q *Queries) EndLinks(ctx context.Context, candidateID pgtype.UUID) error {
 const getRepresentative = `-- name: GetRepresentative :one
 SELECT representatives.first_name, representatives.last_name, candidates.first_name AS candidate_first_name,
     representative_links.relationship, representative_links.role, representative_links.permissions,
+    representative_links.status,
     (candidates.account_id IS NOT NULL)::boolean AS joined,
     EXISTS (SELECT 1 FROM consents WHERE candidate_id = candidates.id) AS agreed,
     EXISTS (SELECT 1 FROM identity_files WHERE candidate_id = candidates.id AND selfie_file IS NOT NULL) AS has_selfie
 FROM representatives
 LEFT JOIN representative_links
-    ON representative_links.account_id = representatives.account_id AND representative_links.status = 'active'
+    ON representative_links.account_id = representatives.account_id AND representative_links.status IN ('waiting', 'active')
 LEFT JOIN candidates ON candidates.id = representative_links.candidate_id
 WHERE representatives.account_id = $1
 `
@@ -99,13 +100,14 @@ type GetRepresentativeRow struct {
 	Relationship       pgtype.Text
 	Role               pgtype.Text
 	Permissions        []string
+	Status             pgtype.Text
 	Joined             bool
 	Agreed             bool
 	HasSelfie          bool
 }
 
-// The name of a representative and the profile they manage. LEFT JOIN also returns a
-// representative without a profile, and then its columns are empty.
+// The name of a representative and the profile they manage or wait for. LEFT JOIN also
+// returns a representative without a profile, and then its columns are empty.
 func (q *Queries) GetRepresentative(ctx context.Context, accountID pgtype.UUID) (GetRepresentativeRow, error) {
 	row := q.db.QueryRow(ctx, getRepresentative, accountID)
 	var i GetRepresentativeRow
@@ -116,6 +118,7 @@ func (q *Queries) GetRepresentative(ctx context.Context, accountID pgtype.UUID) 
 		&i.Relationship,
 		&i.Role,
 		&i.Permissions,
+		&i.Status,
 		&i.Joined,
 		&i.Agreed,
 		&i.HasSelfie,
@@ -140,7 +143,7 @@ VALUES ($1, $2, $3, $4, $5)
 type LinkRepresentativeParams struct {
 	CandidateID  pgtype.UUID
 	AccountID    pgtype.UUID
-	Relationship string
+	Relationship pgtype.Text
 	Role         string
 	Permissions  []string
 }

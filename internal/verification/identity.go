@@ -18,6 +18,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 )
@@ -33,6 +34,9 @@ var (
 	errNoDocument       = errors.New("this image needs another document, or none was chosen")
 	errTooManyNewImages = errors.New("too many new images in 24 hours")
 )
+
+// documentChanged is what the history of a profile says about a new document or image.
+var documentChanged = profiles.Change{Action: "id_document_changed"}
 
 // GetIdentity answers GET /api/v1/identity.
 func GetIdentity(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
@@ -64,7 +68,7 @@ func GetIdentity(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 }
 
 // SetDocument answers PUT /api/v1/identity/document.
-func SetDocument(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func SetDocument(notifier notify.Service, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		var body struct{ Type, Country string }
 		if !httpx.ReadJSON(w, r, &body) {
@@ -75,22 +79,22 @@ func SetDocument(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.Response
 			return
 		}
 		var oldFront, oldBack pgtype.UUID
-		err := profiles.ChangeProfile(r.Context(), pool, accountID, profiles.EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err := profiles.ChangeAndRecord(r.Context(), notifier, accountID, profiles.EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (profiles.Change, error) {
 			files, err := readFiles(ctx, db.New(tx), candidate.ID)
 			if err != nil {
-				return err
+				return profiles.Change{}, err
 			}
 			if files.DocumentType.String == body.Type && files.DocumentCountry.String == body.Country {
-				return nil // the same document, so its images stay
+				return profiles.Change{}, nil // the same document, so its images stay
 			}
 			oldFront, oldBack = files.FrontFile, files.BackFile
 			files.FrontFile, files.BackFile = pgtype.UUID{}, pgtype.UUID{}
 			files.DocumentType = pgtype.Text{String: body.Type, Valid: true}
 			files.DocumentCountry = pgtype.Text{String: body.Country, Valid: true}
-			return saveFiles(ctx, tx, files)
+			return documentChanged, saveFiles(ctx, tx, files)
 		})
 		if err != nil {
-			writeChangeError(w, r, pool, accountID, err)
+			writeChangeError(w, r, notifier.Pool, accountID, err)
 			return
 		}
 		deleteFile(r.Context(), bucket, oldFront)
@@ -114,7 +118,7 @@ func checkDocument(documentType, country string) (field, problem string) {
 }
 
 // SetImage answers PUT /api/v1/identity/images/{kind}. The body is the picture itself.
-func SetImage(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func SetImage(notifier notify.Service, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		kind := r.PathValue("kind")
 		if kind != "front" && kind != "back" && kind != "selfie" {
@@ -129,13 +133,13 @@ func SetImage(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 
 		// The rules are checked first, because opening a picture is much more work.
 		var before db.IdentityFile
-		err := profiles.ChangeProfile(r.Context(), pool, accountID, permission, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err := profiles.ChangeProfile(r.Context(), notifier.Pool, accountID, permission, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			var err error
 			before, err = filesForNewImage(ctx, tx, candidate.ID, kind)
 			return err
 		})
 		if err != nil {
-			writeChangeError(w, r, pool, accountID, err)
+			writeChangeError(w, r, notifier.Pool, accountID, err)
 			return
 		}
 		picture, err := profiles.CleanPhoto(sent)
@@ -155,14 +159,14 @@ func SetImage(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 		// The file is stored now, so this also finishes when the phone hangs up.
 		ctx := context.WithoutCancel(r.Context())
 		var old pgtype.UUID
-		err = profiles.ChangeProfile(ctx, pool, accountID, permission, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err = profiles.ChangeAndRecord(ctx, notifier, accountID, permission, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (profiles.Change, error) {
 			// Something may have changed while the file was stored, so check again.
 			files, err := filesForNewImage(ctx, tx, candidate.ID, kind)
 			if err != nil {
-				return err
+				return profiles.Change{}, err
 			}
 			if kind != "selfie" && (files.DocumentType != before.DocumentType || files.DocumentCountry != before.DocumentCountry) {
-				return errNoDocument // this image shows the document from before
+				return profiles.Change{}, errNoDocument // this image shows the document from before
 			}
 			// Go idea: & gives the address of a value, and * uses what is at that
 			// address. So this changes the right one of the three columns.
@@ -171,11 +175,14 @@ func SetImage(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 			}[kind]
 			old, *column = *column, id
 			files.SentAt = append(files.SentAt, pgtype.Timestamptz{Time: time.Now(), Valid: true})
-			return saveFiles(ctx, tx, files)
+			if kind == "selfie" { // it is not part of the ID document
+				return profiles.Change{}, saveFiles(ctx, tx, files)
+			}
+			return documentChanged, saveFiles(ctx, tx, files)
 		})
 		if err != nil {
 			deleteFile(ctx, bucket, id) // without a row, nothing would ever delete this file
-			writeChangeError(w, r, pool, accountID, err)
+			writeChangeError(w, r, notifier.Pool, accountID, err)
 			return
 		}
 		deleteFile(ctx, bucket, old)

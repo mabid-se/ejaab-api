@@ -15,6 +15,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
+	"github.com/mabid-se/ejaab-api/internal/testnotify"
 	"github.com/mabid-se/ejaab-api/internal/testr2"
 )
 
@@ -25,6 +26,7 @@ type app struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
 	r2      *testr2.Fake
+	notices testnotify.Fake
 }
 
 func newApp(t *testing.T) *app {
@@ -37,19 +39,21 @@ func newAppWith(t *testing.T, r2 *testr2.Fake, photos storage.Bucket) *app {
 	t.Helper()
 	pool := testdb.New(t)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
+	notifier, notices := testnotify.New(t, pool)
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/v1/profile/history", login.ForUser(GetHistory(pool)))
 	mux.HandleFunc("GET /api/v1/profile", login.ForUser(Get(pool)))
-	mux.HandleFunc("PUT /api/v1/profile/basics", login.ForUser(SetBasics(pool)))
-	mux.HandleFunc("PUT /api/v1/profile/education-and-work", login.ForUser(SetEducationAndWork(pool)))
-	mux.HandleFunc("PUT /api/v1/profile/languages-and-height", login.ForUser(SetLanguagesAndHeight(pool)))
-	mux.HandleFunc("PUT /api/v1/profile/texts", login.ForUser(SetTexts(pool)))
-	mux.HandleFunc("PUT /api/v1/profile/religion", login.ForUser(SetReligion(pool)))
-	mux.HandleFunc("PUT /api/v1/profile/marital-status-and-children", login.ForUser(SetMaritalStatusAndChildren(pool)))
-	mux.HandleFunc("PUT /api/v1/profile/family-and-relocation", login.ForUser(SetFamilyAndRelocation(pool)))
-	mux.HandleFunc("PUT /api/v1/profile/career-and-lifestyle", login.ForUser(SetCareerAndLifestyle(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/basics", login.ForUser(SetBasics(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/education-and-work", login.ForUser(SetEducationAndWork(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/languages-and-height", login.ForUser(SetLanguagesAndHeight(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/texts", login.ForUser(SetTexts(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/religion", login.ForUser(SetReligion(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/marital-status-and-children", login.ForUser(SetMaritalStatusAndChildren(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/family-and-relocation", login.ForUser(SetFamilyAndRelocation(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/career-and-lifestyle", login.ForUser(SetCareerAndLifestyle(notifier)))
 	mux.HandleFunc("GET /api/v1/profile/preferences", login.ForUser(ListPreferences(pool)))
-	mux.HandleFunc("PUT /api/v1/profile/preferences/{field}", login.ForUser(SetPreference(pool)))
-	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(DeletePreference(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/preferences/{field}", login.ForUser(SetPreference(notifier)))
+	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(DeletePreference(notifier)))
 	mux.HandleFunc("GET /api/v1/profile/privacy", login.ForUser(GetPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/invitations", login.ForUser(SetWhoCanInvite(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(SetPhotoPrivacy(pool)))
@@ -58,11 +62,11 @@ func newAppWith(t *testing.T, r2 *testr2.Fake, photos storage.Bucket) *app {
 	mux.HandleFunc("PUT /api/v1/profile/phone", login.ForUser(SetPhone(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/phone", login.ForUser(DeletePhone(pool)))
 	mux.HandleFunc("GET /api/v1/profile/photos", login.ForUser(ListPhotos(pool, photos)))
-	mux.HandleFunc("POST /api/v1/profile/photos", login.ForUser(AddPhoto(pool, photos)))
-	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(OrderPhotos(pool)))
-	mux.HandleFunc("DELETE /api/v1/profile/photos/{id}", login.ForUser(DeletePhoto(pool)))
+	mux.HandleFunc("POST /api/v1/profile/photos", login.ForUser(AddPhoto(notifier, photos)))
+	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(OrderPhotos(notifier)))
+	mux.HandleFunc("DELETE /api/v1/profile/photos/{id}", login.ForUser(DeletePhoto(notifier)))
 	mux.HandleFunc("PUT /api/v1/profile/photos/{id}/visibility", login.ForUser(SetPhotoVisibility(pool)))
-	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2}
+	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2, notices: notices}
 }
 
 // query runs SQL that returns one text.

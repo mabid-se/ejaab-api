@@ -27,7 +27,8 @@ func (q *Queries) BecomeCandidate(ctx context.Context, arg BecomeCandidateParams
 }
 
 const closeOlderLinks = `-- name: CloseOlderLinks :exec
-UPDATE links SET used_at = now() WHERE candidate_id = $1 AND created_at < $2 AND used_at IS NULL
+UPDATE links SET used_at = now()
+WHERE candidate_id = $1 AND kind = 'consent' AND created_at < $2 AND used_at IS NULL
 `
 
 type CloseOlderLinksParams struct {
@@ -104,33 +105,40 @@ func (q *Queries) JoinCandidate(ctx context.Context, arg JoinCandidateParams) er
 }
 
 const lockOpenLink = `-- name: LockOpenLink :one
-SELECT links.id, links.kind, links.candidate_id, candidates.first_name AS candidate_first_name, candidates.country,
+SELECT links.id, links.kind, links.candidate_id, candidates.account_id AS candidate_account_id,
+    candidates.first_name AS candidate_first_name, candidates.country,
     representatives.account_id AS representative_id, representatives.first_name, representatives.last_name,
-    representative_links.relationship
+    representative_links.id AS representative_link_id, representative_links.relationship, representative_links.role
 FROM links
 JOIN candidates ON candidates.id = links.candidate_id
-JOIN representative_links
-    ON representative_links.candidate_id = candidates.id AND representative_links.status = 'active'
-JOIN representatives ON representatives.account_id = representative_links.account_id
+JOIN representative_links ON representative_links.candidate_id = candidates.id AND CASE links.kind
+    WHEN 'consent' THEN representative_links.status = 'active'
+    ELSE representative_links.status = 'invited' AND representative_links.id = links.representative_link_id END
+LEFT JOIN representatives ON representatives.account_id = representative_links.account_id
 WHERE links.token_hash = $1 AND links.used_at IS NULL AND links.expires_at > now()
-    AND candidates.account_id IS NULL AND candidates.deleted_at IS NULL
+    -- Consent is for a draft, and only a candidate with an account invites.
+    AND (links.kind = 'consent') = (candidates.account_id IS NULL) AND candidates.deleted_at IS NULL
 FOR UPDATE OF candidates, links
 `
 
 type LockOpenLinkRow struct {
-	ID                 pgtype.UUID
-	Kind               string
-	CandidateID        pgtype.UUID
-	CandidateFirstName pgtype.Text
-	Country            pgtype.Text
-	RepresentativeID   pgtype.UUID
-	FirstName          string
-	LastName           pgtype.Text
-	Relationship       string
+	ID                   pgtype.UUID
+	Kind                 string
+	CandidateID          pgtype.UUID
+	CandidateAccountID   pgtype.UUID
+	CandidateFirstName   pgtype.Text
+	Country              pgtype.Text
+	RepresentativeID     pgtype.UUID
+	FirstName            pgtype.Text
+	LastName             pgtype.Text
+	RepresentativeLinkID pgtype.UUID
+	Relationship         pgtype.Text
+	Role                 string
 }
 
-// A link that still works, and who it is about. FOR UPDATE makes two answers to the
-// same link wait for each other, and also a representative who changes the draft.
+// A link that still works, and who it is about: for a consent link the representative
+// who made the draft, and for an invitation the role. FOR UPDATE makes two answers to the
+// same link wait for each other, and also someone who changes the profile.
 func (q *Queries) LockOpenLink(ctx context.Context, tokenHash []byte) (LockOpenLinkRow, error) {
 	row := q.db.QueryRow(ctx, lockOpenLink, tokenHash)
 	var i LockOpenLinkRow
@@ -138,12 +146,15 @@ func (q *Queries) LockOpenLink(ctx context.Context, tokenHash []byte) (LockOpenL
 		&i.ID,
 		&i.Kind,
 		&i.CandidateID,
+		&i.CandidateAccountID,
 		&i.CandidateFirstName,
 		&i.Country,
 		&i.RepresentativeID,
 		&i.FirstName,
 		&i.LastName,
+		&i.RepresentativeLinkID,
 		&i.Relationship,
+		&i.Role,
 	)
 	return i, err
 }
