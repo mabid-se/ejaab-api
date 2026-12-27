@@ -74,11 +74,17 @@ type AuditLog struct {
 }
 
 type Candidate struct {
-	ID          pgtype.UUID
-	AccountID   pgtype.UUID
-	Gender      string
-	DateOfBirth pgtype.Date
-	CreatedAt   pgtype.Timestamptz
+	ID            pgtype.UUID
+	AccountID     pgtype.UUID
+	Gender        string
+	DateOfBirth   pgtype.Date
+	CreatedAt     pgtype.Timestamptz
+	FirstName     pgtype.Text
+	LastName      pgtype.Text
+	Nationalities []string
+	Origin        pgtype.Text
+	Country       pgtype.Text
+	CityID        pgtype.UUID
 }
 
 type LoginCode struct {

@@ -62,6 +62,7 @@ docker compose down                 # stop
 | `internal/apidocs/`          | The Swagger page at `/api/docs`, only when `API_DOCS=true`                          |
 | `internal/notify/`           | Sends emails through Resend                                                         |
 | `internal/options/`          | The lists that users choose from, such as professions                               |
+| `internal/profiles/`         | Reads the profile of a candidate and saves it, one section at a time                |
 | `internal/settings/`         | Platform settings read from the database, e.g. the open markets                     |
 | `internal/testdb/`           | Gives each test its own temporary local database, never Neon                        |
 | `internal/db/`               | Written by sqlc; don't edit by hand                                                 |

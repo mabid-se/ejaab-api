@@ -1,6 +1,6 @@
 # M2-01: Basic profile fields
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -65,6 +65,7 @@ The logged-in candidate, for their own profile only. No ID is accepted.
 | AC-3 | `400` | Field `firstName` or `lastName`: "Please enter a name of up to 50 letters." |
 | AC-4 | `400` | Field `nationalities`: "Please choose 1 to 5 countries." |
 | AC-5 | `400` | Field `country`: "Ejaab is not available in your country yet." |
+| Origin is not a real country | `400` | Field `origin`: "Please choose one of the options." |
 | AC-6 | `400` | Field `cityId`: "Please choose a city from the list." |
 | AC-9 | `409` | "There is no profile yet." |
 | Not logged in, database down | `401`, `500` | As in every endpoint |
@@ -79,3 +80,24 @@ Log the cause of a `500`. Never log an answer.
 | --- | --- | --- |
 | AC-1 to AC-10 | HTTP with the local database | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- Country and city are required, as in the contract. Only the surname and origin can be empty.
+- A name can have letters of every alphabet, spaces, hyphens, apostrophes and full stops, and needs at least one letter. Spaces around it are removed.
+- The country list is ISO 3166-1, plus `XK` for Kosovo.
+- Until the basics are saved, the country from sign-up counts as the saved one, so it also stays allowed after it is closed.
+- A city is also hidden when its whole country is hidden in the option lists.
+- A birthday on 29 February counts from 1 March in other years, as in the 18+ check.
+
+Results (2026-12-27). "On purpose" means the rule was broken in a temporary copy to prove that the test notices:
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-7, AC-8 | An empty answer | pass |
+| AC-3, AC-4 | Wrong answers were saved or gave `500` | pass |
+| AC-5, AC-6 | Wrong answers were saved or gave `500`. Failed when each check was removed on purpose | pass |
+| AC-9 | Passed at once, because the shared function already had it. Failed when it was broken on purpose | pass |
+| AC-10 | Passed at once. Failed when reading and saving ignored the owner on purpose | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |
