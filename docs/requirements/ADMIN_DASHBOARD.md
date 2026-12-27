@@ -36,6 +36,7 @@ Web dashboard that manages both mobile apps (DEC-001). Decision references point
 | Platform settings | ✓ | ✓ | — | — | — | — |
 | Option lists (DEC-122) | ✓ | ✓ | — | — | — | — |
 | Hard delete (reason + second approval for chats/reports) | ✓ | — | — | — | — | — |
+| View audit log (`view_audit_log`) | ✓ | ✓ | — | — | — | — |
 | Manage admin users and roles | ✓ | — | — | — | — | — |
 
 The matrix is the approved starting configuration (DEC-133), based on DEC-103, DEC-104 and DEC-124; Super Admin can adjust permissions.

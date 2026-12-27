@@ -5,13 +5,13 @@
 Three prompts for every slice: **A** writes the spec, **B** builds it, **C** fixes errors and findings.
 Copy one into a **fresh chat** opened in this project and fill in the `<...>` parts. One prompt, one task, one chat.
 
-| Step | You do                                                                      |
-| ---- | --------------------------------------------------------------------------- |
-| 1    | Pick the next slice from `docs/PROGRESS.md` and run **Prompt A**            |
-| 2    | Read the draft and answer the questions. When you are happy, say "approved" |
-| 3    | Start a fresh chat and run **Prompt B**                                     |
-| 4    | Try the result yourself. For each error or finding, run **Prompt C**        |
-| 5    | Commit with the message the agent gives you                                 |
+| Step | You do |
+|---|---|
+| 1 | Pick the next slice from `docs/PROGRESS.md` and run **Prompt A** |
+| 2 | Read the draft and answer the questions. When you are happy, say "approved" |
+| 3 | Start a fresh chat and run **Prompt B** |
+| 4 | Try the result yourself. For each error or finding, run **Prompt C** |
+| 5 | Commit with the message the agent gives you |
 
 ## Prompt A: write the spec
 
