@@ -55,3 +55,8 @@ INSERT INTO candidate_languages (candidate_id, option_id, level) VALUES ($1, $2,
 
 -- name: SaveTexts :exec
 UPDATE candidates SET about_me = $2, about_my_family = $3, looking_for = $4 WHERE id = $1;
+
+-- name: SaveReligion :exec
+UPDATE candidates
+SET practice = $2, prayer = $3, hijab = $4, beard = $5, halal_diet = $6, sect = $7, movement = $8, madhhab = $9
+WHERE id = $1;

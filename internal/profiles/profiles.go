@@ -47,6 +47,7 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			"educationAndWork":   educationAndWork,
 			"languagesAndHeight": languagesAndHeight,
 			"texts":              readTexts(candidate),
+			"religion":           readReligion(candidate),
 			"missing":            missing(candidate),
 		})
 	}
@@ -81,6 +82,9 @@ func missing(candidate db.Candidate) []string {
 	if !candidate.CityID.Valid {
 		fields = append(fields, "city")
 	}
+	if !candidate.Sect.Valid {
+		fields = append(fields, "sect")
+	}
 	return fields
 }
 
@@ -91,6 +95,9 @@ func missing(candidate db.Candidate) []string {
 type wrongAnswer struct{ field, message string }
 
 func (e wrongAnswer) Error() string { return "wrong answer in " + e.field }
+
+// optionProblem is the message for an answer that is not in its list.
+const optionProblem = "Please choose one of the options."
 
 // saveSection saves one section of the user's own profile. Every section uses
 // it, so who may change a profile is decided only here. The save function checks

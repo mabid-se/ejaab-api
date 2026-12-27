@@ -67,7 +67,9 @@ func (q *Queries) LockAccount(ctx context.Context, id pgtype.UUID) (pgtype.Text,
 const saveCandidate = `-- name: SaveCandidate :exec
 INSERT INTO candidates (account_id, gender, date_of_birth) VALUES ($1, $2, $3)
 ON CONFLICT (account_id) DO UPDATE
-SET gender = excluded.gender, date_of_birth = excluded.date_of_birth
+SET gender = excluded.gender, date_of_birth = excluded.date_of_birth,
+    hijab = CASE WHEN candidates.gender = excluded.gender THEN candidates.hijab END,
+    beard = CASE WHEN candidates.gender = excluded.gender THEN candidates.beard END
 `
 
 type SaveCandidateParams struct {
@@ -76,7 +78,8 @@ type SaveCandidateParams struct {
 	DateOfBirth pgtype.Date
 }
 
-// If the account already has details, the new ones replace them.
+// If the account already has details, the new ones replace them. Hijab is only
+// for women and beard only for men, so a corrected gender empties both answers.
 func (q *Queries) SaveCandidate(ctx context.Context, arg SaveCandidateParams) error {
 	_, err := q.db.Exec(ctx, saveCandidate, arg.AccountID, arg.Gender, arg.DateOfBirth)
 	return err

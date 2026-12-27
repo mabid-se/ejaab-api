@@ -13,10 +13,13 @@ UPDATE accounts SET type = $2 WHERE id = $1 AND deleted_at IS NULL;
 UPDATE accounts SET country = $2 WHERE id = $1 AND deleted_at IS NULL;
 
 -- name: SaveCandidate :exec
--- If the account already has details, the new ones replace them.
+-- If the account already has details, the new ones replace them. Hijab is only
+-- for women and beard only for men, so a corrected gender empties both answers.
 INSERT INTO candidates (account_id, gender, date_of_birth) VALUES ($1, $2, $3)
 ON CONFLICT (account_id) DO UPDATE
-SET gender = excluded.gender, date_of_birth = excluded.date_of_birth;
+SET gender = excluded.gender, date_of_birth = excluded.date_of_birth,
+    hijab = CASE WHEN candidates.gender = excluded.gender THEN candidates.hijab END,
+    beard = CASE WHEN candidates.gender = excluded.gender THEN candidates.beard END;
 
 -- name: LockAccount :one
 -- FOR UPDATE makes any other request that locks this account wait until this

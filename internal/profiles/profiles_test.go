@@ -34,6 +34,7 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("PUT /api/v1/profile/education-and-work", login.ForUser(SetEducationAndWork(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/languages-and-height", login.ForUser(SetLanguagesAndHeight(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/texts", login.ForUser(SetTexts(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/religion", login.ForUser(SetReligion(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool}
 }
 
@@ -155,7 +156,7 @@ func TestACandidateSavesTheirBasicsAndReadsThemBack(t *testing.T) {
 	// The whole object is compared, so a date of birth in it would fail the test.
 	a.expectPart(t, hafsa, "basics", `{"age":26,"city":{"id":"`+lahore+`","name":"Lahore"},"country":"PK",`+
 		`"firstName":"Hafsa","gender":"female","lastName":"Khan","nationalities":["PK","GB"],"origin":"AF"}`)
-	a.expectPart(t, hafsa, "missing", `[]`)
+	a.expectPart(t, hafsa, "missing", `["sect"]`)
 }
 
 func TestANewProfileHasOnlyTheCountryFromSignUp(t *testing.T) {
@@ -165,10 +166,10 @@ func TestANewProfileHasOnlyTheCountryFromSignUp(t *testing.T) {
 
 	a.expectPart(t, hafsa, "basics", `{"age":26,"city":null,"country":"PK","firstName":null,"gender":"female",`+
 		`"lastName":null,"nationalities":[],"origin":null}`)
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","sect"]`)
 
 	a.exec(t, "UPDATE accounts SET country = NULL")
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","country","city"]`)
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","country","city","sect"]`)
 }
 
 func TestSurnameAndOriginCanBeLeftOut(t *testing.T) {
@@ -231,7 +232,7 @@ func TestANameMustLookLikeAName(t *testing.T) {
 			expectFieldError(t, a.send("PUT", basicsURL, hafsa, basics(lahore, map[string]any{"lastName": name})), "lastName", message)
 		}
 	}
-	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city"]`) // nothing was saved
+	a.expectPart(t, hafsa, "missing", `["firstName","nationalities","city","sect"]`) // nothing was saved
 
 	// The limit counts letters, not bytes: an Urdu letter is two bytes.
 	for _, name := range []string{strings.Repeat("ح", 50), "حفصہ", "Zoë", "Noor-ul-Ain", "D'Souza", "D’Souza", "M. Ali"} {
@@ -350,7 +351,7 @@ func TestEveryoneReadsAndChangesOnlyTheirOwnProfile(t *testing.T) {
 	aliID := a.query(t, "SELECT id::text FROM candidates WHERE gender = 'male'")
 
 	expect(t, a.send("PUT", basicsURL, hafsa, basics(lahore, nil)), http.StatusNoContent, "")
-	a.expectPart(t, ali, "missing", `["firstName","nationalities","city"]`) // Ali's is still empty
+	a.expectPart(t, ali, "missing", `["firstName","nationalities","city","sect"]`) // Ali's is still empty
 	expect(t, a.send("PUT", basicsURL, ali, basics(karachi, map[string]any{"firstName": "Ali"})), http.StatusNoContent, "")
 	// An ID in the request changes nothing: Hafsa still saves her own profile.
 	expect(t, a.send("PUT", basicsURL, hafsa, basics(lahore, map[string]any{"id": aliID, "accountId": aliID})), http.StatusNoContent, "")

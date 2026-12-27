@@ -93,6 +93,14 @@ type Candidate struct {
 	AboutMe          pgtype.Text
 	AboutMyFamily    pgtype.Text
 	LookingFor       pgtype.Text
+	Practice         pgtype.Text
+	Prayer           pgtype.Text
+	Hijab            pgtype.Text
+	Beard            pgtype.Bool
+	HalalDiet        pgtype.Text
+	Sect             pgtype.Text
+	Movement         pgtype.Text
+	Madhhab          pgtype.Text
 }
 
 type CandidateLanguage struct {

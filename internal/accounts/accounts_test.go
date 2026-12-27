@@ -659,3 +659,41 @@ func TestAnUnclearAnalyticsAnswerIsRefused(t *testing.T) {
 		})
 	}
 }
+
+func TestCorrectingTheGenderEmptiesHijabAndBeard(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa, ali := a.signUp(t, "hafsa@example.com"), a.signUp(t, "ali@example.com")
+	a.choose(t, hafsa, "candidate")
+	a.choose(t, ali, "candidate")
+	// answers returns the hijab, beard and sect answers of one account.
+	answers := func(email string) string {
+		t.Helper()
+		var text string
+		err := a.pool.QueryRow(t.Context(), `SELECT concat_ws(' ', coalesce(hijab, '-'), coalesce(beard::text, '-'), sect)
+			FROM candidates JOIN accounts ON accounts.id = account_id WHERE email = $1`, email).Scan(&text)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return text
+	}
+	a.saveDetails(t, hafsa, "female", "2000-05-31")
+	a.saveDetails(t, ali, "male", "2001-03-15")
+	if _, err := a.pool.Exec(t.Context(), `UPDATE candidates SET sect = 'sunni',
+		hijab = CASE WHEN gender = 'female' THEN 'niqab' END, beard = CASE WHEN gender = 'male' THEN true END`); err != nil {
+		t.Fatal(err)
+	}
+
+	// A new date of birth alone changes nothing else.
+	a.saveDetails(t, hafsa, "female", "2000-06-01")
+	a.saveDetails(t, ali, "male", "2001-03-16")
+	if h, b := answers("hafsa@example.com"), answers("ali@example.com"); h != "niqab - sunni" || b != "- true sunni" {
+		t.Errorf("the answers changed without a new gender: %q and %q", h, b)
+	}
+
+	a.saveDetails(t, hafsa, "male", "2000-06-01")
+	a.saveDetails(t, ali, "female", "2001-03-16")
+	if h, b := answers("hafsa@example.com"), answers("ali@example.com"); h != "- - sunni" || b != "- - sunni" {
+		t.Errorf("expected empty hijab and beard answers, got %q and %q", h, b)
+	}
+}

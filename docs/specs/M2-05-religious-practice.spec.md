@@ -1,6 +1,6 @@
 # M2-05: Religious practice, sect, movement and madhhab
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -70,3 +70,21 @@ Log the cause of a `500`. Never log an answer: religion is sensitive data.
 | AC-1 to AC-4, AC-6 | HTTP with the local database | `internal/profiles` |
 | AC-5 | HTTP with the local database | `internal/accounts` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- "Prefer not to say" counts as an answer, so `missing` no longer lists sect after it.
+- The database also refuses a hijab answer for a man, a beard answer for a woman, and a movement that doesn't fit the sect.
+- If several answers are wrong, only the first one is reported, as in the other sections.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | The endpoint did not exist (`404`), then `missing` did not list sect | pass |
+| AC-2, AC-3, AC-6 | A wrong answer gave `500` | pass |
+| AC-4 | Passed at once: every save replaces the whole section | pass |
+| AC-5 | Correcting the gender gave `500` | pass |
+| Only a logged-in candidate | The endpoint did not exist (`404`) | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |
