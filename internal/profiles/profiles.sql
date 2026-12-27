@@ -23,6 +23,10 @@ LEFT JOIN accounts AS owners ON owners.id = candidates.account_id
 WHERE users.id = $1 AND users.deleted_at IS NULL AND candidates.deleted_at IS NULL
 FOR UPDATE OF candidates;
 
+-- name: GetPermissions :one
+-- What a representative may do with this profile now. Without a row, they have no access.
+SELECT permissions FROM representative_links WHERE candidate_id = $1 AND account_id = $2 AND status = 'active';
+
 -- name: SaveBasics :exec
 UPDATE candidates
 SET first_name = $2, last_name = $3, nationalities = $4, origin = $5, country = $6, city_id = $7

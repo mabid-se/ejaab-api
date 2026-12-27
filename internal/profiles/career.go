@@ -36,7 +36,7 @@ func SetCareerAndLifestyle(pool *pgxpool.Pool) func(w http.ResponseWriter, r *ht
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			careerPlan, err := oneOf("careerPlan", body.CareerPlan,
 				"continue_working", "flexible", "plan_to_stop", "not_working")
 			if err != nil {

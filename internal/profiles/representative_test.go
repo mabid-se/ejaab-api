@@ -18,8 +18,9 @@ func (a *app) representative(t *testing.T, name string) string {
 			SELECT id, 'Farhan' FROM accounts WHERE email = $1 RETURNING account_id),
 		ali AS (INSERT INTO candidates (first_name, gender, date_of_birth, country)
 			VALUES ('Ali', 'male', now() - interval '26 years 1 month', 'PK') RETURNING id)
-		INSERT INTO representative_links (candidate_id, account_id, relationship, role)
-		SELECT ali.id, father.account_id, 'father', 'full_manager' FROM ali, father`, name+"@example.com")
+		INSERT INTO representative_links (candidate_id, account_id, relationship, role, permissions)
+		SELECT ali.id, father.account_id, 'father', 'full_manager', ARRAY['edit_profile', 'upload_photos', 'browse', 'shortlist',
+			'send_invitations', 'send_messages', 'read_conversations'] FROM ali, father`, name+"@example.com")
 	return token
 }
 

@@ -20,8 +20,9 @@ const (
 	alreadyManages     = `{"errors":[],"message":"You already manage a profile.","statusCode":409}`
 	onlyCandidateNow   = `{"errors":[],"message":"Only the candidate can do this now.","statusCode":409}`
 	noProfile          = `{"errors":[],"message":"There is no profile yet.","statusCode":409}`
+	everyPermission    = `["edit_profile","upload_photos","browse","shortlist","send_invitations","send_messages","read_conversations"]`
 	noCandidateYet     = `{"candidate":null,"firstName":"Farhan","lastName":"Ahmed"}`
-	aliAsSon           = `{"candidate":{"consentStatus":"waiting","firstName":"Ali","relationship":"father","role":"full_manager"},"firstName":"Farhan","lastName":"Ahmed"}`
+	aliAsSon           = `{"candidate":{"consentStatus":"waiting","firstName":"Ali","permissions":` + everyPermission + `,"relationship":"father","role":"full_manager"},"firstName":"Farhan","lastName":"Ahmed"}`
 )
 
 // draft writes a request for Ali's draft that is right, with some answers changed.

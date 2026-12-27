@@ -50,7 +50,7 @@ func SetPhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, a
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			if !fullPhoneNumber.MatchString(body.Number) {
 				return wrongAnswer{"number", "Please enter a phone number with its country code, such as +923001234567."}
 			}
@@ -60,7 +60,7 @@ func SetPhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, a
 			}
 			return savePhone(ctx, tx, candidate,
 				pgtype.Text{String: body.Number, Valid: true}, pgtype.Text{String: body.Visibility, Valid: true})
-		}))
+		})
 	}
 }
 
@@ -68,9 +68,9 @@ func SetPhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, a
 // number.
 func DeletePhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		saveSection(w, r, pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			return savePhone(ctx, tx, candidate, pgtype.Text{}, pgtype.Text{}) // empty is saved as NULL
-		}))
+		})
 	}
 }
 
@@ -89,7 +89,7 @@ func StartPhoneVerification(pool *pgxpool.Pool, wa whatsapp.Service) func(w http
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		link, codeHash := wa.NewCode()
 		var expiresAt pgtype.Timestamptz
-		err := ChangeProfile(r.Context(), pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err := ChangeProfile(r.Context(), pool, accountID, OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			if !wa.Available() {
 				return errWhatsAppOff
 			}
@@ -115,9 +115,9 @@ func StartPhoneVerification(pool *pgxpool.Pool, wa whatsapp.Service) func(w http
 				CandidateID: candidate.ID, PhoneNumber: candidate.PhoneNumber.String, CodeHash: codeHash,
 			})
 			return err
-		}))
+		})
 		if err != nil {
-			writeChangeError(w, r, pool, accountID, err)
+			WriteChangeError(w, r, pool, accountID, err)
 			return
 		}
 		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"url": link, "expiresAt": expiresAt.Time.UTC()})

@@ -31,7 +31,7 @@ func SetFamilyAndRelocation(pool *pgxpool.Pool) func(w http.ResponseWriter, r *h
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			familyRole, err := oneOf("familyRole", body.FamilyRole,
 				"independent", "family_input", "joint_decision", "family_leads")
 			if err != nil {

@@ -81,7 +81,7 @@ func (q *Queries) EndLinks(ctx context.Context, candidateID pgtype.UUID) error {
 
 const getRepresentative = `-- name: GetRepresentative :one
 SELECT representatives.first_name, representatives.last_name, candidates.first_name AS candidate_first_name,
-    representative_links.relationship, representative_links.role,
+    representative_links.relationship, representative_links.role, representative_links.permissions,
     (candidates.account_id IS NOT NULL)::boolean AS joined,
     EXISTS (SELECT 1 FROM consents WHERE candidate_id = candidates.id) AS agreed,
     EXISTS (SELECT 1 FROM identity_files WHERE candidate_id = candidates.id AND selfie_file IS NOT NULL) AS has_selfie
@@ -98,6 +98,7 @@ type GetRepresentativeRow struct {
 	CandidateFirstName pgtype.Text
 	Relationship       pgtype.Text
 	Role               pgtype.Text
+	Permissions        []string
 	Joined             bool
 	Agreed             bool
 	HasSelfie          bool
@@ -114,6 +115,7 @@ func (q *Queries) GetRepresentative(ctx context.Context, accountID pgtype.UUID) 
 		&i.CandidateFirstName,
 		&i.Relationship,
 		&i.Role,
+		&i.Permissions,
 		&i.Joined,
 		&i.Agreed,
 		&i.HasSelfie,
@@ -131,7 +133,8 @@ func (q *Queries) HideDraft(ctx context.Context, id pgtype.UUID) error {
 }
 
 const linkRepresentative = `-- name: LinkRepresentative :exec
-INSERT INTO representative_links (candidate_id, account_id, relationship, role) VALUES ($1, $2, $3, $4)
+INSERT INTO representative_links (candidate_id, account_id, relationship, role, permissions)
+VALUES ($1, $2, $3, $4, $5)
 `
 
 type LinkRepresentativeParams struct {
@@ -139,6 +142,7 @@ type LinkRepresentativeParams struct {
 	AccountID    pgtype.UUID
 	Relationship string
 	Role         string
+	Permissions  []string
 }
 
 func (q *Queries) LinkRepresentative(ctx context.Context, arg LinkRepresentativeParams) error {
@@ -147,6 +151,7 @@ func (q *Queries) LinkRepresentative(ctx context.Context, arg LinkRepresentative
 		arg.AccountID,
 		arg.Relationship,
 		arg.Role,
+		arg.Permissions,
 	)
 	return err
 }

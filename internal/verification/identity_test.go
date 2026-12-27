@@ -33,6 +33,7 @@ const (
 	noProfile       = `{"errors":[],"message":"There is no profile yet.","statusCode":409}`
 	noDocument      = `{"errors":[],"message":"Please choose your document first.","statusCode":409}`
 	onlyByCandidate = `{"errors":[],"message":"Only the candidate can take the selfie.","statusCode":403}`
+	noPermission    = `{"errors":[],"message":"You do not have permission to do this.","statusCode":403}`
 	tryAgain        = `{"errors":[],"message":"This is not available right now. Please try again.","statusCode":503}`
 	tooMany         = `{"errors":[],"message":"Too many pictures today. Please try again tomorrow.","statusCode":429}`
 )
@@ -111,8 +112,9 @@ func (a *app) farhan(t *testing.T) string {
 			SELECT id, 'Farhan' FROM accounts WHERE email = 'farhan@example.com' RETURNING account_id),
 		ali AS (INSERT INTO candidates (first_name, gender, date_of_birth, country)
 			VALUES ('Ali', 'male', '2000-01-01', 'PK') RETURNING id)
-		INSERT INTO representative_links (candidate_id, account_id, relationship, role)
-		SELECT ali.id, father.account_id, 'father', 'full_manager' FROM ali, father`)
+		INSERT INTO representative_links (candidate_id, account_id, relationship, role, permissions)
+		SELECT ali.id, father.account_id, 'father', 'full_manager', ARRAY['edit_profile', 'upload_photos', 'browse', 'shortlist',
+			'send_invitations', 'send_messages', 'read_conversations'] FROM ali, father`)
 	return token
 }
 
@@ -306,6 +308,41 @@ func TestARepresentativeSendsTheDocumentButNotTheSelfie(t *testing.T) {
 	expect(t, a.send("PUT", imagesURL+"selfie", farhan, small), http.StatusForbidden, onlyByCandidate)
 	a.save(t, imagesURL+"selfie", ali, small)
 	a.expectIdentity(t, farhan, `{"document":{"country":"PK","type":"national_id"},"hasBack":true,"hasFront":true,"hasSelfie":true}`)
+}
+
+func TestTheDocumentNeedsThePermissionToEditTheProfile(t *testing.T) {
+	t.Parallel()
+	small := testr2.Picture(t, 400, 400)
+	const allow = "UPDATE representative_links SET role = $1, permissions = $2::text::text[]"
+	const full = `{"document":{"country":"PK","type":"national_id"},"hasBack":true,"hasFront":true,"hasSelfie":false}`
+
+	for name, c := range map[string]struct{ role, permissions string }{
+		"assistant":                    {"assistant", "{browse,shortlist}"},
+		"wali":                         {"wali", "{read_conversations}"},
+		"full manager without answers": {"full_manager", "{upload_photos,browse,shortlist}"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			a := newApp(t)
+			farhan := a.farhan(t)
+			a.save(t, documentURL, farhan, idCard)
+			a.save(t, imagesURL+"front", farhan, small)
+			a.save(t, imagesURL+"back", farhan, small)
+
+			a.exec(t, allow, c.role, c.permissions)
+			expect(t, a.send("PUT", documentURL, farhan, passport), http.StatusForbidden, noPermission)
+			expect(t, a.send("PUT", imagesURL+"front", farhan, small), http.StatusForbidden, noPermission)
+			expect(t, a.send("PUT", imagesURL+"back", farhan, small), http.StatusForbidden, noPermission)
+			expect(t, a.send("PUT", imagesURL+"selfie", farhan, small), http.StatusForbidden, onlyByCandidate)
+			a.expectIdentity(t, farhan, full) // reading is always allowed
+
+			a.exec(t, allow, "assistant", "{edit_profile}")
+			a.save(t, documentURL, farhan, passport)
+			a.r2.BeforePut = func() { a.exec(t, allow, c.role, c.permissions) } // while the image is stored
+			expect(t, a.send("PUT", imagesURL+"front", farhan, small), http.StatusForbidden, noPermission)
+			a.expectStored(t, map[string]int{})
+		})
+	}
 }
 
 func TestAnotherDocumentDeletesTheOldImages(t *testing.T) {

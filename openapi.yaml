@@ -2110,9 +2110,10 @@ paths:
       operationId: changeRepresentative
       summary: Change a role or its permissions
       description: >-
-        Only for the candidate, never for a representative. Another role brings its
-        own permissions, unless you send them too. Permissions of a wali can't be
-        changed. (M2-20)
+        Only for the candidate, never for a representative. Send one or both. Another
+        role brings its own permissions, unless you send them too. The list replaces the
+        old one, and an empty list leaves only reading the profile. Permissions of a
+        wali can't be changed. (M2-20)
       security:
         - accessToken: []
       requestBody:

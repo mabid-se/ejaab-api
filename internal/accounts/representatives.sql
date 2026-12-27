@@ -6,7 +6,7 @@ ON CONFLICT (account_id) DO UPDATE SET first_name = excluded.first_name, last_na
 -- The name of a representative and the profile they manage. LEFT JOIN also returns a
 -- representative without a profile, and then its columns are empty.
 SELECT representatives.first_name, representatives.last_name, candidates.first_name AS candidate_first_name,
-    representative_links.relationship, representative_links.role,
+    representative_links.relationship, representative_links.role, representative_links.permissions,
     (candidates.account_id IS NOT NULL)::boolean AS joined,
     EXISTS (SELECT 1 FROM consents WHERE candidate_id = candidates.id) AS agreed,
     EXISTS (SELECT 1 FROM identity_files WHERE candidate_id = candidates.id AND selfie_file IS NOT NULL) AS has_selfie
@@ -21,7 +21,8 @@ INSERT INTO candidates (first_name, last_name, gender, date_of_birth, country) V
 RETURNING id;
 
 -- name: LinkRepresentative :exec
-INSERT INTO representative_links (candidate_id, account_id, relationship, role) VALUES ($1, $2, $3, $4);
+INSERT INTO representative_links (candidate_id, account_id, relationship, role, permissions)
+VALUES ($1, $2, $3, $4, $5);
 
 -- name: LockManagedCandidate :one
 -- The profile that a representative manages. FOR UPDATE makes other changes to the

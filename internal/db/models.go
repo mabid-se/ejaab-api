@@ -231,6 +231,7 @@ type RepresentativeLink struct {
 	Status       string
 	CreatedAt    pgtype.Timestamptz
 	EndedAt      pgtype.Timestamptz
+	Permissions  []string
 }
 
 type Session struct {

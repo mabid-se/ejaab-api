@@ -50,7 +50,7 @@ func SetReligion(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			var hijabAnswers []string // stays empty for a man, so any answer is refused
 			if candidate.Gender == "female" {
 				hijabAnswers = hijabs

@@ -43,7 +43,7 @@ func SetEducationAndWork(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			level, err := optionalOption(ctx, tx, "education_level", "educationLevelId", body.EducationLevelID, candidate.EducationLevelID)
 			if err != nil {
 				return err

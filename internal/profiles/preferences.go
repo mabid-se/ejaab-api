@@ -132,7 +132,7 @@ func SetPreference(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reque
 		if body.Level == "" {
 			body.Level = "preferred" // Mandatory hides people, so it must be a clear choice (DEC-185)
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			if err := checkPreference(name, candidate.Gender, body); err != nil {
 				return err
 			}
@@ -213,7 +213,7 @@ func DeletePreference(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Re
 			httpx.WriteError(w, http.StatusNotFound, "Not found.")
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			return db.New(tx).DeletePreferences(ctx, db.DeletePreferencesParams{CandidateID: candidate.ID, Fields: []string{name}})
 		})
 	}

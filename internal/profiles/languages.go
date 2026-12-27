@@ -43,7 +43,7 @@ func SetLanguagesAndHeight(pool *pgxpool.Pool) func(w http.ResponseWriter, r *ht
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			var height pgtype.Int4 // saved as NULL until it gets a value
 			if body.HeightCm != nil {
 				cm := *body.HeightCm

@@ -38,7 +38,7 @@ func SetMaritalStatusAndChildren(pool *pgxpool.Pool) func(w http.ResponseWriter,
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			maritalStatus, err := oneOf("maritalStatus", body.MaritalStatus, maritalStatuses...)
 			if err != nil {
 				return err

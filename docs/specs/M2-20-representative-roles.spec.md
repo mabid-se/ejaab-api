@@ -1,6 +1,6 @@
 # M2-20: Representative roles
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -79,3 +79,25 @@ Log the cause of a `500`.
 | AC-1 to AC-7 | HTTP with the local database | `internal/accounts` |
 | AC-8 | HTTP, a table of every endpoint and role | `internal/profiles`, `internal/verification` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- `send_messages` without `read_conversations`, and any `permissions` sent for a Wali, get the `400` on `permissions`.
+- An empty list is allowed: the representative can then only read the profile.
+- A request without a role and without permissions gets the `400` on `role`.
+- Sending the role that the representative already has changes nothing, so adjusted permissions stay.
+- Permissions always come back in the order of the table.
+- The permissions are read after the profile is locked, so a change also counts for a request that was already waiting.
+- `openapi.yaml` already shows `status`, which comes with M2-21.
+- The selfie keeps its own message, "Only the candidate can take the selfie."
+
+Results (2026-12-28):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-7 | The endpoints were empty: `200` with nothing in it | pass |
+| AC-8, profile, preferences and photos | An Assistant could change everything: `204` | pass |
+| AC-8, ID document | Without the check, an Assistant could change it: `204` | pass |
+| A permission or access removed while a request waits | `204`, and the text was saved | pass |
+| Migration | Up, down and up again on a local database, also with old rows of each role | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

@@ -133,11 +133,11 @@ const optionProblem = "Please choose one of the options."
 var ErrNoProfile = errors.New("the account has no profile")
 
 // ChangeProfile runs a change to the profile of a candidate, or the one that a
-// representative manages. Every change uses it, so
-// who may change a profile is decided only here. If save returns an error, nothing
-// is saved.
+// representative manages. Every change uses it, so who may change a profile is decided
+// only here: the candidate always, and a representative only with this permission. If
+// save returns an error, nothing is saved.
 func ChangeProfile(
-	ctx context.Context, pool *pgxpool.Pool, accountID pgtype.UUID,
+	ctx context.Context, pool *pgxpool.Pool, accountID pgtype.UUID, permission string,
 	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
 ) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -149,29 +149,18 @@ func ChangeProfile(
 			return err
 		}
 		candidate := locked.Candidate
+		if candidate.AccountID != accountID {
+			if err := checkPermission(ctx, tx, candidate.ID, accountID, permission); err != nil {
+				return err
+			}
+		}
 		candidate.Country = residence(candidate, locked.SignUpCountry)
 		return save(ctx, tx, candidate)
 	})
 }
 
-// errOnlyCandidate says that a representative tried what only the candidate may do.
-var errOnlyCandidate = errors.New("only the candidate may do this")
-
-// onlyCandidate refuses a change if the user is not the candidate, but their
-// representative. It is for privacy settings and the phone number.
-func onlyCandidate(
-	accountID pgtype.UUID, save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
-) func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
-	return func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
-		if candidate.AccountID != accountID {
-			return errOnlyCandidate
-		}
-		return save(ctx, tx, candidate)
-	}
-}
-
-// writeChangeError answers when ChangeProfile returned an error.
-func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, err error) {
+// WriteChangeError answers when ChangeProfile returned an error.
+func WriteChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, err error) {
 	// Go idea: errors.As looks for an error of this type, and copies it into wrong.
 	var wrong wrongAnswer
 	var notNow conflict
@@ -186,8 +175,10 @@ func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 		httpx.WriteError(w, http.StatusTooManyRequests, "Too many photos today. Please try again tomorrow.")
 	case errors.Is(err, errTooManyPhoneCodes):
 		httpx.WriteError(w, http.StatusTooManyRequests, "Too many tries today. Please try again tomorrow.")
-	case errors.Is(err, errOnlyCandidate):
+	case errors.Is(err, ErrOnlyCandidate):
 		httpx.WriteError(w, http.StatusForbidden, "Only the candidate can change this.")
+	case errors.Is(err, errNoPermission):
+		httpx.WriteError(w, http.StatusForbidden, "You do not have permission to do this.")
 	case errors.Is(err, errWhatsAppOff):
 		httpx.WriteError(w, http.StatusServiceUnavailable, "WhatsApp verification is not available right now.")
 	case errors.Is(err, ErrNoProfile):
@@ -197,14 +188,14 @@ func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 	}
 }
 
-// saveSection makes a change to a profile and answers 204, or says
-// what is wrong. The save function checks the answers and writes them.
+// saveSection makes a change to a profile and answers 204, or says what is wrong. A
+// representative needs this permission. The save function checks the answers and writes them.
 func saveSection(
-	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID,
+	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, permission string,
 	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
 ) {
-	if err := ChangeProfile(r.Context(), pool, accountID, save); err != nil {
-		writeChangeError(w, r, pool, accountID, err)
+	if err := ChangeProfile(r.Context(), pool, accountID, permission, save); err != nil {
+		WriteChangeError(w, r, pool, accountID, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

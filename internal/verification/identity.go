@@ -31,7 +31,6 @@ var (
 	licenceCountries = []string{"AU", "CA", "DK", "GB", "IE", "NZ", "US"}
 
 	errNoDocument       = errors.New("this image needs another document, or none was chosen")
-	errOnlyCandidate    = errors.New("only the candidate can take the selfie")
 	errTooManyNewImages = errors.New("too many new images in 24 hours")
 )
 
@@ -76,7 +75,7 @@ func SetDocument(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.Response
 			return
 		}
 		var oldFront, oldBack pgtype.UUID
-		err := profiles.ChangeProfile(r.Context(), pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err := profiles.ChangeProfile(r.Context(), pool, accountID, profiles.EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			files, err := readFiles(ctx, db.New(tx), candidate.ID)
 			if err != nil {
 				return err
@@ -122,14 +121,15 @@ func SetImage(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 			httpx.WriteError(w, http.StatusNotFound, "Not found.")
 			return
 		}
+		permission := profiles.EditProfile
+		if kind == "selfie" {
+			permission = profiles.OnlyCandidate
+		}
 		sent, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, profiles.MaxPhotoBytes))
 
 		// The rules are checked first, because opening a picture is much more work.
 		var before db.IdentityFile
-		err := profiles.ChangeProfile(r.Context(), pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
-			if kind == "selfie" && candidate.AccountID != accountID {
-				return errOnlyCandidate
-			}
+		err := profiles.ChangeProfile(r.Context(), pool, accountID, permission, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			var err error
 			before, err = filesForNewImage(ctx, tx, candidate.ID, kind)
 			return err
@@ -155,7 +155,7 @@ func SetImage(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 		// The file is stored now, so this also finishes when the phone hangs up.
 		ctx := context.WithoutCancel(r.Context())
 		var old pgtype.UUID
-		err = profiles.ChangeProfile(ctx, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err = profiles.ChangeProfile(ctx, pool, accountID, permission, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			// Something may have changed while the file was stored, so check again.
 			files, err := filesForNewImage(ctx, tx, candidate.ID, kind)
 			if err != nil {
@@ -231,15 +231,13 @@ func deleteFile(ctx context.Context, bucket storage.Bucket, file pgtype.UUID) {
 // writeChangeError answers when a change was refused or failed.
 func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, err error) {
 	switch {
-	case errors.Is(err, errOnlyCandidate):
+	case errors.Is(err, profiles.ErrOnlyCandidate):
 		httpx.WriteError(w, http.StatusForbidden, "Only the candidate can take the selfie.")
 	case errors.Is(err, errNoDocument):
 		httpx.WriteError(w, http.StatusConflict, "Please choose your document first.")
 	case errors.Is(err, errTooManyNewImages):
 		httpx.WriteError(w, http.StatusTooManyRequests, "Too many pictures today. Please try again tomorrow.")
-	case errors.Is(err, profiles.ErrNoProfile):
-		profiles.WriteNoProfile(w, r, pool, accountID)
 	default:
-		httpx.WriteServerError(w, "identity not saved", err)
+		profiles.WriteChangeError(w, r, pool, accountID, err)
 	}
 }

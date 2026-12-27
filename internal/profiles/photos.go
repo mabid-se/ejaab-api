@@ -65,17 +65,17 @@ func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 		// Reading stops with an error at the limit, so a huge file can't fill the memory.
 		sent, readErr := io.ReadAll(http.MaxBytesReader(w, r.Body, MaxPhotoBytes))
 		// The limits are checked first, because opening a picture is much more work.
-		if err := ChangeProfile(r.Context(), pool, accountID, checkRoomForPhoto); err != nil {
-			writeChangeError(w, r, pool, accountID, err)
+		if err := ChangeProfile(r.Context(), pool, accountID, UploadPhotos, checkRoomForPhoto); err != nil {
+			WriteChangeError(w, r, pool, accountID, err)
 			return
 		}
 		if readErr != nil {
-			writeChangeError(w, r, pool, accountID, photoProblem)
+			WriteChangeError(w, r, pool, accountID, photoProblem)
 			return
 		}
 		picture, err := CleanPhoto(sent)
 		if err != nil {
-			writeChangeError(w, r, pool, accountID, err)
+			WriteChangeError(w, r, pool, accountID, err)
 			return
 		}
 
@@ -96,7 +96,7 @@ func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 		// WithoutCancel makes a copy that doesn't.
 		ctx := context.WithoutCancel(r.Context())
 		var visibility string
-		err = ChangeProfile(ctx, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		err = ChangeProfile(ctx, pool, accountID, UploadPhotos, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			// Another photo may have taken the last place while this one was stored.
 			if err := checkRoomForPhoto(ctx, tx, candidate); err != nil {
 				return err
@@ -109,7 +109,7 @@ func AddPhoto(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWri
 			if err := bucket.Delete(ctx, id.String()); err != nil {
 				slog.Error("file of a refused photo not deleted", "file", id.String(), "error", err)
 			}
-			writeChangeError(w, r, pool, accountID, err)
+			WriteChangeError(w, r, pool, accountID, err)
 			return
 		}
 		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": id, "url": link, "visibility": visibility})
@@ -190,7 +190,7 @@ func OrderPhotos(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, UploadPhotos, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			photos, err := db.New(tx).ListPhotos(ctx, candidate.ID)
 			if err != nil {
 				return err
@@ -216,7 +216,7 @@ func OrderPhotos(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 // DeletePhoto answers DELETE /api/v1/profile/photos/{id}.
 func DeletePhoto(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, UploadPhotos, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			var id pgtype.UUID
 			if id.Scan(r.PathValue("id")) != nil { // not written like an ID
 				return errNoSuchPhoto
@@ -240,7 +240,7 @@ func SetPhotoVisibility(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveSection(w, r, pool, accountID, onlyCandidate(accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveSection(w, r, pool, accountID, OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			var own pgtype.Text // empty follows the album
 			if body.Visibility != nil {
 				own = pgtype.Text{String: *body.Visibility, Valid: true}
@@ -262,7 +262,7 @@ func SetPhotoVisibility(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.
 				return errNoSuchPhoto
 			}
 			return err
-		}))
+		})
 	}
 }
 

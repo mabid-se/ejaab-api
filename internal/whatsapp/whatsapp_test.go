@@ -431,8 +431,8 @@ func TestARepresentativeNeverVerifiesThePhoneNumber(t *testing.T) {
 			a.exec(t, `WITH
 				father AS (INSERT INTO representatives (account_id, first_name) SELECT id, 'Farhan' FROM accounts RETURNING account_id),
 				ali AS (INSERT INTO candidates (first_name, gender, date_of_birth) VALUES ('Ali', 'male', '2001-03-15') RETURNING id)
-				INSERT INTO representative_links (candidate_id, account_id, relationship, role)
-				SELECT ali.id, father.account_id, 'father', 'full_manager' FROM ali, father`)
+				INSERT INTO representative_links (candidate_id, account_id, relationship, role, permissions)
+				SELECT ali.id, father.account_id, 'father', 'full_manager', '{}' FROM ali, father`)
 
 			expect(t, a.send("POST", startURL, farhan, ""), http.StatusForbidden,
 				`{"errors":[],"message":"Only the candidate can change this.","statusCode":403}`)

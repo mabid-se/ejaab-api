@@ -132,6 +132,23 @@ func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (G
 	return i, err
 }
 
+const getPermissions = `-- name: GetPermissions :one
+SELECT permissions FROM representative_links WHERE candidate_id = $1 AND account_id = $2 AND status = 'active'
+`
+
+type GetPermissionsParams struct {
+	CandidateID pgtype.UUID
+	AccountID   pgtype.UUID
+}
+
+// What a representative may do with this profile now. Without a row, they have no access.
+func (q *Queries) GetPermissions(ctx context.Context, arg GetPermissionsParams) ([]string, error) {
+	row := q.db.QueryRow(ctx, getPermissions, arg.CandidateID, arg.AccountID)
+	var permissions []string
+	err := row.Scan(&permissions)
+	return permissions, err
+}
+
 const getProfile = `-- name: GetProfile :one
 SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, owners.country AS sign_up_country, cities.name AS city_name,
     EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo,

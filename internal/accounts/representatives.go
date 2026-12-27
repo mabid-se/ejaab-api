@@ -178,7 +178,8 @@ func CreateDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 				return err
 			}
 			return queries.LinkRepresentative(r.Context(), db.LinkRepresentativeParams{
-				CandidateID: candidateID, AccountID: accountID, Relationship: body.Relationship, Role: "full_manager",
+				CandidateID: candidateID, AccountID: accountID, Relationship: body.Relationship,
+				Role: "full_manager", Permissions: rolePermissions["full_manager"],
 			})
 		})
 	}
@@ -286,6 +287,7 @@ func readRepresentative(r *http.Request, queries *db.Queries, accountID pgtype.U
 	if own.Role.Valid {
 		candidate = map[string]any{
 			"firstName": own.CandidateFirstName, "relationship": own.Relationship, "role": own.Role,
+			"permissions":   own.Permissions,
 			"consentStatus": profiles.ConsentStatus(own.Joined, own.Agreed, own.HasSelfie),
 		}
 	}
