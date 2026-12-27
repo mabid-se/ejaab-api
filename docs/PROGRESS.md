@@ -14,31 +14,57 @@ Update this file at the end of every slice.
 - **M1-10:** Account types. A logged-in user chooses candidate or representative, and the app can read it. Tested with a real email on `ejaab-dev` (2026-12-26).
 - **M1-11:** Gender and date of birth for candidates, with the 18+ block. Tested by the owner on `ejaab-dev` (2026-12-26).
 - **M1-12:** Country of residence. Only open countries are accepted (Pakistan only at first). Tested by the owner on `ejaab-dev` (2026-12-26).
-- **M1-14:** Admin roles. Six roles with a fixed permission table, the check that protects admin endpoints, and `GET /api/v1/admin/me`. Not yet tried on `ejaab-dev`: run `goose up` first.
+- **M1-14:** Admin roles. Six roles with a fixed permission table, the check that protects admin endpoints, and `GET /api/v1/admin/me`. Not yet tried on `ejaab-dev`.
 - **M1-16:** Admin users. A Super Admin lists, adds and removes admins and changes their roles. Not yet tried on `ejaab-dev`.
-- **M1-15:** Audit log. Admin logins and changes to admins are recorded, and Super Admins and Admins can search the record. Not yet tried on `ejaab-dev`: run `goose up` first.
+- **M1-15:** Audit log. Admin logins and changes to admins are recorded, and Super Admins and Admins can search the record. Not yet tried on `ejaab-dev`.
 - **M1-18:** Settings screen (the API part). Super Admins and Admins see and change the open markets, and each change is in the audit log. Not yet tried on `ejaab-dev`.
 - **M1-07:** Google sign-in. A person signs up or logs in with Google, and gets into the account they already have with the same email. Not yet tried with a real Google login.
 - **M1-08:** Apple sign-in. It works like Google sign-in, also with "Hide My Email". Not yet tried with a real Apple login.
-- **M1-20:** Analytics consent. A user allows or refuses the recording of how they use the app, and can change the answer at any time. Not yet tried on `ejaab-dev`: run `goose up` first.
-- **M1-19:** Event recording. What users (who agreed) and website visitors do is saved with device and approximate location, and every sign-up and login is always saved. Not yet tried on `ejaab-dev`: run `goose up` first.
+- **M1-20:** Analytics consent. A user allows or refuses the recording of how they use the app, and can change the answer at any time. Not yet tried on `ejaab-dev`.
+- **M1-19:** Event recording. What users (who agreed) and website visitors do is saved with device and approximate location, and every sign-up and login is always saved. Not yet tried on `ejaab-dev`.
 
 ## Next
 
-All slices of M1 are built. The owner does the steps before merging, then merges the pull request of `M1-19-EventRecording`, which holds the whole milestone.
+M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-After that: a specs session for M2, on the branch `M2-Specs`.
+**Now: M2.** The owner approved all its specs on 2026-12-27, and `openapi.yaml` has all its endpoints. Build one slice per session, in this order. The first one starts from the branch `M2-Specs`.
 
-## Owner steps before merging M1
+1. M2-16 Option lists
+2. M2-01 Basic profile fields
+3. M2-02 Education and profession
+4. M2-03 Languages and height
+5. M2-04 Free-text sections
+6. M2-05 Religious practice
+7. M2-06 Marital status and children
+8. M2-07 Family and relocation
+9. M2-08 Career and lifestyle
+10. M2-09 Partner preferences. It also finishes M2-10, which has no session of its own: put ✅ after both
+11. M2-12 Mandatory limit
+12. M2-11 Who can invite
+13. M2-13 Photo upload
+14. M2-14 Photo privacy
+15. M2-15 Field visibility
+16. M2-25 WhatsApp phone verification
+17. M2-17 Representative draft
+18. M2-18 ID and selfie
+19. M2-19 Candidate consent link
+20. M2-20 Representative roles
+21. M2-23 Push notifications
+22. M2-21 Manage representatives
+23. M2-24 Job runner
+24. M2-22 Consent reminder
 
-1. Run `goose up` once, before starting the new version. It runs every new migration (M1-14, M1-15, M1-07, M1-08, M1-20 and M1-19).
-2. Start the API and check that `GET /health/ready` says `ready`.
-3. M1-15: in the master `ADMIN_DASHBOARD.md` §2, add a row for `view_audit_log` (Super Admin and Admin).
-4. Check that `M1-19-EventRecording` has a green tick on GitHub, then open and merge its pull request.
+## Owner steps before merging M2
+
+Each slice adds its steps here. None of them stops the building.
+
+1. In the masters in `ejaab-requirements`, change "3 months" to "1 year" for deleted accounts, in: `OPEN_QUESTIONS_AND_DECISIONS.md` (DEC-080, OQ-007), `SECURITY_AND_COMPLIANCE.md` §3 (table and FR-SEC-014) and §6 (AC-SEC-001 stays, AC-SEC-002), `IDENTITY_VERIFICATION.md` FR-IDV-050, `MONETIZATION.md` BR-MON-034, `PRIVACY_AND_VISIBILITY.md` §4, `TECHNICAL_DESIGN.md` §6 and `USER_FLOWS.md` UF-10. Then sync the docs.
+2. M2-13 and M2-18: set up Cloudflare R2. The guide comes with M2-13.
+3. M2-25: set up a WhatsApp Business number. The guide comes with that slice.
 
 ## Test with the apps
 
-The owner decided on 2026-12-27 to do these in the real apps, after merging M1, because the apps are not built yet. Until then, Google and Apple login have only been tested with fake accounts.
+The owner decided on 2026-12-27 to do these in the real apps, because the apps are not built yet. Until then, Google and Apple login have only been tested with fake accounts.
 
 **When `ejaab-admin` has the screens:**
 
@@ -60,5 +86,7 @@ The owner decided on 2026-12-27 to do these in the real apps, after merging M1, 
 
 ## Waiting
 
+- Before real users: deleted accounts, and drafts that the candidate refused, are now kept 1 year, with their ID images (owner, 2026-12-27; it was 3 months). Ask the lawyer to check this together with OQ-007
+- Before real users: the lawyer's answer about consent for religious data (OQ-012), because M2-05 is built without a consent step
 - M8: if hosting puts another server in front of the API, change how the internet address is read, or all users share one login limit and every event gets a wrong location. The live server also needs the location file (`docs/LOCATION_SETUP.md`), updated from time to time
 - Before real users: Resend keeps its email logs, with email addresses, in the US, but NFR-SEC-034 says EU hosting. Decide whether to accept this (owner, with the lawyer)
