@@ -2,6 +2,7 @@ package profiles
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"regexp"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/whatsapp"
 )
 
 // fullPhoneNumber is a + with the country code and 8 to 15 digits in total. The
@@ -26,8 +28,19 @@ func readPhone(candidate db.Candidate) any {
 	return map[string]any{
 		"number":     candidate.PhoneNumber,
 		"visibility": candidate.PhoneVisibility,
-		"verified":   false, // proving that the number is theirs comes with M2-25
+		"verified":   candidate.PhoneVerifiedAt.Valid,
 	}
+}
+
+// savePhone saves the number and who sees it. With another number, the codes for the
+// old one stop working.
+func savePhone(ctx context.Context, tx pgx.Tx, candidate db.Candidate, number, visibility pgtype.Text) error {
+	if number != candidate.PhoneNumber {
+		if err := db.New(tx).CancelPhoneCodes(ctx, candidate.ID); err != nil {
+			return err
+		}
+	}
+	return db.New(tx).SavePhone(ctx, db.SavePhoneParams{ID: candidate.ID, PhoneNumber: number, PhoneVisibility: visibility})
 }
 
 // SetPhone answers PUT /api/v1/profile/phone.
@@ -45,11 +58,8 @@ func SetPhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, a
 			if body.Visibility != "private" && body.Visibility != "open" {
 				return wrongAnswer{"visibility", "Please choose Private or Open."}
 			}
-			return db.New(tx).SavePhone(ctx, db.SavePhoneParams{
-				ID:              candidate.ID,
-				PhoneNumber:     pgtype.Text{String: body.Number, Valid: true},
-				PhoneVisibility: pgtype.Text{String: body.Visibility, Valid: true},
-			})
+			return savePhone(ctx, tx, candidate,
+				pgtype.Text{String: body.Number, Valid: true}, pgtype.Text{String: body.Visibility, Valid: true})
 		})
 	}
 }
@@ -59,8 +69,55 @@ func SetPhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, a
 func DeletePhone(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		saveSection(w, r, pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
-			// The number and the choice that are left out are saved as NULL.
-			return db.New(tx).SavePhone(ctx, db.SavePhoneParams{ID: candidate.ID})
+			return savePhone(ctx, tx, candidate, pgtype.Text{}, pgtype.Text{}) // empty is saved as NULL
 		})
+	}
+}
+
+// maxPhoneCodesPerDay is how often a candidate can start in 24 hours (NFR-036).
+const maxPhoneCodesPerDay = 10
+
+var errTooManyPhoneCodes = errors.New("too many phone verifications in 24 hours")
+
+// StartPhoneVerification answers POST /api/v1/profile/phone/verification. The link
+// opens WhatsApp with a message to us. When it arrives, whatsapp.ReceiveMessage
+// verifies the number.
+func StartPhoneVerification(pool *pgxpool.Pool, wa whatsapp.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		if !wa.Available() {
+			httpx.WriteError(w, http.StatusServiceUnavailable, "WhatsApp verification is not available right now.")
+			return
+		}
+		link, codeHash := wa.NewCode()
+		var expiresAt pgtype.Timestamptz
+		err := changeProfile(r.Context(), pool, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+			if !candidate.PhoneNumber.Valid {
+				return conflict("Please add your phone number first.")
+			}
+			queries := db.New(tx)
+			// Old codes hold a phone number and are no longer needed, not even for the limit.
+			if err := queries.DeleteOldPhoneCodes(ctx, candidate.ID); err != nil {
+				return err
+			}
+			started, err := queries.CountPhoneCodes(ctx, candidate.ID)
+			if err != nil {
+				return err
+			}
+			if started >= maxPhoneCodesPerDay {
+				return errTooManyPhoneCodes
+			}
+			if err := queries.CancelPhoneCodes(ctx, candidate.ID); err != nil { // only the newest code works
+				return err
+			}
+			expiresAt, err = queries.StartPhoneCode(ctx, db.StartPhoneCodeParams{
+				CandidateID: candidate.ID, PhoneNumber: candidate.PhoneNumber.String, CodeHash: codeHash,
+			})
+			return err
+		})
+		if err != nil {
+			writeChangeError(w, r, pool, accountID, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"url": link, "expiresAt": expiresAt.Time.UTC()})
 	}
 }

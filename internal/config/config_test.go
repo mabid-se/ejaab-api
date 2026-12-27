@@ -146,6 +146,20 @@ func TestTheFileStorageIsOptional(t *testing.T) {
 	}
 }
 
+func TestTheWhatsAppSecretsAreOptional(t *testing.T) {
+	for _, want := range [][]string{{"", ""}, {"fake-app-secret", "fake-verify-token"}} {
+		setGoodSettings(t)
+		t.Setenv("WHATSAPP_APP_SECRET", want[0])
+		t.Setenv("WHATSAPP_VERIFY_TOKEN", want[1])
+
+		cfg, err := Load()
+
+		if got := []string{cfg.WhatsAppAppSecret, cfg.WhatsAppVerifyToken}; err != nil || !slices.Equal(got, want) {
+			t.Errorf("expected %q, got %q %v", want, got, err)
+		}
+	}
+}
+
 func TestTheLocationFileIsOptional(t *testing.T) {
 	for _, want := range []string{"", "C:/ejaab-data/dbip-city-lite.mmdb"} {
 		setGoodSettings(t)

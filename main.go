@@ -24,6 +24,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/options"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
+	"github.com/mabid-se/ejaab-api/internal/whatsapp"
 )
 
 // contract is openapi.yaml, copied into the program for the Swagger page. The
@@ -44,7 +45,7 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 //
 // Go idea: this router is called a "mux". The HTTP method is part of the
 // pattern, so "GET /health" does not answer POST requests.
-func newRouter(pool *pgxpool.Pool, login auth.Service, photos storage.Bucket, showDocs bool) http.Handler {
+func newRouter(pool *pgxpool.Pool, login auth.Service, photos storage.Bucket, wa whatsapp.Service, showDocs bool) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("GET /health/ready", health.Ready(pool))
@@ -79,12 +80,15 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos storage.Bucket, sh
 	mux.HandleFunc("PUT /api/v1/profile/privacy/name", login.ForUser(profiles.SetNamePrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/phone", login.ForUser(profiles.SetPhone(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/phone", login.ForUser(profiles.DeletePhone(pool)))
+	mux.HandleFunc("POST /api/v1/profile/phone/verification", login.ForUser(profiles.StartPhoneVerification(pool, wa)))
 	mux.HandleFunc("GET /api/v1/profile/photos", login.ForUser(profiles.ListPhotos(pool, photos)))
 	mux.HandleFunc("POST /api/v1/profile/photos", login.ForUser(profiles.AddPhoto(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(profiles.OrderPhotos(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/photos/{id}", login.ForUser(profiles.DeletePhoto(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/photos/{id}/visibility", login.ForUser(profiles.SetPhotoVisibility(pool)))
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
+	mux.HandleFunc("GET /api/v1/webhooks/whatsapp", wa.CheckWebhook)
+	mux.HandleFunc("POST /api/v1/webhooks/whatsapp", wa.ReceiveMessage)
 	admin.AddRoutes(mux, login)
 	if showDocs {
 		apidocs.AddRoutes(mux, contract)
@@ -123,9 +127,13 @@ func main() {
 
 	photos := storage.NewBucket(storage.EUAddress(cfg.R2AccountID), cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2PhotosBucket)
 
+	wa := whatsapp.Service{
+		Pool: pool, Number: config.WhatsAppNumber, AppSecret: cfg.WhatsAppAppSecret, VerifyToken: cfg.WhatsAppVerifyToken,
+	}
+
 	log.Printf("API running on http://localhost:%s", cfg.Port)
 
 	// ListenAndServe keeps running until something goes wrong. It then returns
 	// the error, and log.Fatal prints it and stops the program.
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, cfg.APIDocs)))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, wa, cfg.APIDocs)))
 }

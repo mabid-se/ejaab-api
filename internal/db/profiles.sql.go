@@ -42,6 +42,15 @@ func (q *Queries) AddPhoto(ctx context.Context, arg AddPhotoParams) error {
 	return err
 }
 
+const cancelPhoneCodes = `-- name: CancelPhoneCodes :exec
+UPDATE phone_codes SET used_at = now() WHERE candidate_id = $1 AND used_at IS NULL
+`
+
+func (q *Queries) CancelPhoneCodes(ctx context.Context, candidateID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, cancelPhoneCodes, candidateID)
+	return err
+}
+
 const countNewPhotos = `-- name: CountNewPhotos :one
 SELECT count(*) FROM photos WHERE candidate_id = $1 AND created_at > now() - interval '24 hours'
 `
@@ -54,12 +63,32 @@ func (q *Queries) CountNewPhotos(ctx context.Context, candidateID pgtype.UUID) (
 	return count, err
 }
 
+const countPhoneCodes = `-- name: CountPhoneCodes :one
+SELECT count(*) FROM phone_codes WHERE candidate_id = $1
+`
+
+func (q *Queries) CountPhoneCodes(ctx context.Context, candidateID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countPhoneCodes, candidateID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deleteCandidateLanguages = `-- name: DeleteCandidateLanguages :exec
 DELETE FROM candidate_languages WHERE candidate_id = $1
 `
 
 func (q *Queries) DeleteCandidateLanguages(ctx context.Context, candidateID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, deleteCandidateLanguages, candidateID)
+	return err
+}
+
+const deleteOldPhoneCodes = `-- name: DeleteOldPhoneCodes :exec
+DELETE FROM phone_codes WHERE candidate_id = $1 AND created_at <= now() - interval '24 hours'
+`
+
+func (q *Queries) DeleteOldPhoneCodes(ctx context.Context, candidateID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, deleteOldPhoneCodes, candidateID)
 	return err
 }
 
@@ -104,7 +133,7 @@ func (q *Queries) GetListOption(ctx context.Context, arg GetListOptionParams) (G
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, accounts.country AS sign_up_country, cities.name AS city_name,
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, accounts.country AS sign_up_country, cities.name AS city_name,
     EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo
 FROM candidates
 JOIN accounts ON accounts.id = candidates.account_id
@@ -171,6 +200,7 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.FirstNameOnly,
 		&i.Candidate.PhoneNumber,
 		&i.Candidate.PhoneVisibility,
+		&i.Candidate.PhoneVerifiedAt,
 		&i.SignUpCountry,
 		&i.CityName,
 		&i.HasPhoto,
@@ -336,7 +366,7 @@ func (q *Queries) ListPreferences(ctx context.Context, candidateID pgtype.UUID) 
 }
 
 const lockCandidate = `-- name: LockCandidate :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, accounts.country AS sign_up_country
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, accounts.country AS sign_up_country
 FROM candidates JOIN accounts ON accounts.id = candidates.account_id
 WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 FOR UPDATE OF candidates
@@ -399,6 +429,7 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.Candidate.FirstNameOnly,
 		&i.Candidate.PhoneNumber,
 		&i.Candidate.PhoneVisibility,
+		&i.Candidate.PhoneVerifiedAt,
 		&i.SignUpCountry,
 	)
 	return i, err
@@ -617,7 +648,10 @@ func (q *Queries) SaveNamePrivacy(ctx context.Context, arg SaveNamePrivacyParams
 }
 
 const savePhone = `-- name: SavePhone :exec
-UPDATE candidates SET phone_number = $2, phone_visibility = $3 WHERE id = $1
+UPDATE candidates
+SET phone_number = $2, phone_visibility = $3,
+    phone_verified_at = CASE WHEN phone_number = $2 THEN phone_verified_at END
+WHERE id = $1
 `
 
 type SavePhoneParams struct {
@@ -626,6 +660,7 @@ type SavePhoneParams struct {
 	PhoneVisibility pgtype.Text
 }
 
+// The same number stays verified. A new one, or none, is not verified.
 func (q *Queries) SavePhone(ctx context.Context, arg SavePhoneParams) error {
 	_, err := q.db.Exec(ctx, savePhone, arg.ID, arg.PhoneNumber, arg.PhoneVisibility)
 	return err
@@ -760,4 +795,23 @@ type SaveWhoCanInviteParams struct {
 func (q *Queries) SaveWhoCanInvite(ctx context.Context, arg SaveWhoCanInviteParams) error {
 	_, err := q.db.Exec(ctx, saveWhoCanInvite, arg.ID, arg.WhoCanInvite)
 	return err
+}
+
+const startPhoneCode = `-- name: StartPhoneCode :one
+INSERT INTO phone_codes (candidate_id, phone_number, code_hash) VALUES ($1, $2, $3)
+RETURNING (created_at + interval '30 minutes')::timestamptz AS expires_at
+`
+
+type StartPhoneCodeParams struct {
+	CandidateID pgtype.UUID
+	PhoneNumber string
+	CodeHash    []byte
+}
+
+// Returns when the code stops working. VerifyPhone has the same 30 minutes.
+func (q *Queries) StartPhoneCode(ctx context.Context, arg StartPhoneCodeParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, startPhoneCode, arg.CandidateID, arg.PhoneNumber, arg.CodeHash)
+	var expires_at pgtype.Timestamptz
+	err := row.Scan(&expires_at)
+	return expires_at, err
 }

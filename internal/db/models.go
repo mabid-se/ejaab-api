@@ -121,6 +121,7 @@ type Candidate struct {
 	FirstNameOnly             bool
 	PhoneNumber               pgtype.Text
 	PhoneVisibility           pgtype.Text
+	PhoneVerifiedAt           pgtype.Timestamptz
 }
 
 type CandidateLanguage struct {
@@ -153,6 +154,15 @@ type Option struct {
 	Name     string
 	Position int32
 	Hidden   bool
+}
+
+type PhoneCode struct {
+	ID          pgtype.UUID
+	CandidateID pgtype.UUID
+	PhoneNumber string
+	CodeHash    []byte
+	CreatedAt   pgtype.Timestamptz
+	UsedAt      pgtype.Timestamptz
 }
 
 type Photo struct {

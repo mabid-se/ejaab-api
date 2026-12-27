@@ -11,6 +11,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/storage"
+	"github.com/mabid-se/ejaab-api/internal/whatsapp"
 )
 
 // downDatabase gives a database that can't be reached: nothing listens on port 1.
@@ -29,7 +30,7 @@ func TestHealthWorksWhenTheDatabaseIsDown(t *testing.T) {
 	req := httptest.NewRequest("GET", "/health", nil) // a fake request
 	rec := httptest.NewRecorder()                     // records the response
 
-	router := newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, false)
+	router := newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, whatsapp.Service{}, false)
 
 	// Going through newRouter also proves the URL is connected to the handler.
 	router.ServeHTTP(rec, req)
@@ -63,7 +64,7 @@ func TestWrongAddressOrMethodGivesTheErrorFormat(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 
-			newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, false).ServeHTTP(rec, httptest.NewRequest(c.method, c.address, nil))
+			newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, whatsapp.Service{}, false).ServeHTTP(rec, httptest.NewRequest(c.method, c.address, nil))
 
 			if rec.Code != c.status {
 				t.Errorf("expected status %d, got %d", c.status, rec.Code)
@@ -86,7 +87,7 @@ func TestLoginAddressesAreConnected(t *testing.T) {
 	} {
 		rec := httptest.NewRecorder()
 
-		newRouter(downDatabase(t), login, storage.Bucket{}, false).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
+		newRouter(downDatabase(t), login, storage.Bucket{}, whatsapp.Service{}, false).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
 
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("expected %s to refuse an empty request with 400, got %d", address, rec.Code)
@@ -98,7 +99,7 @@ func TestSessionAddressesAreConnected(t *testing.T) {
 	for _, address := range []string{"/api/v1/auth/refresh", "/api/v1/auth/logout", "/api/v1/admin/auth/logout"} {
 		rec := httptest.NewRecorder()
 
-		newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, false).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
+		newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, whatsapp.Service{}, false).ServeHTTP(rec, httptest.NewRequest("POST", address, strings.NewReader("{}")))
 
 		// They reach the database, which is down.
 		if rec.Code != http.StatusInternalServerError {
@@ -107,8 +108,21 @@ func TestSessionAddressesAreConnected(t *testing.T) {
 	}
 }
 
+func TestTheWhatsAppAddressesRefuseEveryoneWhenNotSetUp(t *testing.T) {
+	router := newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, whatsapp.Service{}, false)
+	for _, method := range []string{"GET", "POST"} {
+		rec := httptest.NewRecorder()
+
+		router.ServeHTTP(rec, httptest.NewRequest(method, "/api/v1/webhooks/whatsapp", strings.NewReader("{}")))
+
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("expected %s to give 403, got %d", method, rec.Code)
+		}
+	}
+}
+
 func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
-	router := newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, false)
+	router := newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, whatsapp.Service{}, false)
 	for _, c := range []struct{ method, address string }{
 		{"GET", "/api/v1/account"},
 		{"PUT", "/api/v1/account/type"},
@@ -136,6 +150,7 @@ func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
 		{"PUT", "/api/v1/profile/privacy/name"},
 		{"PUT", "/api/v1/profile/phone"},
 		{"DELETE", "/api/v1/profile/phone"},
+		{"POST", "/api/v1/profile/phone/verification"},
 		{"GET", "/api/v1/profile/photos"},
 		{"POST", "/api/v1/profile/photos"},
 		{"PUT", "/api/v1/profile/photos/order"},
@@ -153,7 +168,7 @@ func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
 }
 
 func TestTheSwaggerPageShowsTheContractWhenSwitchedOn(t *testing.T) {
-	router := newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, true)
+	router := newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, whatsapp.Service{}, true)
 
 	page := httptest.NewRecorder()
 	router.ServeHTTP(page, httptest.NewRequest("GET", "/api/docs", nil))
@@ -176,7 +191,7 @@ func TestTheSwaggerPageShowsTheContractWhenSwitchedOn(t *testing.T) {
 }
 
 func TestTheSwaggerPageDoesNotExistWhenSwitchedOff(t *testing.T) {
-	router := newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, false)
+	router := newRouter(downDatabase(t), auth.Service{}, storage.Bucket{}, whatsapp.Service{}, false)
 	for _, address := range []string{"/api/docs", "/api/docs/openapi.yaml"} {
 		rec := httptest.NewRecorder()
 

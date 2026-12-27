@@ -28,6 +28,9 @@ type Config struct {
 
 	// Cloudflare R2, for photos. If one of them is empty, photos are off.
 	R2AccountID, R2AccessKeyID, R2SecretAccessKey, R2PhotosBucket string
+
+	// The secrets of WhatsApp phone verification. If one is empty, it is off.
+	WhatsAppAppSecret, WhatsAppVerifyToken string
 }
 
 // Load reads the settings and checks them.
@@ -82,6 +85,9 @@ func Load() (Config, error) {
 		R2AccessKeyID:     os.Getenv("R2_ACCESS_KEY_ID"),
 		R2SecretAccessKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
 		R2PhotosBucket:    os.Getenv("R2_PHOTOS_BUCKET"),
+
+		WhatsAppAppSecret:   os.Getenv("WHATSAPP_APP_SECRET"),
+		WhatsAppVerifyToken: os.Getenv("WHATSAPP_VERIFY_TOKEN"),
 	}, nil
 }
 

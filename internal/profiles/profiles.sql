@@ -111,7 +111,25 @@ ON CONFLICT (candidate_id, field) DO UPDATE SET level = excluded.level;
 UPDATE candidates SET first_name_only = $2 WHERE id = $1;
 
 -- name: SavePhone :exec
-UPDATE candidates SET phone_number = $2, phone_visibility = $3 WHERE id = $1;
+-- The same number stays verified. A new one, or none, is not verified.
+UPDATE candidates
+SET phone_number = $2, phone_visibility = $3,
+    phone_verified_at = CASE WHEN phone_number = $2 THEN phone_verified_at END
+WHERE id = $1;
+
+-- name: CancelPhoneCodes :exec
+UPDATE phone_codes SET used_at = now() WHERE candidate_id = $1 AND used_at IS NULL;
+
+-- name: DeleteOldPhoneCodes :exec
+DELETE FROM phone_codes WHERE candidate_id = $1 AND created_at <= now() - interval '24 hours';
+
+-- name: CountPhoneCodes :one
+SELECT count(*) FROM phone_codes WHERE candidate_id = $1;
+
+-- name: StartPhoneCode :one
+-- Returns when the code stops working. VerifyPhone has the same 30 minutes.
+INSERT INTO phone_codes (candidate_id, phone_number, code_hash) VALUES ($1, $2, $3)
+RETURNING (created_at + interval '30 minutes')::timestamptz AS expires_at;
 
 -- name: ListPhotos :many
 -- The main photo is first.

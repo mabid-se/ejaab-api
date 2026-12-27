@@ -152,6 +152,8 @@ func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 		httpx.WriteError(w, http.StatusNotFound, "Photo not found.")
 	case errors.Is(err, errTooManyNewPhotos):
 		httpx.WriteError(w, http.StatusTooManyRequests, "Too many photos today. Please try again tomorrow.")
+	case errors.Is(err, errTooManyPhoneCodes):
+		httpx.WriteError(w, http.StatusTooManyRequests, "Too many tries today. Please try again tomorrow.")
 	case errors.Is(err, errNoProfile):
 		writeNoProfile(w, r, pool, accountID)
 	default:

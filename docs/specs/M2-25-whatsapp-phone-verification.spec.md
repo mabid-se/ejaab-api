@@ -1,6 +1,6 @@
 # M2-25: Verify a phone number with WhatsApp
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -72,3 +72,19 @@ Log when a message arrives without a phone number, so we notice if Meta changes 
 | --- | --- | --- |
 | AC-1 to AC-9 | HTTP with the local database and messages signed with a test secret | `internal/whatsapp` |
 | Real WhatsApp | Owner. Meta must reach the API over the internet, so on a server or through a tunnel | By hand |
+
+Decided while building:
+
+- The 30 minutes are measured when the message reaches the API, not when it was sent. If the API was down, the user gets a new link.
+- A used, replaced or cancelled code is marked as used, not deleted, so it still counts for the 10 starts. A candidate's codes older than 24 hours are deleted at their next start.
+- Two candidates can verify the same number, for example of a parent. The spec doesn't forbid it.
+- Without both secrets, Meta's endpoint refuses everything. With them it also works while the number is still the made-up one, so the owner can set it up in any order.
+- A signed body that the API can't read gives `200`, because Meta would send it again for 7 days.
+
+Results (2026-12-27):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-9 | The endpoints were empty: `200` with nothing in it | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real WhatsApp | Owner, with `docs/WHATSAPP_SETUP.md` | not yet run |
