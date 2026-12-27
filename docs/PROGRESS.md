@@ -58,7 +58,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
 Each slice adds its steps here. None of them stops the building.
 
-1. M2-13 and M2-18: follow `docs/R2_SETUP.md` to set up Cloudflare R2. Steps 1 to 4 can be done now.
+1. M2-13 and M2-18: the owner did steps 1 to 4 of `docs/R2_SETUP.md` on 2026-12-27 (both EU buckets, the key and `.env`). Still to do after M2-13 is built: step 5, the test with a real photo.
 2. M2-25: get a WhatsApp Business number and put it in `internal/config/constants.go`. The guide comes with that slice. Until then a made-up number is used and the feature is off.
 
 ## Test with the apps
