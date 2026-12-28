@@ -79,6 +79,8 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 12. M3-06 Image model container (**needs Docker on the owner's computer**)
 13. M3-07 Automatic edit checks
 
+The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. So **M3-06 starts from the updated `main`**, not from the branch of M3-14, after the owner has merged and installed Docker.
+
 No slice here waits for another project. The apps wait for these slices:
 
 | Slice here | `ejaab-mobile` | `ejaab-admin` |
