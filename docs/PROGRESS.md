@@ -48,6 +48,7 @@ Update this file at the end of every slice.
 - **M2-24:** Job runner. The server can run jobs at set times. A failed job is tried again after 5 and 15 minutes, and after the third failure the Super Admins get an email, at most once a day. Two servers never run the same job together. M2-22 adds the first job.
 - **M2-22:** Consent reminder. Every day at 10:00 in Pakistan, a representative is reminded once if the candidate has not agreed, or has not taken the selfie, 14 days after the link was made. Admins can change the 14 to any number from 1 to 90. Not yet tried on `ejaab-dev`.
 - **M3-01:** Submit for verification. A finished profile is sent with one tap, which starts the identity check and the profile review. Everything that is missing is named. While the identity is checked, the name, gender, date of birth, document and images can't change. The app can read both statuses. Not yet tried on `ejaab-dev`.
+- **M3-02:** Verification queue. A Verification Officer, Admin or Super Admin sees who waits, the longest first, opens the ID, selfie and details, and approves or rejects with a reason. After three of the reasons the person can't send it again. The same ID can't be used by two candidates, and its number is saved only as a fingerprint. Every view and decision is in the audit log. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -56,7 +57,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 **Now: M3.** The owner approved all 14 specs on 2026-12-29, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M3-Specs`.
 
 1. M3-01 ✅ Submit for verification
-2. M3-02 Verification queue
+2. M3-02 ✅ Verification queue
 3. M3-03 Verification status
 4. M3-04 Profile approval queue
 5. M3-05 Approve or reject profile
@@ -84,9 +85,12 @@ No slice here waits for another project. The apps wait for these slices:
 Each slice adds its steps here.
 
 1. Before M3-06: install Docker with `docs/DOCKER_SETUP.md`.
-2. M3-02: add the secret `ID_FINGERPRINT_KEY` to `.env`. The slice adds it to `.env.example` with the steps. It must never change afterwards.
+2. M3-02: add the secret `ID_FINGERPRINT_KEY` to `.env`. Until then nobody can be approved, and everything else works.
+   - Run `openssl rand -hex 32`.
+   - Add the line `ID_FINGERPRINT_KEY=` with the result to `.env`.
+   - Save a copy in your password manager. It must never change afterwards.
 3. M3-06: add `IMAGE_MODEL_URL` to `.env`. The slice adds it to `.env.example`. Without it, new photos on live profiles wait for a moderator.
-4. Every slice: run `goose up` once, after the last slice. M3-01 only adds two new tables and two new columns with a start value, so no data can be lost.
+4. Every slice: run `goose up` once, after the last slice. M3-01 only adds two new tables and two new columns with a start value, and M3-02 only new, empty columns, so no data can be lost.
 
 ## M2: built and merged
 
@@ -141,6 +145,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 6. M2-12: change the Mandatory limit from 5 to 7 and back to 5. Then try 21: it must be refused.
 7. M2-13: do the same with the photo limit (16 at first).
 8. M2-22: change the days before a consent reminder from 14 to 7 and back to 14. Then try 91: it must be refused.
+9. M3-02: with made-up pictures, open a submitted check as a Verification Officer: the images, main photo and details must show. Approve it with a made-up number. Then approve another candidate with the same number and document type: it must be refused. Reject that one with "already used". Both decisions must be in the audit log, without a name. Log in as a Moderator: the queue must be refused.
 
 **When `ejaab-mobile` has the screens:**
 

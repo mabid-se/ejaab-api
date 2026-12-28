@@ -151,19 +151,24 @@ type FieldVisibility struct {
 }
 
 type IdentityCheck struct {
-	ID              pgtype.UUID
-	CandidateID     pgtype.UUID
-	Status          string
-	FirstName       string
-	LastName        pgtype.Text
-	Gender          string
-	DateOfBirth     pgtype.Date
-	DocumentType    string
-	DocumentCountry string
-	FrontFile       pgtype.UUID
-	BackFile        pgtype.UUID
-	SelfieFile      pgtype.UUID
-	CreatedAt       pgtype.Timestamptz
+	ID                pgtype.UUID
+	CandidateID       pgtype.UUID
+	Status            string
+	FirstName         string
+	LastName          pgtype.Text
+	Gender            string
+	DateOfBirth       pgtype.Date
+	DocumentType      string
+	DocumentCountry   string
+	FrontFile         pgtype.UUID
+	BackFile          pgtype.UUID
+	SelfieFile        pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
+	RejectReason      pgtype.Text
+	DecidedBy         pgtype.UUID
+	DecidedAt         pgtype.Timestamptz
+	ExpiresOn         pgtype.Date
+	NumberFingerprint []byte
 }
 
 type IdentityFile struct {

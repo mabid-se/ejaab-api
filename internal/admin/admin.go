@@ -19,6 +19,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/storage"
 )
 
 var (
@@ -27,15 +28,17 @@ var (
 )
 
 // service holds what the admin endpoints need: the emailed-code login, its
-// database and its secret key.
+// database and its secret key, and what the identity checks use.
 type service struct {
 	auth.Service
+	photos, idImages storage.Bucket
+	fingerprintKey   []byte // empty: nobody can be approved
 }
 
 // AddRoutes connects the admin endpoints to their handlers.
-func AddRoutes(mux *http.ServeMux, login auth.Service) {
+func AddRoutes(mux *http.ServeMux, login auth.Service, photos, idImages storage.Bucket, fingerprintKey []byte) {
 	login.ForAdmin = true // login is a copy, so the app login doesn't change
-	s := service{login}
+	s := service{login, photos, idImages, fingerprintKey}
 	mux.HandleFunc("POST /api/v1/admin/auth/email-code", s.RequestCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/email-code/verify", s.verifyEmailCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/authenticator/verify", s.verifyAppCode)
@@ -51,6 +54,10 @@ func AddRoutes(mux *http.ServeMux, login auth.Service) {
 	mux.HandleFunc("GET /api/v1/admin/option-lists/{list}", s.requires(manageOptionLists, s.getOptionList))
 	mux.HandleFunc("POST /api/v1/admin/option-lists/{list}/options", s.requires(manageOptionLists, s.addOption))
 	mux.HandleFunc("PATCH /api/v1/admin/options/{id}", s.requires(manageOptionLists, s.changeOption))
+	mux.HandleFunc("GET /api/v1/admin/identity-checks", s.requires(reviewIdentity, s.listIdentityChecks))
+	mux.HandleFunc("GET /api/v1/admin/identity-checks/{id}", s.requires(viewIDDocuments, s.getIdentityCheck))
+	mux.HandleFunc("POST /api/v1/admin/identity-checks/{id}/approve", s.requires(reviewIdentity, s.approveIdentityCheck))
+	mux.HandleFunc("POST /api/v1/admin/identity-checks/{id}/reject", s.requires(reviewIdentity, s.rejectIdentityCheck))
 }
 
 // setup is what an admin needs to add Ejaab to an authenticator app.

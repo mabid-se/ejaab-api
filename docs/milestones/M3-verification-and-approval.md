@@ -14,7 +14,7 @@
 **1. Identity**
 
 - M3-01 ✅ Submit for verification: Submit for verification, using the ID and selfie capture built in M2-18. _(also in `ejaab-mobile`)_ [F3.1: DEC-096, DEC-097]
-- M3-02 Verification queue: Verification Officer queue in admin: compare, approve, reject with reason; save a fingerprint of the ID number for bans (DEC-080). _(also in `ejaab-admin`)_ [F3.1: DEC-096, DEC-097]
+- M3-02 ✅ Verification queue: Verification Officer queue in admin: compare, approve, reject with reason; save a fingerprint of the ID number for bans (DEC-080). _(also in `ejaab-admin`)_ [F3.1: DEC-096, DEC-097]
 - M3-03 Verification status: Verification status shown to the user; resubmission flow. _(also in `ejaab-mobile`)_ [F3.1: DEC-096, DEC-097]
 
 **2. Profile approval**

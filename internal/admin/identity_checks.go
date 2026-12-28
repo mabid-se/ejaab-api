@@ -1,0 +1,290 @@
+package admin
+
+import (
+	"context"
+	"crypto/hmac"
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/mabid-se/ejaab-api/internal/db"
+	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/storage"
+	"github.com/mabid-se/ejaab-api/internal/verification"
+)
+
+const checksPageSize = 50
+
+var (
+	errAlreadyDecided = errors.New("another admin decided first")
+	errDocumentUsed   = errors.New("the document belongs to another verified candidate")
+
+	// documentNumber is a number without spaces and hyphens, in capitals.
+	documentNumber = regexp.MustCompile(`^[A-Z0-9]{4,30}$`)
+)
+
+// listIdentityChecks answers GET /api/v1/admin/identity-checks.
+func (s service) listIdentityChecks(w http.ResponseWriter, r *http.Request, _ db.GetLoggedInAdminRow) {
+	page, ok := httpx.ReadPage(w, r)
+	if !ok {
+		return
+	}
+	q := db.New(s.Pool)
+	total, err := q.CountIdentityChecks(r.Context())
+	if err != nil {
+		httpx.WriteServerError(w, "identity checks not counted", err)
+		return
+	}
+	rows, err := q.ListIdentityChecks(r.Context(), db.ListIdentityChecksParams{
+		PageSize: checksPageSize, Skip: (page - 1) * checksPageSize,
+	})
+	if err != nil {
+		httpx.WriteServerError(w, "identity checks not listed", err)
+		return
+	}
+	list := []map[string]any{}
+	for _, row := range rows {
+		list = append(list, map[string]any{
+			"id": row.ID, "kind": "first", "submittedAt": row.CreatedAt.Time.UTC(),
+			"name": strings.TrimSpace(row.FirstName + " " + row.LastName.String),
+		})
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"data": list, "meta": map[string]int64{"page": page, "pageSize": checksPageSize, "total": total},
+	})
+}
+
+// getIdentityCheck answers GET /api/v1/admin/identity-checks/{id}.
+func (s service) getIdentityCheck(w http.ResponseWriter, r *http.Request, caller db.GetLoggedInAdminRow) {
+	id, ok := readCheckID(w, r)
+	if !ok {
+		return
+	}
+	q := db.New(s.Pool)
+	row, err := q.GetIdentityCheck(r.Context(), id)
+	if err == nil && row.IdentityCheck.Status != "pending" {
+		err = errAlreadyDecided
+	}
+	if err != nil {
+		writeCheckError(w, id, err)
+		return
+	}
+	check := row.IdentityCheck
+
+	images := map[string]any{"back": nil, "mainPhoto": nil} // null, unless there is a file
+	for _, image := range []struct {
+		kind   string
+		file   pgtype.UUID
+		bucket storage.Bucket
+	}{
+		{"front", check.FrontFile, s.idImages}, {"back", check.BackFile, s.idImages},
+		{"selfie", check.SelfieFile, s.idImages}, {"mainPhoto", row.MainPhoto, s.photos},
+	} {
+		if !image.file.Valid {
+			continue
+		}
+		link, err := image.bucket.Link(r.Context(), image.file.String())
+		if err != nil {
+			writeCheckUnavailable(w, id, err)
+			return
+		}
+		images[image.kind] = link
+	}
+
+	// This comes before the answer, so nobody sees an ID without a record of it.
+	err = q.AddAuditEntry(r.Context(), db.AddAuditEntryParams{
+		AdminID: caller.ID, Action: identityViewed, Target: check.CandidateID.String(),
+	})
+	if err != nil {
+		writeCheckError(w, id, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"id": check.ID, "kind": "first", "submittedAt": check.CreatedAt.Time.UTC(),
+		"candidateId": check.CandidateID, "representativeId": nil,
+		"document": map[string]any{"type": check.DocumentType, "country": check.DocumentCountry},
+		"images":   images, "firstName": check.FirstName, "lastName": check.LastName,
+		"gender": check.Gender, "dateOfBirth": check.DateOfBirth, "current": nil,
+	})
+}
+
+// approveIdentityCheck answers POST /api/v1/admin/identity-checks/{id}/approve.
+func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, caller db.GetLoggedInAdminRow) {
+	id, ok := readCheckID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		DocumentNumber, ExpiresOn string
+		NoExpiry                  bool
+	}
+	if !httpx.ReadJSON(w, r, &body) {
+		return
+	}
+	number := strings.ToUpper(strings.NewReplacer(" ", "", "-", "").Replace(body.DocumentNumber))
+	if !documentNumber.MatchString(number) {
+		httpx.WriteFieldError(w, "documentNumber", "Please enter the document number, with only letters A to Z and digits.")
+		return
+	}
+	expiresOn, problem := readExpiry(body.ExpiresOn, body.NoExpiry, time.Now())
+	if problem != "" {
+		httpx.WriteFieldError(w, "expiresOn", problem)
+		return
+	}
+	if len(s.fingerprintKey) == 0 {
+		writeCheckUnavailable(w, id, errors.New("ID_FINGERPRINT_KEY is missing: see .env.example"))
+		return
+	}
+
+	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		check, err := lockOpenCheck(r.Context(), q, id)
+		if err != nil {
+			return err
+		}
+		fingerprint := s.fingerprint(check.DocumentType, check.DocumentCountry, number)
+		if err := q.LockFingerprint(r.Context(), fingerprint); err != nil {
+			return err
+		}
+		used, err := q.IsDocumentUsed(r.Context(), db.IsDocumentUsedParams{
+			NumberFingerprint: fingerprint, CandidateID: check.CandidateID,
+		})
+		if err != nil {
+			return err
+		}
+		if used {
+			return errDocumentUsed
+		}
+		return decide(r.Context(), q, check, "verified", identityApproved, db.DecideIdentityCheckParams{
+			ID: id, Status: "approved", DecidedBy: caller.ID, ExpiresOn: expiresOn, NumberFingerprint: fingerprint,
+		})
+	})
+	if err != nil {
+		writeCheckError(w, id, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// readExpiry reads the last day on which a document is valid, or returns what is wrong.
+// The date stays empty for a document that never expires.
+func readExpiry(text string, noExpiry bool, now time.Time) (expiresOn pgtype.Date, problem string) {
+	if noExpiry && text == "" {
+		return pgtype.Date{}, ""
+	}
+	day, err := time.Parse(time.DateOnly, text)
+	if err != nil || noExpiry {
+		return pgtype.Date{}, "Please enter a date such as 2031-12-31, or choose that it has no expiry date."
+	}
+	// Dates are compared as texts, such as 2026-12-29, because day has no time of day.
+	if text < now.UTC().Format(time.DateOnly) {
+		return pgtype.Date{}, "This document has expired. Please reject it."
+	}
+	return pgtype.Date{Time: day, Valid: true}, ""
+}
+
+// fingerprint turns a document's number into bytes that can't be turned back. The same
+// document always gives the same bytes. A plain hash would not be safe: there are few
+// enough numbers to try them all. With the secret key, that is impossible.
+func (s service) fingerprint(documentType, country, number string) []byte {
+	mac := hmac.New(sha256.New, s.fingerprintKey)
+	mac.Write([]byte(documentType + "|" + country + "|" + number))
+	return mac.Sum(nil)
+}
+
+// rejectIdentityCheck answers POST /api/v1/admin/identity-checks/{id}/reject.
+func (s service) rejectIdentityCheck(w http.ResponseWriter, r *http.Request, caller db.GetLoggedInAdminRow) {
+	id, ok := readCheckID(w, r)
+	if !ok {
+		return
+	}
+	var body struct{ Reason string }
+	if !httpx.ReadJSON(w, r, &body) {
+		return
+	}
+	final, known := verification.RejectReasons[body.Reason]
+	if !known {
+		httpx.WriteFieldError(w, "reason", "Please choose a reason.")
+		return
+	}
+	newStatus := "resubmission_required"
+	if final {
+		newStatus = "rejected"
+	}
+	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		check, err := lockOpenCheck(r.Context(), q, id)
+		if err != nil {
+			return err
+		}
+		return decide(r.Context(), q, check, newStatus, identityRejected, db.DecideIdentityCheckParams{
+			ID: id, Status: "rejected", DecidedBy: caller.ID, RejectReason: pgtype.Text{String: body.Reason, Valid: true},
+		})
+	})
+	if err != nil {
+		writeCheckError(w, id, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// lockOpenCheck reads a check that nobody has decided yet, and makes others wait.
+func lockOpenCheck(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.IdentityCheck, error) {
+	check, err := q.LockIdentityCheck(ctx, id)
+	if err == nil && check.Status != "pending" {
+		err = errAlreadyDecided
+	}
+	return check, err
+}
+
+// decide saves a decision, the candidate's new status and the entry in the audit log.
+func decide(ctx context.Context, q *db.Queries, check db.IdentityCheck, newStatus, action string, decision db.DecideIdentityCheckParams) error {
+	if err := q.DecideIdentityCheck(ctx, decision); err != nil {
+		return err
+	}
+	err := q.SetVerificationStatus(ctx, db.SetVerificationStatusParams{ID: check.CandidateID, VerificationStatus: newStatus})
+	if err != nil {
+		return err
+	}
+	return q.AddAuditEntry(ctx, db.AddAuditEntryParams{
+		AdminID: decision.DecidedBy, Action: action, Target: check.CandidateID.String(),
+	})
+}
+
+// readCheckID reads the check's ID from the address. If it is wrong, it sends a 404
+// error and returns false.
+func readCheckID(w http.ResponseWriter, r *http.Request) (id pgtype.UUID, ok bool) {
+	if id.Scan(r.PathValue("id")) != nil {
+		writeCheckError(w, id, pgx.ErrNoRows)
+		return id, false
+	}
+	return id, true
+}
+
+// writeCheckError answers when a check can't be shown or decided.
+func writeCheckError(w http.ResponseWriter, id pgtype.UUID, err error) {
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		httpx.WriteError(w, http.StatusNotFound, "Check not found.")
+	case errors.Is(err, errAlreadyDecided):
+		httpx.WriteError(w, http.StatusConflict, "This was already decided.")
+	case errors.Is(err, errDocumentUsed):
+		httpx.WriteError(w, http.StatusConflict, "This document is already used by another profile.")
+	default:
+		httpx.WriteServerError(w, "identity check failed", fmt.Errorf("check %s: %w", id, err))
+	}
+}
+
+// writeCheckUnavailable answers when R2 or the fingerprint key is not set up.
+func writeCheckUnavailable(w http.ResponseWriter, id pgtype.UUID, err error) {
+	slog.Error("identity check not available", "check", id.String(), "error", err)
+	httpx.WriteError(w, http.StatusServiceUnavailable, "This is not available right now. Please try again.")
+}

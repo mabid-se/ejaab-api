@@ -30,6 +30,8 @@ type Config struct {
 	// Without one of the other three, both are off.
 	R2AccountID, R2AccessKeyID, R2SecretAccessKey, R2PhotosBucket, R2IDBucket string
 
+	IDFingerprintKey []byte // empty: an identity can't be approved
+
 	// The secrets of WhatsApp phone verification. If one is empty, it is off.
 	WhatsAppAppSecret, WhatsAppVerifyToken string
 }
@@ -69,6 +71,12 @@ func Load() (Config, error) {
 		return Config{}, errors.New("EMAIL_FROM is missing: see .env.example")
 	}
 
+	// With a short key, someone who has the database could guess the document numbers.
+	fingerprintKey := os.Getenv("ID_FINGERPRINT_KEY")
+	if fingerprintKey != "" && len(fingerprintKey) < 32 {
+		return Config{}, errors.New("ID_FINGERPRINT_KEY is shorter than 32 characters: see .env.example")
+	}
+
 	return Config{
 		Port:         port,
 		Database:     database,
@@ -87,6 +95,8 @@ func Load() (Config, error) {
 		R2SecretAccessKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
 		R2PhotosBucket:    os.Getenv("R2_PHOTOS_BUCKET"),
 		R2IDBucket:        os.Getenv("R2_ID_BUCKET"),
+
+		IDFingerprintKey: []byte(fingerprintKey),
 
 		WhatsAppAppSecret:   os.Getenv("WHATSAPP_APP_SECRET"),
 		WhatsAppVerifyToken: os.Getenv("WHATSAPP_VERIFY_TOKEN"),

@@ -1,6 +1,6 @@
 # M3-02: Verification queue
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -77,3 +77,20 @@ Log the cause of a `500` or `503` with the check's ID. Never log a link, number,
 | Real use | Owner, from `ejaab-admin`, with made-up pictures | By hand |
 
 Decided by the owner on 2026-12-29: The final reasons are `under_18`, `fake_document` and `already_used`. Two candidate profiles can't use the same ID.
+
+Decided while building:
+
+- A document number has 4 to 30 letters A to Z or digits, after spaces and hyphens are removed. Capitals make no difference.
+- A document is valid up to and including its last day, in UTC, as in M3-11. `expiresOn` and `noExpiry: true` together are refused.
+- A deleted profile doesn't block its document for another profile. Bans come in M7-03.
+- A check that was already decided can't be opened either: `409`, as in the contract.
+- The server doesn't start with an `ID_FINGERPRINT_KEY` shorter than 32 characters.
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-9 | The endpoints did not exist | pass |
+| Short fingerprint key | It was accepted | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-admin` | not yet run |

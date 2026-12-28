@@ -15,6 +15,14 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 )
 
+// RejectReasons are the reasons for which an officer can reject an identity. True means
+// that it is final: the person can't send it again.
+var RejectReasons = map[string]bool{
+	"document_expired": false, "document_not_accepted": false, "document_unclear": false,
+	"selfie_unclear": false, "selfie_mismatch": false, "details_mismatch": false,
+	"under_18": true, "fake_document": true, "already_used": true,
+}
+
 var errNothingToSubmit = errors.New("both reviews have started already")
 
 // missingThings are the names of what is still needed before a profile can be sent.

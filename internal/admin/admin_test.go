@@ -28,6 +28,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/options"
+	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 )
 
@@ -55,13 +56,22 @@ type api struct {
 	codes   []string   // every code that was emailed
 	down    bool       // true makes the email server fail
 	bans    int        // how often the ban endpoint did its work
+
+	photos, idImages storage.Bucket // off, unless a test sets them
+	fingerprintKey   []byte
 }
 
 var sixDigits = regexp.MustCompile(`\b[0-9]{6}\b`)
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
-	a := &api{pool: testdb.New(t)}
+	return newAPIWith(t, &api{})
+}
+
+// newAPIWith is newAPI with file storage and a fingerprint key, for the identity checks.
+func newAPIWith(t *testing.T, a *api) *api {
+	t.Helper()
+	a.pool = testdb.New(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if a.down {
 			w.WriteHeader(http.StatusInternalServerError)
@@ -86,10 +96,10 @@ func newAPI(t *testing.T) *api {
 	mux.HandleFunc("POST "+userLoginURL, login.VerifyCode)
 	mux.HandleFunc("PUT "+userCountryURL, login.ForUser(accounts.SetCountry(a.pool)))
 	mux.HandleFunc("GET "+userListURL+"{list}", login.ForUser(options.Get(a.pool)))
-	AddRoutes(mux, login)
+	AddRoutes(mux, login, a.photos, a.idImages, a.fingerprintKey)
 	// Two endpoints that exist only here. The first needs a permission, because
 	// no real endpoint does yet. The second is for users of the app.
-	mux.HandleFunc("POST "+banURL, service{login}.requires(banUsers,
+	mux.HandleFunc("POST "+banURL, service{Service: login}.requires(banUsers,
 		func(w http.ResponseWriter, r *http.Request, admin db.GetLoggedInAdminRow) { a.bans++ }))
 	mux.HandleFunc("GET "+onlyUsersURL, login.ForUser(
 		func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {}))

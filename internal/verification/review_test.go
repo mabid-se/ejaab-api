@@ -64,6 +64,15 @@ func (a *app) submit(t *testing.T, token string) {
 	expect(t, a.send("POST", submitURL, token, ""), http.StatusNoContent, "")
 }
 
+// decide saves what an officer decided about every check: "approved" or "rejected".
+func (a *app) decide(t *testing.T, status string) {
+	t.Helper()
+	a.exec(t, "INSERT INTO admin_users (email, role) VALUES ('bilal@example.com', 'verification_officer')")
+	a.exec(t, `UPDATE identity_checks SET status = $1, decided_by = admin_users.id, decided_at = now(),
+		reject_reason = CASE WHEN $1 = 'rejected' THEN 'document_unclear' END,
+		number_fingerprint = CASE WHEN $1 = 'approved' THEN '\x01'::bytea END FROM admin_users`, status)
+}
+
 func (a *app) expectReview(t *testing.T, token, want string) {
 	t.Helper()
 	expect(t, a.send("GET", reviewURL, token, ""), http.StatusOK, want)
@@ -234,7 +243,7 @@ func TestAVerifiedPersonCannotSendAnotherDocumentOrImage(t *testing.T) {
 	a := newApp(t)
 	ali := a.readyAli(t)
 	a.submit(t, ali)
-	a.exec(t, "UPDATE identity_checks SET status = 'approved'")
+	a.decide(t, "approved")
 	a.exec(t, "UPDATE candidates SET verification_status = 'verified'")
 
 	expect(t, a.send("PUT", documentURL, ali, passport), http.StatusConflict, isVerified)
@@ -262,7 +271,7 @@ func TestTheFilesOfTheNewestApprovedCheckStay(t *testing.T) {
 			a := newApp(t)
 			ali := a.readyAli(t)
 			a.submit(t, ali)
-			a.exec(t, "UPDATE identity_checks SET status = $1", status)
+			a.decide(t, status)
 			a.exec(t, "UPDATE candidates SET verification_status = 'expired'") // so new images are allowed
 
 			a.save(t, imagesURL+"selfie", ali, testr2.Picture(t, 600, 400))
@@ -276,11 +285,11 @@ func TestTheFilesOfTheNewestApprovedCheckStay(t *testing.T) {
 		a := newApp(t)
 		ali := a.readyAli(t)
 		a.submit(t, ali)
-		a.exec(t, "UPDATE identity_checks SET status = 'approved'")
+		a.decide(t, "approved")
 		a.exec(t, `INSERT INTO identity_checks (candidate_id, status, first_name, gender, date_of_birth, document_type,
-				document_country, front_file, selfie_file, created_at)
+				document_country, front_file, selfie_file, created_at, decided_by, decided_at, number_fingerprint)
 			SELECT candidate_id, 'approved', first_name, gender, date_of_birth, 'passport', 'PK', gen_random_uuid(),
-				gen_random_uuid(), created_at + interval '1 day' FROM identity_checks`)
+				gen_random_uuid(), created_at + interval '1 day', decided_by, decided_at, number_fingerprint FROM identity_checks`)
 		a.exec(t, "UPDATE candidates SET verification_status = 'expired'")
 
 		a.save(t, documentURL, ali, passport)

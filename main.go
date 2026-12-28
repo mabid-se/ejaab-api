@@ -48,7 +48,7 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 //
 // Go idea: this router is called a "mux". The HTTP method is part of the
 // pattern, so "GET /health" does not answer POST requests.
-func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.Bucket, wa whatsapp.Service, showDocs bool) http.Handler {
+func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.Bucket, fingerprintKey []byte, wa whatsapp.Service, showDocs bool) http.Handler {
 	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
@@ -113,7 +113,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
 	mux.HandleFunc("GET /api/v1/webhooks/whatsapp", wa.CheckWebhook)
 	mux.HandleFunc("POST /api/v1/webhooks/whatsapp", wa.ReceiveMessage)
-	admin.AddRoutes(mux, login)
+	admin.AddRoutes(mux, login, photos, idImages, fingerprintKey)
 	if showDocs {
 		apidocs.AddRoutes(mux, contract)
 	}
@@ -167,5 +167,5 @@ func main() {
 
 	// ListenAndServe keeps running until something goes wrong. It then returns
 	// the error, and log.Fatal prints it and stops the program.
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, idImages, wa, cfg.APIDocs)))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, idImages, cfg.IDFingerprintKey, wa, cfg.APIDocs)))
 }

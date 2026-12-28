@@ -172,3 +172,19 @@ func TestTheLocationFileIsOptional(t *testing.T) {
 		}
 	}
 }
+
+func TestTheFingerprintKeyIsOptionalButNeverShort(t *testing.T) {
+	for value, good := range map[string]bool{"": true, "fake-key-that-is-32-characters-ok": true, "only-31-characters-long-secret!": false} {
+		setGoodSettings(t)
+		t.Setenv("ID_FINGERPRINT_KEY", value)
+
+		cfg, err := Load()
+
+		if good && (err != nil || string(cfg.IDFingerprintKey) != value) {
+			t.Errorf("%q must be accepted, got %q %v", value, cfg.IDFingerprintKey, err)
+		}
+		if !good && (err == nil || !strings.Contains(err.Error(), "ID_FINGERPRINT_KEY") || strings.Contains(err.Error(), value)) {
+			t.Errorf("expected an error that names only the setting, got %v", err)
+		}
+	}
+}
