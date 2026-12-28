@@ -58,7 +58,7 @@ func CreateConsentLink(pool *pgxpool.Pool, email notify.Resend) func(w http.Resp
 		var link db.CreateLinkRow
 		var candidateID pgtype.UUID
 		var representative string
-		err := asRepresentative(r.Context(), pool, accountID, func(queries *db.Queries) error {
+		err := AsRepresentative(r.Context(), pool, accountID, func(queries *db.Queries) error {
 			draft, err := lockDraft(r, queries, accountID)
 			if errors.Is(err, errNoDraft) || errors.Is(err, errCandidateJoined) {
 				return errNothingToAgree
@@ -153,7 +153,7 @@ func AcceptLink(notifier notify.Service) func(w http.ResponseWriter, r *http.Req
 			ctx, queries := r.Context(), db.New(tx)
 			accountType, err := queries.LockAccount(ctx, accountID)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return errAccountDeleted
+				return ErrAccountDeleted
 			}
 			if err != nil {
 				return err

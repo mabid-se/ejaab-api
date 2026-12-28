@@ -160,7 +160,7 @@ type IdentityCheck struct {
 	Status            string
 	FirstName         string
 	LastName          pgtype.Text
-	Gender            string
+	Gender            pgtype.Text
 	DateOfBirth       pgtype.Date
 	DocumentType      string
 	DocumentCountry   string
@@ -173,17 +173,20 @@ type IdentityCheck struct {
 	DecidedAt         pgtype.Timestamptz
 	ExpiresOn         pgtype.Date
 	NumberFingerprint []byte
+	RepresentativeID  pgtype.UUID
 }
 
 type IdentityFile struct {
-	CandidateID     pgtype.UUID
-	DocumentType    pgtype.Text
-	DocumentCountry pgtype.Text
-	FrontFile       pgtype.UUID
-	BackFile        pgtype.UUID
-	SelfieFile      pgtype.UUID
-	SentAt          []pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
+	CandidateID      pgtype.UUID
+	DocumentType     pgtype.Text
+	DocumentCountry  pgtype.Text
+	FrontFile        pgtype.UUID
+	BackFile         pgtype.UUID
+	SelfieFile       pgtype.UUID
+	SentAt           []pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	ID               pgtype.UUID
+	RepresentativeID pgtype.UUID
 }
 
 type Job struct {
@@ -281,10 +284,11 @@ type PushToken struct {
 }
 
 type Representative struct {
-	AccountID pgtype.UUID
-	FirstName string
-	LastName  pgtype.Text
-	CreatedAt pgtype.Timestamptz
+	AccountID          pgtype.UUID
+	FirstName          string
+	LastName           pgtype.Text
+	CreatedAt          pgtype.Timestamptz
+	VerificationStatus string
 }
 
 type RepresentativeLink struct {

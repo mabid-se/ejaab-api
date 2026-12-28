@@ -52,7 +52,7 @@ func InviteRepresentative(notifier notify.Service) func(w http.ResponseWriter, r
 				return invited, errWrongRole
 			}
 			if !candidate.FirstName.Valid { // whoever opens the link must see who asks
-				return invited, errNoOwnName
+				return invited, ErrNoOwnName
 			}
 			// The candidate is locked, so two new links can't both take the last place.
 			current, err := queries.ListRepresentatives(ctx, candidate.ID)
@@ -96,7 +96,7 @@ func acceptInvitation(
 	}
 	own, err := queries.GetRepresentative(ctx, accountID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return errNoOwnName
+		return ErrNoOwnName
 	}
 	if err != nil {
 		return err

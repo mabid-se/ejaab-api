@@ -80,9 +80,11 @@ func (a *app) reject(t *testing.T, reason, newStatus string) {
 	t.Helper()
 	a.exec(t, `INSERT INTO admin_users (email, role) SELECT 'bilal@example.com', 'verification_officer'
 		WHERE NOT EXISTS (SELECT 1 FROM admin_users)`)
+	a.exec(t, `UPDATE representatives SET verification_status = $1 FROM identity_checks
+		WHERE representative_id = account_id AND status = 'pending'`, newStatus)
 	a.exec(t, `UPDATE identity_checks SET status = 'rejected', reject_reason = $1, decided_by = admin_users.id, decided_at = now()
 		FROM admin_users WHERE identity_checks.status = 'pending'`, reason)
-	a.exec(t, "UPDATE candidates SET verification_status = $1", newStatus)
+	a.exec(t, "UPDATE candidates SET verification_status = $1 WHERE id IN (SELECT candidate_id FROM identity_checks)", newStatus)
 }
 
 // sendAgain is the review of someone whose identity was rejected, but not for good.

@@ -37,9 +37,10 @@ WHERE candidates.id = preferences.candidate_id AND candidates.id = $1
 SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE;
 
 -- name: HasDetails :one
--- Whether the user saved details as a candidate, or their name as a representative.
+-- Whether the user saved details as a candidate, or their name or ID as a representative.
 SELECT (EXISTS (SELECT 1 FROM candidates WHERE candidates.account_id = $1)
-    OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1))::boolean;
+    OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1)
+    OR EXISTS (SELECT 1 FROM identity_files WHERE identity_files.representative_id = $1))::boolean;
 
 -- name: SetAnalyticsConsent :execrows
 -- Only the latest answer is kept, with the time it was given.

@@ -24,7 +24,7 @@
 
 **3. Limits**
 
-- M3-08 Representative ID verification: Representative ID verification before invitations, chat or seeing full profiles (DEC-179). _(also in `ejaab-mobile`, `ejaab-admin`)_ [F3.3: DEC-049]
+- M3-08 ✅ Representative ID verification: Representative ID verification before invitations, chat or seeing full profiles (DEC-179). _(also in `ejaab-mobile`, `ejaab-admin`)_ [F3.3: DEC-049]
 - M3-12 Unverified user limits: Block invitations, messages and images for unverified users. _(also in `ejaab-mobile`)_ [F3.5: DEC-012, DEC-054]
 
 **4. Re-verification**

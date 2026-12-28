@@ -35,9 +35,31 @@ func (q *Queries) AddProfileReview(ctx context.Context, candidateID pgtype.UUID)
 	return err
 }
 
-const getNewestCheck = `-- name: GetNewestCheck :one
-SELECT status, reject_reason FROM identity_checks WHERE candidate_id = $1 ORDER BY created_at DESC LIMIT 1
+const addRepresentativeCheck = `-- name: AddRepresentativeCheck :exec
+INSERT INTO identity_checks (representative_id, first_name, last_name, document_type, document_country,
+    front_file, back_file, selfie_file)
+SELECT representatives.account_id, representatives.first_name, representatives.last_name,
+    files.document_type, files.document_country, files.front_file, files.back_file, files.selfie_file
+FROM representatives JOIN identity_files AS files ON files.representative_id = representatives.account_id
+WHERE representatives.account_id = $1
 `
+
+// The same for a representative, who has no gender or date of birth.
+func (q *Queries) AddRepresentativeCheck(ctx context.Context, accountID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, addRepresentativeCheck, accountID)
+	return err
+}
+
+const getNewestCheck = `-- name: GetNewestCheck :one
+SELECT status, reject_reason FROM identity_checks
+WHERE candidate_id = $1 OR representative_id = $2
+ORDER BY created_at DESC LIMIT 1
+`
+
+type GetNewestCheckParams struct {
+	CandidateID      pgtype.UUID
+	RepresentativeID pgtype.UUID
+}
 
 type GetNewestCheckRow struct {
 	Status       string
@@ -45,8 +67,8 @@ type GetNewestCheckRow struct {
 }
 
 // What was decided about the identity that was sent last.
-func (q *Queries) GetNewestCheck(ctx context.Context, candidateID pgtype.UUID) (GetNewestCheckRow, error) {
-	row := q.db.QueryRow(ctx, getNewestCheck, candidateID)
+func (q *Queries) GetNewestCheck(ctx context.Context, arg GetNewestCheckParams) (GetNewestCheckRow, error) {
+	row := q.db.QueryRow(ctx, getNewestCheck, arg.CandidateID, arg.RepresentativeID)
 	var i GetNewestCheckRow
 	err := row.Scan(&i.Status, &i.RejectReason)
 	return i, err
@@ -72,11 +94,18 @@ func (q *Queries) GetNewestProfileReview(ctx context.Context, candidateID pgtype
 }
 
 const hasPendingCheck = `-- name: HasPendingCheck :one
-SELECT EXISTS (SELECT 1 FROM identity_checks WHERE candidate_id = $1 AND status = 'pending')
+SELECT EXISTS (
+    SELECT 1 FROM identity_checks
+    WHERE (candidate_id = $1 OR representative_id = $2) AND status = 'pending')
 `
 
-func (q *Queries) HasPendingCheck(ctx context.Context, candidateID pgtype.UUID) (bool, error) {
-	row := q.db.QueryRow(ctx, hasPendingCheck, candidateID)
+type HasPendingCheckParams struct {
+	CandidateID      pgtype.UUID
+	RepresentativeID pgtype.UUID
+}
+
+func (q *Queries) HasPendingCheck(ctx context.Context, arg HasPendingCheckParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasPendingCheck, arg.CandidateID, arg.RepresentativeID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -96,22 +125,25 @@ func (q *Queries) IsDiscoverable(ctx context.Context, id pgtype.UUID) (bool, err
 const isFileInACheck = `-- name: IsFileInACheck :one
 SELECT EXISTS (
     SELECT 1 FROM identity_checks AS checks
-    WHERE checks.candidate_id = $1 AND $2::uuid IN (front_file, back_file, selfie_file)
+    WHERE (checks.candidate_id = $1 OR checks.representative_id = $2)
+        AND $3::uuid IN (front_file, back_file, selfie_file)
         AND (status = 'pending' OR status = 'approved' AND NOT EXISTS (
             SELECT 1 FROM identity_checks AS newer
-            WHERE newer.candidate_id = checks.candidate_id AND newer.status = 'approved'
+            WHERE (newer.candidate_id = $1 OR newer.representative_id = $2)
+                AND newer.status = 'approved'
                 AND newer.created_at > checks.created_at)))
 `
 
 type IsFileInACheckParams struct {
-	CandidateID pgtype.UUID
-	File        pgtype.UUID
+	CandidateID      pgtype.UUID
+	RepresentativeID pgtype.UUID
+	File             pgtype.UUID
 }
 
-// Whether an officer still needs this file, or it proves who the candidate is now: it is
+// Whether an officer still needs this file, or it proves who the person is now: it is
 // in the open check or in the newest approved one.
 func (q *Queries) IsFileInACheck(ctx context.Context, arg IsFileInACheckParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isFileInACheck, arg.CandidateID, arg.File)
+	row := q.db.QueryRow(ctx, isFileInACheck, arg.CandidateID, arg.RepresentativeID, arg.File)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
@@ -123,6 +155,20 @@ UPDATE candidates SET approval_status = 'pending' WHERE id = $1
 
 func (q *Queries) SetApprovalPending(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, setApprovalPending, id)
+	return err
+}
+
+const setRepresentativeStatus = `-- name: SetRepresentativeStatus :exec
+UPDATE representatives SET verification_status = $2 WHERE account_id = $1
+`
+
+type SetRepresentativeStatusParams struct {
+	AccountID          pgtype.UUID
+	VerificationStatus string
+}
+
+func (q *Queries) SetRepresentativeStatus(ctx context.Context, arg SetRepresentativeStatusParams) error {
+	_, err := q.db.Exec(ctx, setRepresentativeStatus, arg.AccountID, arg.VerificationStatus)
 	return err
 }
 

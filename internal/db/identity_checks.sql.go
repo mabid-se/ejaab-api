@@ -13,9 +13,9 @@ import (
 
 const countIdentityChecks = `-- name: CountIdentityChecks :one
 SELECT count(*) FROM identity_checks AS checks
-JOIN candidates ON candidates.id = checks.candidate_id AND candidates.deleted_at IS NULL
-JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
-WHERE checks.status = 'pending'
+LEFT JOIN candidates ON candidates.id = checks.candidate_id
+JOIN accounts ON accounts.id = coalesce(candidates.account_id, checks.representative_id) AND accounts.deleted_at IS NULL
+WHERE checks.status = 'pending' AND candidates.deleted_at IS NULL
 `
 
 func (q *Queries) CountIdentityChecks(ctx context.Context) (int64, error) {
@@ -53,12 +53,12 @@ func (q *Queries) DecideIdentityCheck(ctx context.Context, arg DecideIdentityChe
 }
 
 const getIdentityCheck = `-- name: GetIdentityCheck :one
-SELECT checks.id, checks.candidate_id, checks.status, checks.first_name, checks.last_name, checks.gender, checks.date_of_birth, checks.document_type, checks.document_country, checks.front_file, checks.back_file, checks.selfie_file, checks.created_at, checks.reject_reason, checks.decided_by, checks.decided_at, checks.expires_on, checks.number_fingerprint, photos.id AS main_photo
+SELECT checks.id, checks.candidate_id, checks.status, checks.first_name, checks.last_name, checks.gender, checks.date_of_birth, checks.document_type, checks.document_country, checks.front_file, checks.back_file, checks.selfie_file, checks.created_at, checks.reject_reason, checks.decided_by, checks.decided_at, checks.expires_on, checks.number_fingerprint, checks.representative_id, photos.id AS main_photo
 FROM identity_checks AS checks
-JOIN candidates ON candidates.id = checks.candidate_id AND candidates.deleted_at IS NULL
-JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
+LEFT JOIN candidates ON candidates.id = checks.candidate_id
+JOIN accounts ON accounts.id = coalesce(candidates.account_id, checks.representative_id) AND accounts.deleted_at IS NULL
 LEFT JOIN photos ON photos.candidate_id = checks.candidate_id AND photos.removed_at IS NULL
-WHERE checks.id = $1
+WHERE checks.id = $1 AND candidates.deleted_at IS NULL
 ORDER BY photos.position LIMIT 1
 `
 
@@ -67,7 +67,8 @@ type GetIdentityCheckRow struct {
 	MainPhoto     pgtype.UUID
 }
 
-// With the main photo, which is empty if the candidate has removed every photo.
+// With the main photo, which is empty for a representative, or if the candidate has removed
+// every photo.
 func (q *Queries) GetIdentityCheck(ctx context.Context, id pgtype.UUID) (GetIdentityCheckRow, error) {
 	row := q.db.QueryRow(ctx, getIdentityCheck, id)
 	var i GetIdentityCheckRow
@@ -90,6 +91,7 @@ func (q *Queries) GetIdentityCheck(ctx context.Context, id pgtype.UUID) (GetIden
 		&i.IdentityCheck.DecidedAt,
 		&i.IdentityCheck.ExpiresOn,
 		&i.IdentityCheck.NumberFingerprint,
+		&i.IdentityCheck.RepresentativeID,
 		&i.MainPhoto,
 	)
 	return i, err
@@ -98,30 +100,35 @@ func (q *Queries) GetIdentityCheck(ctx context.Context, id pgtype.UUID) (GetIden
 const isDocumentUsed = `-- name: IsDocumentUsed :one
 SELECT EXISTS (
     SELECT 1 FROM identity_checks AS checks
-    JOIN candidates ON candidates.id = checks.candidate_id AND candidates.deleted_at IS NULL
-    JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
-    WHERE checks.number_fingerprint = $1 AND checks.candidate_id <> $2)
+    LEFT JOIN candidates ON candidates.id = checks.candidate_id
+    JOIN accounts ON accounts.id = coalesce(candidates.account_id, checks.representative_id) AND accounts.deleted_at IS NULL
+    WHERE checks.number_fingerprint = $1 AND candidates.deleted_at IS NULL
+        AND (checks.candidate_id <> $2 OR checks.representative_id <> $3))
 `
 
 type IsDocumentUsedParams struct {
 	NumberFingerprint []byte
 	CandidateID       pgtype.UUID
+	RepresentativeID  pgtype.UUID
 }
 
-// Whether another candidate, who is not deleted, was approved with this document.
+// Whether another candidate, who is not deleted, was approved with this document. For a
+// representative, whether another representative was. One person may be both, in two
+// accounts. The ID of the other kind is empty, and that comparison never matches.
 func (q *Queries) IsDocumentUsed(ctx context.Context, arg IsDocumentUsedParams) (bool, error) {
-	row := q.db.QueryRow(ctx, isDocumentUsed, arg.NumberFingerprint, arg.CandidateID)
+	row := q.db.QueryRow(ctx, isDocumentUsed, arg.NumberFingerprint, arg.CandidateID, arg.RepresentativeID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
 }
 
 const listIdentityChecks = `-- name: ListIdentityChecks :many
-SELECT checks.id, checks.first_name, checks.last_name, checks.created_at
+SELECT checks.id, (checks.representative_id IS NOT NULL)::boolean AS is_representative,
+    checks.first_name, checks.last_name, checks.created_at
 FROM identity_checks AS checks
-JOIN candidates ON candidates.id = checks.candidate_id AND candidates.deleted_at IS NULL
-JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
-WHERE checks.status = 'pending'
+LEFT JOIN candidates ON candidates.id = checks.candidate_id
+JOIN accounts ON accounts.id = coalesce(candidates.account_id, checks.representative_id) AND accounts.deleted_at IS NULL
+WHERE checks.status = 'pending' AND candidates.deleted_at IS NULL
 ORDER BY checks.created_at, checks.id
 LIMIT $1::bigint OFFSET $2::bigint
 `
@@ -132,13 +139,15 @@ type ListIdentityChecksParams struct {
 }
 
 type ListIdentityChecksRow struct {
-	ID        pgtype.UUID
-	FirstName string
-	LastName  pgtype.Text
-	CreatedAt pgtype.Timestamptz
+	ID               pgtype.UUID
+	IsRepresentative bool
+	FirstName        string
+	LastName         pgtype.Text
+	CreatedAt        pgtype.Timestamptz
 }
 
-// Whoever waits longest is first. Deleted profiles are left out, as in the count.
+// Whoever waits longest is first. Deleted people are left out, as in the count. A check
+// belongs to a candidate or a representative, and coalesce takes the ID that is there.
 func (q *Queries) ListIdentityChecks(ctx context.Context, arg ListIdentityChecksParams) ([]ListIdentityChecksRow, error) {
 	rows, err := q.db.Query(ctx, listIdentityChecks, arg.PageSize, arg.Skip)
 	if err != nil {
@@ -150,6 +159,7 @@ func (q *Queries) ListIdentityChecks(ctx context.Context, arg ListIdentityChecks
 		var i ListIdentityChecksRow
 		if err := rows.Scan(
 			&i.ID,
+			&i.IsRepresentative,
 			&i.FirstName,
 			&i.LastName,
 			&i.CreatedAt,
@@ -168,7 +178,7 @@ const lockFingerprint = `-- name: LockFingerprint :exec
 SELECT pg_advisory_xact_lock(hashtext(encode($1::bytea, 'hex')))
 `
 
-// Lets one approval of the same document happen at a time, so two candidates can't both
+// Lets one approval of the same document happen at a time, so two people can't both
 // get it. The lock ends with the transaction.
 func (q *Queries) LockFingerprint(ctx context.Context, numberFingerprint []byte) error {
 	_, err := q.db.Exec(ctx, lockFingerprint, numberFingerprint)
@@ -176,15 +186,15 @@ func (q *Queries) LockFingerprint(ctx context.Context, numberFingerprint []byte)
 }
 
 const lockIdentityCheck = `-- name: LockIdentityCheck :one
-SELECT checks.id, checks.candidate_id, checks.status, checks.first_name, checks.last_name, checks.gender, checks.date_of_birth, checks.document_type, checks.document_country, checks.front_file, checks.back_file, checks.selfie_file, checks.created_at, checks.reject_reason, checks.decided_by, checks.decided_at, checks.expires_on, checks.number_fingerprint FROM identity_checks AS checks
-JOIN candidates ON candidates.id = checks.candidate_id AND candidates.deleted_at IS NULL
-JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
-WHERE checks.id = $1
-FOR UPDATE OF checks, candidates
+SELECT checks.id, checks.candidate_id, checks.status, checks.first_name, checks.last_name, checks.gender, checks.date_of_birth, checks.document_type, checks.document_country, checks.front_file, checks.back_file, checks.selfie_file, checks.created_at, checks.reject_reason, checks.decided_by, checks.decided_at, checks.expires_on, checks.number_fingerprint, checks.representative_id FROM identity_checks AS checks
+LEFT JOIN candidates ON candidates.id = checks.candidate_id
+JOIN accounts ON accounts.id = coalesce(candidates.account_id, checks.representative_id) AND accounts.deleted_at IS NULL
+WHERE checks.id = $1 AND candidates.deleted_at IS NULL
+FOR UPDATE OF checks FOR NO KEY UPDATE OF accounts
 `
 
-// FOR UPDATE makes a second decision wait, and then see the first one. The candidate is
-// locked too, so the profile can't change in the middle.
+// FOR UPDATE makes a second decision wait, and then see the first one. The account is
+// locked as in LockAccount, so a representative can't change anything in the middle.
 func (q *Queries) LockIdentityCheck(ctx context.Context, id pgtype.UUID) (IdentityCheck, error) {
 	row := q.db.QueryRow(ctx, lockIdentityCheck, id)
 	var i IdentityCheck
@@ -207,6 +217,7 @@ func (q *Queries) LockIdentityCheck(ctx context.Context, id pgtype.UUID) (Identi
 		&i.DecidedAt,
 		&i.ExpiresOn,
 		&i.NumberFingerprint,
+		&i.RepresentativeID,
 	)
 	return i, err
 }

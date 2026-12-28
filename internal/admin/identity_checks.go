@@ -26,7 +26,7 @@ const checksPageSize = 50
 
 var (
 	errAlreadyDecided = errors.New("another admin decided first")
-	errDocumentUsed   = errors.New("the document belongs to another verified candidate")
+	errDocumentUsed   = errors.New("the document belongs to another verified person")
 
 	// documentNumber is a number without spaces and hyphens, in capitals.
 	documentNumber = regexp.MustCompile(`^[A-Z0-9]{4,30}$`)
@@ -54,13 +54,30 @@ func (s service) listIdentityChecks(w http.ResponseWriter, r *http.Request, _ db
 	list := []map[string]any{}
 	for _, row := range rows {
 		list = append(list, map[string]any{
-			"id": row.ID, "kind": "first", "submittedAt": row.CreatedAt.Time.UTC(),
+			"id": row.ID, "kind": checkKind(row.IsRepresentative), "submittedAt": row.CreatedAt.Time.UTC(),
 			"name": strings.TrimSpace(row.FirstName + " " + row.LastName.String),
 		})
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"data": list, "meta": map[string]int64{"page": page, "pageSize": checksPageSize, "total": total},
 	})
+}
+
+// checkKind says whose check it is, as in openapi.yaml.
+func checkKind(isRepresentative bool) string {
+	if isRepresentative {
+		return "representative"
+	}
+	return "first"
+}
+
+// targetOf names the person of a check in the audit log: the ID of the candidate, or the
+// account of the representative.
+func targetOf(check db.IdentityCheck) string {
+	if check.RepresentativeID.Valid {
+		return check.RepresentativeID.String()
+	}
+	return check.CandidateID.String()
 }
 
 // getIdentityCheck answers GET /api/v1/admin/identity-checks/{id}.
@@ -102,15 +119,15 @@ func (s service) getIdentityCheck(w http.ResponseWriter, r *http.Request, caller
 
 	// This comes before the answer, so nobody sees an ID without a record of it.
 	err = q.AddAuditEntry(r.Context(), db.AddAuditEntryParams{
-		AdminID: caller.ID, Action: identityViewed, Target: check.CandidateID.String(),
+		AdminID: caller.ID, Action: identityViewed, Target: targetOf(check),
 	})
 	if err != nil {
 		writeCheckError(w, id, err)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"id": check.ID, "kind": "first", "submittedAt": check.CreatedAt.Time.UTC(),
-		"candidateId": check.CandidateID, "representativeId": nil,
+		"id": check.ID, "kind": checkKind(check.RepresentativeID.Valid), "submittedAt": check.CreatedAt.Time.UTC(),
+		"candidateId": check.CandidateID, "representativeId": check.RepresentativeID,
 		"document": map[string]any{"type": check.DocumentType, "country": check.DocumentCountry},
 		"images":   images, "firstName": check.FirstName, "lastName": check.LastName,
 		"gender": check.Gender, "dateOfBirth": check.DateOfBirth, "current": nil,
@@ -145,7 +162,7 @@ func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, ca
 		return
 	}
 
-	var candidate pgtype.UUID // the account to notify
+	var account pgtype.UUID // the one to notify
 	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		check, err := lockOpenCheck(r.Context(), q, id)
@@ -157,7 +174,7 @@ func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, ca
 			return err
 		}
 		used, err := q.IsDocumentUsed(r.Context(), db.IsDocumentUsedParams{
-			NumberFingerprint: fingerprint, CandidateID: check.CandidateID,
+			NumberFingerprint: fingerprint, CandidateID: check.CandidateID, RepresentativeID: check.RepresentativeID,
 		})
 		if err != nil {
 			return err
@@ -165,7 +182,7 @@ func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, ca
 		if used {
 			return errDocumentUsed
 		}
-		candidate, err = decide(r.Context(), q, check, "verified", identityApproved, db.DecideIdentityCheckParams{
+		account, err = decide(r.Context(), q, check, "verified", identityApproved, db.DecideIdentityCheckParams{
 			ID: id, Status: "approved", DecidedBy: caller.ID, ExpiresOn: expiresOn, NumberFingerprint: fingerprint,
 		})
 		return err
@@ -174,7 +191,7 @@ func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, ca
 		writeCheckError(w, id, err)
 		return
 	}
-	s.notifier.Send(candidate, notify.ReviewUpdated)
+	s.notifier.Send(account, notify.ReviewUpdated)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -223,14 +240,14 @@ func (s service) rejectIdentityCheck(w http.ResponseWriter, r *http.Request, cal
 	if final {
 		newStatus = "rejected"
 	}
-	var candidate pgtype.UUID // the account to notify
+	var account pgtype.UUID // the one to notify
 	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		check, err := lockOpenCheck(r.Context(), q, id)
 		if err != nil {
 			return err
 		}
-		candidate, err = decide(r.Context(), q, check, newStatus, identityRejected, db.DecideIdentityCheckParams{
+		account, err = decide(r.Context(), q, check, newStatus, identityRejected, db.DecideIdentityCheckParams{
 			ID: id, Status: "rejected", DecidedBy: caller.ID, RejectReason: pgtype.Text{String: body.Reason, Valid: true},
 		})
 		return err
@@ -239,7 +256,7 @@ func (s service) rejectIdentityCheck(w http.ResponseWriter, r *http.Request, cal
 		writeCheckError(w, id, err)
 		return
 	}
-	s.notifier.Send(candidate, notify.ReviewUpdated)
+	s.notifier.Send(account, notify.ReviewUpdated)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -252,18 +269,23 @@ func lockOpenCheck(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.Ident
 	return check, err
 }
 
-// decide saves a decision, the candidate's new status and the entry in the audit log. It
-// returns the candidate's account, to notify once everything is saved.
+// decide saves a decision, the person's new status and the entry in the audit log. It
+// returns the person's account, to notify once everything is saved.
 func decide(ctx context.Context, q *db.Queries, check db.IdentityCheck, newStatus, action string, decision db.DecideIdentityCheckParams) (account pgtype.UUID, err error) {
 	if err := q.DecideIdentityCheck(ctx, decision); err != nil {
 		return account, err
 	}
-	account, err = q.SetVerificationStatus(ctx, db.SetVerificationStatusParams{ID: check.CandidateID, VerificationStatus: newStatus})
+	if check.RepresentativeID.Valid {
+		account = check.RepresentativeID // a representative's ID is the ID of their account
+		err = q.SetRepresentativeStatus(ctx, db.SetRepresentativeStatusParams{AccountID: account, VerificationStatus: newStatus})
+	} else {
+		account, err = q.SetVerificationStatus(ctx, db.SetVerificationStatusParams{ID: check.CandidateID, VerificationStatus: newStatus})
+	}
 	if err != nil {
 		return account, err
 	}
 	return account, q.AddAuditEntry(ctx, db.AddAuditEntryParams{
-		AdminID: decision.DecidedBy, Action: action, Target: check.CandidateID.String(),
+		AdminID: decision.DecidedBy, Action: action, Target: targetOf(check),
 	})
 }
 

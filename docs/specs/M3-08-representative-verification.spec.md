@@ -1,6 +1,6 @@
 # M3-08: Representative ID verification
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -68,3 +68,19 @@ As in M2-18 and M3-02.
 | --- | --- | --- |
 | AC-1 to AC-9 | HTTP with the local database, a fake R2, Expo and email service | `internal/verification`, `internal/admin` |
 | Real use | Owner, with a representative account | By hand |
+
+Decided while building:
+
+- A representative can send images before saving a name, because only submitting needs it (AC-7). From the first document or image on, the account can't become a candidate account, or the images would belong to nobody.
+- While the check is pending, saving the name is refused even if it is the same name.
+- The profile history says nothing about a representative's own ID, because the candidate reads it.
+- `documentExpiresOn` and `identityChange` come with M3-11 and M3-10, as in `GET /api/v1/profile/review`.
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 (sending) | The endpoints did not exist (404) | pass |
+| AC-7 (changing the name) | The name was changed (204) | pass |
+| AC-1 (queue), AC-2 to AC-6, AC-7 (submitting), AC-8, AC-9 | Passed at once: written after the shared code | pass |
+| Real use | Owner, with a representative account | not yet run |

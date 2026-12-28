@@ -34,8 +34,8 @@ type conflict string
 func (e conflict) Error() string { return string(e) }
 
 const (
-	errNotRepresentative = conflict("Only a representative can do this.")
-	errNoOwnName         = conflict("Please add your own name first.")
+	ErrNotRepresentative = conflict("Only a representative can do this.")
+	ErrNoOwnName         = conflict("Please add your own name first.")
 	errAlreadyManages    = conflict("You already manage a profile.")
 	errNoDraft           = conflict("There is no profile yet.")
 	errCandidateJoined   = conflict("Only the candidate can do this now.")
@@ -47,30 +47,30 @@ func changeAsRepresentative(
 	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, status int,
 	change func(queries *db.Queries) error,
 ) {
-	if err := asRepresentative(r.Context(), pool, accountID, change); err != nil {
+	if err := AsRepresentative(r.Context(), pool, accountID, change); err != nil {
 		writeChangeError(w, err)
 		return
 	}
 	w.WriteHeader(status)
 }
 
-// asRepresentative runs a change by a representative. The account is locked, so two
+// AsRepresentative runs a change by a representative. The account is locked, so two
 // changes by the same person wait for each other. If change returns an error, nothing
 // is saved.
-func asRepresentative(
+func AsRepresentative(
 	ctx context.Context, pool *pgxpool.Pool, accountID pgtype.UUID, change func(queries *db.Queries) error,
 ) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 		accountType, err := queries.LockAccount(ctx, accountID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errAccountDeleted
+			return ErrAccountDeleted
 		}
 		if err != nil {
 			return err
 		}
 		if accountType.String != "representative" {
-			return errNotRepresentative
+			return ErrNotRepresentative
 		}
 		return change(queries)
 	})
@@ -83,7 +83,9 @@ func writeChangeError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.As(err, &notNow):
 		httpx.WriteError(w, http.StatusConflict, string(notNow))
-	case errors.Is(err, errAccountDeleted):
+	case errors.Is(err, profiles.ErrInReview):
+		httpx.WriteError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrAccountDeleted):
 		auth.WriteLogInAgain(w)
 	case errors.Is(err, errLinkClosed):
 		httpx.WriteError(w, http.StatusGone, "This link no longer works. Please ask for a new one.")
@@ -98,7 +100,8 @@ func writeChangeError(w http.ResponseWriter, err error) {
 	}
 }
 
-var errAccountDeleted = errors.New("the account is deleted")
+// ErrAccountDeleted says that the user must log in again.
+var ErrAccountDeleted = errors.New("the account is deleted")
 
 // checkFullName cleans a first name and a surname. If one is wrong, it writes the
 // answer and returns false. The surname can be empty.
@@ -127,6 +130,13 @@ func SetRepresentativeName(pool *pgxpool.Pool) func(w http.ResponseWriter, r *ht
 			return
 		}
 		changeAsRepresentative(w, r, pool, accountID, http.StatusNoContent, func(queries *db.Queries) error {
+			inReview, err := queries.HasPendingCheck(r.Context(), db.HasPendingCheckParams{RepresentativeID: accountID})
+			if err != nil {
+				return err
+			}
+			if inReview { // an officer compares this name with the ID now
+				return profiles.ErrInReview
+			}
 			return queries.SaveRepresentativeName(r.Context(), db.SaveRepresentativeNameParams{
 				AccountID: accountID, FirstName: firstName, LastName: lastName,
 			})
@@ -164,7 +174,7 @@ func CreateDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 		changeAsRepresentative(w, r, pool, accountID, http.StatusCreated, func(queries *db.Queries) error {
 			own, err := queries.GetRepresentative(r.Context(), accountID)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return errNoOwnName
+				return ErrNoOwnName
 			}
 			if err != nil {
 				return err

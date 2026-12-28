@@ -42,10 +42,11 @@ func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (GetAccountRow
 
 const hasDetails = `-- name: HasDetails :one
 SELECT (EXISTS (SELECT 1 FROM candidates WHERE candidates.account_id = $1)
-    OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1))::boolean
+    OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1)
+    OR EXISTS (SELECT 1 FROM identity_files WHERE identity_files.representative_id = $1))::boolean
 `
 
-// Whether the user saved details as a candidate, or their name as a representative.
+// Whether the user saved details as a candidate, or their name or ID as a representative.
 func (q *Queries) HasDetails(ctx context.Context, accountID pgtype.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, hasDetails, accountID)
 	var column_1 bool

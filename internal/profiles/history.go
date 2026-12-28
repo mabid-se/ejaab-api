@@ -141,7 +141,7 @@ func changedAnswers(
 		return Change{}, nil
 	}
 	if slices.ContainsFunc(fields, func(field string) bool { return slices.Contains(checkedAnswers, field) }) {
-		inReview, err := queries.HasPendingCheck(ctx, candidate.ID)
+		inReview, err := queries.HasPendingCheck(ctx, db.HasPendingCheckParams{CandidateID: candidate.ID})
 		if err != nil {
 			return Change{}, err
 		}

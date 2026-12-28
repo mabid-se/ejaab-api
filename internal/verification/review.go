@@ -43,13 +43,13 @@ func GetReview(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 			httpx.WriteServerError(w, "profile not read", err)
 			return
 		}
-		files, err := readFiles(r.Context(), queries, profile.Candidate.ID)
+		files, err := readFiles(r.Context(), queries, candidatePerson(profile.Candidate))
 		if err != nil {
 			httpx.WriteServerError(w, "identity not read", err)
 			return
 		}
 		// Without a check, newest stays empty: its reason is then null in the JSON.
-		newest, err := queries.GetNewestCheck(r.Context(), profile.Candidate.ID)
+		newest, err := queries.GetNewestCheck(r.Context(), db.GetNewestCheckParams{CandidateID: profile.Candidate.ID})
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			httpx.WriteServerError(w, "identity check not read", err)
 			return
@@ -91,7 +91,7 @@ func Submit(notifier notify.Service) func(w http.ResponseWriter, r *http.Request
 			if err != nil {
 				return profiles.Change{}, err
 			}
-			files, err := readFiles(ctx, queries, candidate.ID)
+			files, err := readFiles(ctx, queries, candidatePerson(candidate))
 			if err != nil {
 				return profiles.Change{}, err
 			}
@@ -100,24 +100,27 @@ func Submit(notifier notify.Service) func(w http.ResponseWriter, r *http.Request
 			}
 			return profiles.Change{Action: "profile_submitted"}, startReviews(ctx, queries, candidate)
 		})
-		// Go idea: errors.As looks for an error of this type, and copies it into missing.
-		var missing missingThings
-		switch {
-		case err == nil:
-			w.WriteHeader(http.StatusNoContent)
-		case errors.As(err, &missing):
-			httpx.WriteFieldErrors(w, missing, "This is still needed.")
-		case errors.Is(err, errNothingToSubmit):
-			httpx.WriteError(w, http.StatusConflict, "There is nothing to submit.")
-		default:
-			writeChangeError(w, r, notifier.Pool, accountID, err)
-		}
+		writeSubmitted(w, r, notifier.Pool, accountID, err)
+	}
+}
+
+// writeSubmitted answers after someone submitted, or says what is missing or wrong.
+func writeSubmitted(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, err error) {
+	// Go idea: errors.As looks for an error of this type, and copies it into missing.
+	var missing missingThings
+	switch {
+	case err == nil:
+		w.WriteHeader(http.StatusNoContent)
+	case errors.As(err, &missing):
+		httpx.WriteFieldErrors(w, missing, "This is still needed.")
+	default:
+		writeChangeError(w, r, pool, accountID, err)
 	}
 }
 
 // needsIdentityCheck says whether submitting sends the identity to an officer.
-func needsIdentityCheck(candidate db.Candidate) bool {
-	return candidate.VerificationStatus == "not_submitted" || candidate.VerificationStatus == "resubmission_required"
+func needsIdentityCheck(who person) bool {
+	return who.status == "not_submitted" || who.status == "resubmission_required"
 }
 
 // needsProfileReview says whether submitting sends the profile to a moderator.
@@ -128,7 +131,7 @@ func needsProfileReview(candidate db.Candidate) bool {
 // startReviews starts only the reviews that are needed, so a profile that already waits
 // for a moderator keeps its place when the identity is sent again.
 func startReviews(ctx context.Context, queries *db.Queries, candidate db.Candidate) error {
-	if needsIdentityCheck(candidate) {
+	if needsIdentityCheck(candidatePerson(candidate)) {
 		if err := queries.AddIdentityCheck(ctx, candidate.ID); err != nil {
 			return err
 		}
@@ -151,10 +154,22 @@ func checkSubmission(profile db.GetProfileRow, files db.IdentityFile) error {
 	if candidate.VerificationStatus == "rejected" {
 		return errRejectedForGood
 	}
-	if !needsIdentityCheck(candidate) && !needsProfileReview(candidate) {
+	if !needsIdentityCheck(candidatePerson(candidate)) && !needsProfileReview(candidate) {
 		return errNothingToSubmit
 	}
-	missing := missingThings(profiles.Missing(profile))
+	missing := append(missingThings(profiles.Missing(profile)), missingFiles(files)...)
+	if !candidate.AccountID.Valid { // a draft: the candidate has not agreed to it
+		missing = append(missing, "consent")
+	}
+	if len(missing) > 0 {
+		return missing
+	}
+	return nil
+}
+
+// missingFiles names what is still needed of the ID and the selfie.
+func missingFiles(files db.IdentityFile) missingThings {
+	var missing missingThings
 	if !files.DocumentType.Valid {
 		missing = append(missing, "document")
 	}
@@ -168,11 +183,5 @@ func checkSubmission(profile db.GetProfileRow, files db.IdentityFile) error {
 	if !files.SelfieFile.Valid {
 		missing = append(missing, "selfie")
 	}
-	if !candidate.AccountID.Valid { // a draft: the candidate has not agreed to it
-		missing = append(missing, "consent")
-	}
-	if len(missing) > 0 {
-		return missing
-	}
-	return nil
+	return missing
 }
