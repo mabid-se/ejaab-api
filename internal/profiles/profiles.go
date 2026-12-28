@@ -21,7 +21,8 @@ import (
 // Get answers GET /api/v1/profile.
 func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		profile, err := db.New(pool).GetProfile(r.Context(), accountID)
+		queries := db.New(pool)
+		profile, err := queries.GetProfile(r.Context(), accountID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteNoProfile(w, r, pool, accountID)
 			return
@@ -30,31 +31,40 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			httpx.WriteServerError(w, "profile not read", err)
 			return
 		}
-		candidate := profile.Candidate
-		candidate.Country = residence(candidate, profile.SignUpCountry)
-		educationAndWork, err := readEducationAndWork(r.Context(), pool, candidate)
+		sections, err := Read(r.Context(), queries, profile)
 		if err != nil {
-			httpx.WriteServerError(w, "chosen options not read", err)
+			httpx.WriteServerError(w, "profile not read", err)
 			return
 		}
-		languagesAndHeight, err := readLanguagesAndHeight(r.Context(), pool, candidate)
-		if err != nil {
-			httpx.WriteServerError(w, "languages not read", err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"basics":                   readBasics(candidate, profile.CityName),
-			"educationAndWork":         educationAndWork,
-			"languagesAndHeight":       languagesAndHeight,
-			"texts":                    readTexts(candidate),
-			"religion":                 readReligion(candidate),
-			"maritalStatusAndChildren": readMaritalStatusAndChildren(candidate),
-			"familyAndRelocation":      readFamilyAndRelocation(candidate),
-			"careerAndLifestyle":       readCareerAndLifestyle(candidate),
-			"consentStatus":            ConsentStatus(candidate.AccountID.Valid, profile.Agreed, profile.HasSelfie),
-			"missing":                  Missing(profile),
-		})
+		httpx.WriteJSON(w, http.StatusOK, sections)
 	}
+}
+
+// Read returns a profile as its owner sees it, with every section. Moderators see the
+// same (M3-04). It has the age, never the date of birth, and no phone number.
+func Read(ctx context.Context, queries *db.Queries, profile db.GetProfileRow) (map[string]any, error) {
+	candidate := profile.Candidate
+	candidate.Country = residence(candidate, profile.SignUpCountry)
+	educationAndWork, err := readEducationAndWork(ctx, queries, candidate)
+	if err != nil {
+		return nil, err
+	}
+	languagesAndHeight, err := readLanguagesAndHeight(ctx, queries, candidate)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"basics":                   readBasics(candidate, profile.CityName),
+		"educationAndWork":         educationAndWork,
+		"languagesAndHeight":       languagesAndHeight,
+		"texts":                    readTexts(candidate),
+		"religion":                 readReligion(candidate),
+		"maritalStatusAndChildren": readMaritalStatusAndChildren(candidate),
+		"familyAndRelocation":      readFamilyAndRelocation(candidate),
+		"careerAndLifestyle":       readCareerAndLifestyle(candidate),
+		"consentStatus":            ConsentStatus(candidate.AccountID.Valid, profile.Agreed, profile.HasSelfie),
+		"missing":                  Missing(profile),
+	}, nil
 }
 
 // ConsentStatus says whether the candidate still has to agree to a profile that a

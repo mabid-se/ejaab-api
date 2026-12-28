@@ -19,7 +19,7 @@
 
 **2. Profile approval**
 
-- M3-04 Profile approval queue: photo-face check, free-text rules, policy checks. _(also in `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120]
+- M3-04 ✅ Profile approval queue: photo-face check, free-text rules, policy checks. _(also in `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120]
 - M3-05 Approve or reject profile: Approve / reject with reason; profile becomes discoverable only when both verification and approval pass. _(also in `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120]
 
 **3. Limits**

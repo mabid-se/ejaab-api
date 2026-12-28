@@ -94,7 +94,7 @@ func (s service) getIdentityCheck(w http.ResponseWriter, r *http.Request, caller
 		}
 		link, err := image.bucket.Link(r.Context(), image.file.String())
 		if err != nil {
-			writeCheckUnavailable(w, id, err)
+			writeUnavailable(w, "identity check", id, err)
 			return
 		}
 		images[image.kind] = link
@@ -141,7 +141,7 @@ func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, ca
 		return
 	}
 	if len(s.fingerprintKey) == 0 {
-		writeCheckUnavailable(w, id, errors.New("ID_FINGERPRINT_KEY is missing: see .env.example"))
+		writeUnavailable(w, "identity check", id, errors.New("ID_FINGERPRINT_KEY is missing: see .env.example"))
 		return
 	}
 
@@ -291,8 +291,9 @@ func writeCheckError(w http.ResponseWriter, id pgtype.UUID, err error) {
 	}
 }
 
-// writeCheckUnavailable answers when R2 or the fingerprint key is not set up.
-func writeCheckUnavailable(w http.ResponseWriter, id pgtype.UUID, err error) {
-	slog.Error("identity check not available", "check", id.String(), "error", err)
+// writeUnavailable answers when R2 or the fingerprint key is not set up. what is the thing
+// that the admin wanted to use, for the log.
+func writeUnavailable(w http.ResponseWriter, what string, id pgtype.UUID, err error) {
+	slog.Error(what+" not available", "id", id.String(), "error", err)
 	httpx.WriteError(w, http.StatusServiceUnavailable, "This is not available right now. Please try again.")
 }

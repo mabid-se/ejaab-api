@@ -1,6 +1,6 @@
 # M3-04: Profile approval queue
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -75,3 +75,18 @@ Never log a text, link or person.
 | Real use | Owner, from `ejaab-admin` | By hand |
 
 Decided by the owner on 2026-12-29: The moderator reviews a profile only after the ID check. Moderators see the selfie, never the ID, and each view is logged. The word list above is agreed.
+
+Decided while building:
+
+- A review can only be opened while it is in the queue. Before the identity is verified, and after the profile is deleted, the answer is also "Review not found."
+- The answer also has `edit`, which is always `null` until M3-07, as `openapi.yaml` says.
+- A line break ends a sentence too, and only whole words count, exactly as in the list: "girls" or "color" are not found.
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-4, AC-7 | The endpoints did not exist (404) | pass |
+| AC-5 | Nothing was flagged | pass |
+| AC-6 | Passed at once, because nothing was flagged yet | pass |
+| Real use | Owner, from `ejaab-admin` | not yet run |

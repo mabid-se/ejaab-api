@@ -29,7 +29,7 @@ var (
 )
 
 // service holds what the admin endpoints need: the emailed-code login, its
-// database and its secret key, and what the identity checks use.
+// database and its secret key, and what the identity checks and profile reviews use.
 type service struct {
 	auth.Service
 	photos, idImages storage.Bucket
@@ -60,6 +60,8 @@ func AddRoutes(mux *http.ServeMux, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("GET /api/v1/admin/identity-checks/{id}", s.requires(viewIDDocuments, s.getIdentityCheck))
 	mux.HandleFunc("POST /api/v1/admin/identity-checks/{id}/approve", s.requires(reviewIdentity, s.approveIdentityCheck))
 	mux.HandleFunc("POST /api/v1/admin/identity-checks/{id}/reject", s.requires(reviewIdentity, s.rejectIdentityCheck))
+	mux.HandleFunc("GET /api/v1/admin/profile-reviews", s.requires(reviewProfiles, s.listProfileReviews))
+	mux.HandleFunc("GET /api/v1/admin/profile-reviews/{id}", s.requires(reviewProfiles, s.getProfileReview))
 }
 
 // setup is what an admin needs to add Ejaab to an authenticator app.

@@ -9,7 +9,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
@@ -17,8 +16,8 @@ import (
 )
 
 // readEducationAndWork is the education and work section as the apps see it.
-func readEducationAndWork(ctx context.Context, pool *pgxpool.Pool, candidate db.Candidate) (map[string]any, error) {
-	rows, err := db.New(pool).ListChosenOptions(ctx,
+func readEducationAndWork(ctx context.Context, queries *db.Queries, candidate db.Candidate) (map[string]any, error) {
+	rows, err := queries.ListChosenOptions(ctx,
 		[]pgtype.UUID{candidate.EducationLevelID, candidate.FieldOfStudyID, candidate.ProfessionID})
 	if err != nil {
 		return nil, err

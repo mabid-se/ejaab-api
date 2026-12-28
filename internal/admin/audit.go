@@ -24,11 +24,12 @@ const (
 	identityViewed   = "identity_viewed"
 	identityApproved = "identity_approved"
 	identityRejected = "identity_rejected"
+	selfieViewed     = "selfie_viewed"
 )
 
 var allActions = []string{
 	loggedIn, adminAdded, adminRoleChanged, adminRemoved, settingChanged, optionAdded, optionChanged,
-	identityViewed, identityApproved, identityRejected,
+	identityViewed, identityApproved, identityRejected, selfieViewed,
 }
 
 const auditPageSize = 50
