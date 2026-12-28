@@ -51,7 +51,8 @@ func ListPhotos(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseW
 			}
 			list = append(list, map[string]any{
 				"id": photo.ID, "url": link,
-				"visibility": photoVisibility(profile.Candidate.AlbumVisibility, photo.Visibility),
+				"visibility":    photoVisibility(profile.Candidate.AlbumVisibility, photo.Visibility),
+				"waitingAsMain": photo.WaitingAsMain,
 			})
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
@@ -113,7 +114,7 @@ func AddPhoto(notifier notify.Service, bucket storage.Bucket) func(w http.Respon
 			WriteChangeError(w, r, notifier.Pool, accountID, err)
 			return
 		}
-		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": id, "url": link, "visibility": visibility})
+		httpx.WriteJSON(w, http.StatusCreated, map[string]any{"id": id, "url": link, "visibility": visibility, "waitingAsMain": false})
 	}
 }
 
@@ -187,7 +188,10 @@ func CleanPhoto(sent []byte) ([]byte, error) {
 // OrderPhotos answers PUT /api/v1/profile/photos/order.
 func OrderPhotos(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		var body struct{ IDs []string }
+		var body struct {
+			IDs       []string
+			Confirmed bool // the user saw the warning
+		}
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
@@ -201,22 +205,52 @@ func OrderPhotos(notifier notify.Service) func(w http.ResponseWriter, r *http.Re
 				return Change{}, wrong
 			}
 			var order []pgtype.UUID
-			same := true
-			for i, text := range body.IDs {
+			for _, text := range body.IDs {
 				var id pgtype.UUID
 				isThis := func(photo db.ListPhotosRow) bool { return photo.ID == id }
 				if id.Scan(text) != nil || !slices.ContainsFunc(photos, isThis) || slices.Contains(order, id) {
 					return Change{}, wrong
 				}
 				order = append(order, id)
-				same = same && photos[i].ID == id
 			}
-			if same {
+			asked := false
+			if isLive(candidate) && order[0] != photos[0].ID {
+				if asked, err = askForMainPhoto(ctx, db.New(tx), candidate, photos, order[0], body.Confirmed); err != nil {
+					return Change{}, err
+				}
+				// Until a moderator approves it, the current main photo stays first.
+				main := photos[0].ID
+				order = slices.DeleteFunc(order, func(id pgtype.UUID) bool { return id == main })
+				order = slices.Insert(order, 0, main)
+			}
+			same := slices.EqualFunc(order, photos, func(id pgtype.UUID, photo db.ListPhotosRow) bool { return photo.ID == id })
+			if same && !asked {
 				return Change{}, nil
 			}
 			return Change{Action: "photos_reordered"}, db.New(tx).OrderPhotos(ctx, db.OrderPhotosParams{CandidateID: candidate.ID, Ids: order})
 		})
 	}
+}
+
+// askForMainPhoto sends a photo to a moderator, who decides whether it becomes the main one.
+// It replaces an earlier request, and returns false if this photo already waits.
+func askForMainPhoto(
+	ctx context.Context, queries *db.Queries, candidate db.Candidate, photos []db.ListPhotosRow, wanted pgtype.UUID, confirmed bool,
+) (asked bool, err error) {
+	waiting := slices.IndexFunc(photos, func(photo db.ListPhotosRow) bool { return photo.WaitingAsMain })
+	if waiting >= 0 && photos[waiting].ID == wanted {
+		return false, nil
+	}
+	if !confirmed {
+		return false, errMainPhotoNotConfirmed
+	}
+	if waiting >= 0 {
+		err := queries.CancelMainPhoto(ctx, db.CancelMainPhotoParams{CandidateID: candidate.ID, PhotoID: photos[waiting].ID})
+		if err != nil {
+			return false, err
+		}
+	}
+	return true, queries.AskForMainPhoto(ctx, db.AskForMainPhotoParams{CandidateID: candidate.ID, PhotoID: wanted})
 }
 
 // DeletePhoto answers DELETE /api/v1/profile/photos/{id}.
@@ -236,6 +270,10 @@ func DeletePhoto(notifier notify.Service) func(w http.ResponseWriter, r *http.Re
 			if err == nil && removed == 0 {
 				return Change{}, errNoSuchPhoto
 			}
+			if err != nil {
+				return Change{}, err
+			}
+			err = db.New(tx).CancelMainPhoto(ctx, db.CancelMainPhotoParams{CandidateID: candidate.ID, PhotoID: id})
 			return Change{Action: "photo_removed"}, err
 		})
 	}

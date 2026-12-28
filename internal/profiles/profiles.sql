@@ -29,8 +29,11 @@ SELECT permissions FROM representative_links WHERE candidate_id = $1 AND account
 
 -- name: SaveBasics :exec
 UPDATE candidates
-SET first_name = $2, last_name = $3, nationalities = $4, origin = $5, country = $6, city_id = $7
+SET nationalities = $2, origin = $3, country = $4, city_id = $5
 WHERE id = $1;
+
+-- name: SaveName :exec
+UPDATE candidates SET first_name = @first_name::text, last_name = @last_name WHERE id = @id;
 
 -- name: GetListOption :one
 -- An option of one list, with the name of its parent, or '' on the first level.
@@ -145,8 +148,11 @@ INSERT INTO phone_codes (candidate_id, phone_number, code_hash) VALUES ($1, $2, 
 RETURNING (created_at + interval '30 minutes')::timestamptz AS expires_at;
 
 -- name: ListPhotos :many
--- The main photo is first.
-SELECT id, visibility FROM photos WHERE candidate_id = $1 AND removed_at IS NULL ORDER BY position;
+-- The main photo is first. Another one may wait to become it (M3-10).
+SELECT id, visibility, EXISTS (
+    SELECT 1 FROM profile_reviews AS reviews
+    WHERE reviews.photo_id = photos.id AND reviews.kind = 'main_photo' AND reviews.status = 'pending') AS waiting_as_main
+FROM photos WHERE photos.candidate_id = $1 AND removed_at IS NULL ORDER BY position;
 
 -- name: CountNewPhotos :one
 -- Removed photos count too, so nobody can add and remove photos without end.
@@ -160,6 +166,13 @@ SELECT $1, $2, coalesce(max(position), 0) + 1 FROM photos WHERE candidate_id = $
 -- name: OrderPhotos :exec
 -- Each photo gets the place that its ID has in the list.
 UPDATE photos SET position = array_position(@ids::uuid[], id) WHERE candidate_id = $1 AND removed_at IS NULL;
+
+-- name: AskForMainPhoto :exec
+INSERT INTO profile_reviews (candidate_id, kind, photo_id) VALUES ($1, 'main_photo', $2);
+
+-- name: CancelMainPhoto :exec
+-- Ends the request for a photo, if there is one that a moderator has not decided yet.
+DELETE FROM profile_reviews WHERE candidate_id = $1 AND photo_id = $2 AND kind = 'main_photo' AND status = 'pending';
 
 -- name: SavePhotoVisibility :execrows
 UPDATE photos SET visibility = $3 WHERE id = $1 AND candidate_id = $2 AND removed_at IS NULL;

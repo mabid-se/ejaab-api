@@ -80,9 +80,12 @@ func AsRepresentative(
 func writeChangeError(w http.ResponseWriter, err error) {
 	// Go idea: errors.As looks for an error of this type, and copies it into notNow.
 	var notNow conflict
+	var question profiles.NotConfirmed
 	switch {
 	case errors.As(err, &notNow):
 		httpx.WriteError(w, http.StatusConflict, string(notNow))
+	case errors.As(err, &question):
+		question.Write(w)
 	case errors.Is(err, profiles.ErrInReview):
 		httpx.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, ErrAccountDeleted):
@@ -121,7 +124,10 @@ func checkFullName(w http.ResponseWriter, first, last string) (firstName string,
 // SetRepresentativeName answers PUT /api/v1/representative.
 func SetRepresentativeName(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		var body struct{ FirstName, LastName string }
+		var body struct {
+			FirstName, LastName string
+			Confirmed           bool // the user saw the warning
+		}
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
@@ -137,11 +143,41 @@ func SetRepresentativeName(pool *pgxpool.Pool) func(w http.ResponseWriter, r *ht
 			if inReview { // an officer compares this name with the ID now
 				return profiles.ErrInReview
 			}
+			own, err := queries.GetRepresentative(r.Context(), accountID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) { // no row: this is their first name
+				return err
+			}
+			if profiles.WasVerified(own.VerificationStatus) {
+				return changeVerifiedName(r.Context(), queries, own, body.Confirmed, db.SaveRepresentativeNameChangeParams{
+					RepresentativeID: accountID, FirstName: firstName, LastName: lastName,
+				})
+			}
 			return queries.SaveRepresentativeName(r.Context(), db.SaveRepresentativeNameParams{
 				AccountID: accountID, FirstName: firstName, LastName: lastName,
 			})
 		})
 	}
+}
+
+// changeVerifiedName lets a new name wait for an officer, after the user has confirmed it.
+// The old name stays until then.
+func changeVerifiedName(
+	ctx context.Context, queries *db.Queries, own db.GetRepresentativeRow, confirmed bool, name db.SaveRepresentativeNameChangeParams,
+) error {
+	if name.FirstName == own.FirstName && name.LastName == own.LastName {
+		return nil
+	}
+	if !confirmed {
+		row, err := queries.GetIdentityChange(ctx, db.GetIdentityChangeParams{RepresentativeID: name.RepresentativeID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		// Without a row, waiting is empty, so it is never the same name.
+		if waiting := row.IdentityChange; name.FirstName != waiting.FirstName || name.LastName != waiting.LastName {
+			return profiles.ErrIdentityNotConfirmed
+		}
+	}
+	return queries.SaveRepresentativeNameChange(ctx, name)
 }
 
 // CreateDraft answers POST /api/v1/representative/candidate.
@@ -236,7 +272,7 @@ func CorrectDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			if body.DateOfBirth != nil {
 				details.DateOfBirth.Time = dateOfBirth
 			}
-			err = profiles.RecordCorrection(r.Context(), queries, accountID, func() error {
+			err = profiles.RecordCorrection(r.Context(), queries, accountID, false, func(db.Candidate) error {
 				if err := queries.CorrectDraft(r.Context(), details); err != nil {
 					return err
 				}

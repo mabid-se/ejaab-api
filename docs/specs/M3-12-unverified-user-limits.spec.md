@@ -75,5 +75,5 @@ Results (2026-12-29):
 | AC-1 | Passed at once: without the check, everyone passed | pass |
 | AC-2, AC-3, AC-4, AC-7 | The endpoint answered 200 | pass |
 | AC-6 | `verificationNeeded` was missing | pass |
-| AC-5 | Tested in M3-10 | not yet run |
+| AC-5 | Tested in M3-10 | pass |
 | Real use | With the first invitation, in M5-01 | not yet run |

@@ -154,6 +154,17 @@ type FieldVisibility struct {
 	Level       string
 }
 
+type IdentityChange struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	RepresentativeID pgtype.UUID
+	FirstName        string
+	LastName         pgtype.Text
+	Gender           pgtype.Text
+	DateOfBirth      pgtype.Date
+	CreatedAt        pgtype.Timestamptz
+}
+
 type IdentityCheck struct {
 	ID                pgtype.UUID
 	CandidateID       pgtype.UUID
@@ -275,6 +286,7 @@ type ProfileReview struct {
 	Note          pgtype.Text
 	DecidedBy     pgtype.UUID
 	DecidedAt     pgtype.Timestamptz
+	PhotoID       pgtype.UUID
 }
 
 type PushToken struct {

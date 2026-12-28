@@ -29,8 +29,8 @@
 
 **4. Re-verification**
 
-- M3-10 Pending profile changes: Pending-change handling; old verified data stays live. _(also in `ejaab-mobile`, `ejaab-admin`)_ [F3.4: DEC-098, DEC-123]
-- M3-09 Re-verification warning: Warning before saving name, gender, DOB or main-photo changes (DEC-194). **Built in the same session as M3-10.** _(also in `ejaab-mobile`)_ [F3.4: DEC-098, DEC-123]
+- M3-10 ✅ Pending profile changes: Pending-change handling; old verified data stays live. _(also in `ejaab-mobile`, `ejaab-admin`)_ [F3.4: DEC-098, DEC-123]
+- M3-09 ✅ Re-verification warning: Warning before saving name, gender, DOB or main-photo changes (DEC-194). **Built in the same session as M3-10.** _(also in `ejaab-mobile`)_ [F3.4: DEC-098, DEC-123]
 - M3-11 Document expiry: Reminder before the ID document expires, and a new check when it does (DEC-196). _(also in `ejaab-mobile`)_ [F3.4: DEC-098, DEC-123]
 
 **5. Admin overview**

@@ -54,6 +54,7 @@ Update this file at the end of every slice.
 - **M3-05:** Approve or reject a profile. A moderator approves a profile, or rejects it with reasons and a note that the candidate sees, corrects and sends again. A profile is discoverable only when the identity is verified and the profile approved. An approved profile can't lose its main photo, marital status or sect. Every decision is in the audit log. Not yet tried on `ejaab-dev`.
 - **M3-08:** Representative ID verification. A representative sends their own ID and selfie, apart from the candidate's, and sees the status and the reason. The check is in the same queue, marked as `representative`, and shows nothing of the candidate. One person can use the same ID as a representative and as a candidate, but two representatives can't share one. Not yet tried on `ejaab-dev`.
 - **M3-12:** Unverified user limits. One check lets only verified users through, and for a representative the candidate must be verified too. M5 and M6 put it in front of invitations, messages and images. The app sees in the account who still has to verify. Not yet tried on `ejaab-dev`.
+- **M3-10 and M3-09:** Pending changes, with a warning first. A verified person who changes their name, gender or date of birth is asked to confirm it. The old one stays live until an officer approves the new one, who sees both. The person can correct or cancel the change until it is sent. A new main photo of a live profile waits for a moderator, who compares it with the selfie. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -68,7 +69,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 5. M3-05 ✅ Approve or reject profile
 6. M3-08 ✅ Representative ID verification
 7. M3-12 ✅ Unverified user limits
-8. M3-10 Pending profile changes, with M3-09 Re-verification warning
+8. M3-10 ✅ Pending profile changes, with M3-09 Re-verification warning
 9. M3-11 Document expiry
 10. M3-13 Admin home page
 11. M3-14 User lookup
@@ -95,7 +96,7 @@ Each slice adds its steps here.
    - Add the line `ID_FINGERPRINT_KEY=` with the result to `.env`.
    - Save a copy in your password manager. It must never change afterwards.
 3. M3-06: add `IMAGE_MODEL_URL` to `.env`. The slice adds it to `.env.example`. Without it, new photos on live profiles wait for a moderator.
-4. Every slice: run `goose up` once, after the last slice. M3-01 only adds two new tables and two new columns with a start value, M3-02 only new, empty columns, M3-03, M3-04 and M3-12 nothing, M3-05 only new, empty columns and a view (a saved query), and M3-08 only new columns and wider rules for two tables, so no data can be lost.
+4. Every slice: run `goose up` once, after the last slice. M3-01 only adds two new tables and two new columns with a start value, M3-02 only new, empty columns, M3-03, M3-04 and M3-12 nothing, M3-05 only new, empty columns and a view (a saved query), M3-08 only new columns and wider rules for two tables, and M3-10 only a new table, a new, empty column and a wider rule, so no data can be lost.
 
 ## M2: built and merged
 
@@ -154,6 +155,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 10. M3-04: as a Moderator, open the profile of a candidate who was approved in step 9: the photos, the selfie and all answers must show, but no ID, date of birth or phone number. A profile whose identity still waits must not be in the queue. Let a candidate write "Looking for a fair girl, Rajput family only" first: "fair girl" and "Rajput" must be pointed out. The view must be in the audit log. Log in as a Verification Officer: this queue must be refused.
 11. M3-05: as a Moderator, open the profile from step 10 and let the candidate change a photo meanwhile. Approve: it must say that the profile has changed. Open it again and reject it with "caste or complexion" and a note. Then let the candidate correct it and submit, and approve it. Both decisions must be in the audit log.
 12. M3-08: open the check of a representative: it must be marked as representative and show their name, ID and selfie, but no gender, date of birth or main photo. Approve it with a made-up number. Then approve a candidate with the same number and document type: it must work. Approve another representative with it: it must be refused.
+13. M3-10: after the change of step 33 on the phone, open the check: it must be marked as a change and show the old and new surname. Reject it with "details mismatch": the profile must keep the old name and stay live. After Ali sends it again, approve it with the same made-up number: the new name must show. Then open the review of the new main photo: only that photo and the selfie must show. Reject it with "photo not you": it must stay in the album, but not first.
 
 **When `ejaab-mobile` has the screens:**
 
@@ -189,6 +191,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 30. M3-05: after a moderator rejected your profile, the phone must show "There is news about your Ejaab review.", and the app the reasons and the note. Correct the profile and submit: only the profile must be "pending", and the identity must stay "verified". After the approval, the app must say that others can find you. Then try to remove your main photo, and to empty your sect: both must be refused.
 31. M3-08: as a representative, send your own made-up ID and selfie and submit. Then try to change your name: it must be refused. The ID that you sent for your son must still be there, unchanged. After an officer decides, your phone must show "There is news about your Ejaab review.", and your son's status must be the same as before.
 32. M3-12: open the app as a representative while neither you nor your son is verified: it must say that both must verify. After an officer approves you, only your son must be left, and after his approval nobody.
+33. M3-09 and M3-10: with a verified and approved profile, change your surname and city together: the app must ask first. Say no: neither may change. Say yes: the city must change, and the old surname must stay until an officer approves the new one. Submit it: you can't change or cancel it now. Then choose another main photo: the app must ask, and the current one must stay first until a moderator approves the new one.
 
 **Before the API goes live:**
 
@@ -197,6 +200,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
+- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes
 - M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
 - M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it

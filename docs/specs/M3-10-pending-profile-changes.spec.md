@@ -1,6 +1,6 @@
 # M3-10: Pending profile changes
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -70,3 +70,25 @@ As in M3-02 and M3-05.
 | Real use | Owner, with a phone and the dashboard | By hand |
 
 Decided by the owner on 2026-12-29: A moderator always looks at a new main photo of a live profile. A changed gender also needs an ID check (DEC-194).
+
+Decided while building:
+
+- What waits is exactly what the user sent last: first name and surname together, and gender and date of birth together. Sending the live details again changes nothing and cancels nothing, because the app sends the name with every change of the city. To take a change back, the user cancels it.
+- The same for the main photo: an order that starts with the current main photo doesn't end the request.
+- After a cancelled change, a new ID that was already sent stays as the one for the next check. The approved check keeps its own images.
+- When a newer check is approved, the images that only the older one used are deleted.
+- After a final rejection the change is deleted too, because nothing can be sent any more.
+- The history has the change when it is confirmed or cancelled (`profile_changed`), not when it goes live.
+- A main photo is in the queue also when the identity has expired, as M3-07 says for edits.
+- Approving or rejecting a main photo is in the audit log as `profile_approved` or `profile_rejected`.
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-5, AC-7 (choosing), AC-9 | The change went live at once | pass |
+| AC-2 to AC-4, AC-10 (what the user sees) | Written before the code, first run after it | pass |
+| AC-2, AC-3, AC-6 to AC-8 (deciding) | Nothing went live, the status changed, and the profile was rejected instead of the photo | pass |
+| Saving and deciding at the same moment | The two blocked each other (`500`) | pass |
+| Migrations | Up, down and up again on a local database | pass |
+| Real use | Owner, with a phone and the dashboard | not yet run |

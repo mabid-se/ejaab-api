@@ -44,10 +44,33 @@ var (
 type person struct {
 	candidateID, representativeID pgtype.UUID
 	status                        string // the verification status
+	inReview                      bool   // an officer still has to decide
+
+	// The changed name, gender or date of birth that is not live yet. It is nil without one.
+	change *db.GetIdentityChangeRow
 }
 
-func candidatePerson(candidate db.Candidate) person {
-	return person{candidateID: candidate.ID, status: candidate.VerificationStatus}
+// readPerson adds to a person whether a check is open, and the change that waits.
+func readPerson(ctx context.Context, queries *db.Queries, who person) (person, error) {
+	var err error
+	who.inReview, err = queries.HasPendingCheck(ctx, db.HasPendingCheckParams{
+		CandidateID: who.candidateID, RepresentativeID: who.representativeID,
+	})
+	if err != nil {
+		return who, err
+	}
+	change, err := queries.GetIdentityChange(ctx, db.GetIdentityChangeParams{
+		CandidateID: who.candidateID, RepresentativeID: who.representativeID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return who, nil
+	}
+	who.change = &change
+	return who, err
+}
+
+func readCandidate(ctx context.Context, queries *db.Queries, candidate db.Candidate) (person, error) {
+	return readPerson(ctx, queries, person{candidateID: candidate.ID, status: candidate.VerificationStatus})
 }
 
 // changer runs a change to somebody's identity, in one transaction. There is one for the
@@ -63,7 +86,11 @@ type changer func(
 func ofCandidate(notifier notify.Service) changer {
 	return func(ctx context.Context, accountID pgtype.UUID, permission string, save func(context.Context, *db.Queries, person) (profiles.Change, error)) error {
 		return profiles.ChangeAndRecord(ctx, notifier, accountID, permission, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (profiles.Change, error) {
-			return save(ctx, db.New(tx), candidatePerson(candidate))
+			who, err := readCandidate(ctx, db.New(tx), candidate)
+			if err != nil {
+				return profiles.Change{}, err
+			}
+			return save(ctx, db.New(tx), who)
 		})
 	}
 }
@@ -84,7 +111,7 @@ func GetIdentity(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 			httpx.WriteServerError(w, "profile not read", err)
 			return
 		}
-		files, err := readFiles(r.Context(), queries, candidatePerson(profile.Candidate))
+		files, err := readFiles(r.Context(), queries, person{candidateID: profile.Candidate.ID})
 		if err != nil {
 			httpx.WriteServerError(w, "identity not read", err)
 			return
@@ -129,7 +156,7 @@ func setDocument(pool *pgxpool.Pool, bucket storage.Bucket, change changer) func
 			if files.DocumentType.String == body.Type && files.DocumentCountry.String == body.Country {
 				return profiles.Change{}, nil // the same document, so its images stay
 			}
-			if err := checkNewID(ctx, queries, who); err != nil {
+			if err := checkNewID(who); err != nil {
 				return profiles.Change{}, err
 			}
 			if oldFront, err = unlessInACheck(ctx, queries, who, files.FrontFile); err != nil {
@@ -250,7 +277,7 @@ func setImage(pool *pgxpool.Pool, bucket storage.Bucket, change changer) func(w 
 // filesForNewImage reads what someone has sent, or returns an error if they
 // can't send this image now.
 func filesForNewImage(ctx context.Context, queries *db.Queries, who person, kind string) (db.IdentityFile, error) {
-	if err := checkNewID(ctx, queries, who); err != nil {
+	if err := checkNewID(who); err != nil {
 		return db.IdentityFile{}, err
 	}
 	files, err := readFiles(ctx, queries, who)
@@ -270,16 +297,12 @@ func filesForNewImage(ctx context.Context, queries *db.Queries, who person, kind
 
 // checkNewID returns an error if someone can't send another document or image,
 // because an officer is checking them now, or has verified them or rejected them for good.
-func checkNewID(ctx context.Context, queries *db.Queries, who person) error {
-	inReview, err := queries.HasPendingCheck(ctx, db.HasPendingCheckParams{
-		CandidateID: who.candidateID, RepresentativeID: who.representativeID,
-	})
+// A verified person can send one with a changed name, gender or date of birth.
+func checkNewID(who person) error {
 	switch {
-	case err != nil:
-		return err
-	case inReview:
+	case who.inReview:
 		return profiles.ErrInReview
-	case who.status == "verified":
+	case who.status == "verified" && who.change == nil:
 		return errAlreadyVerified
 	case who.status == "rejected":
 		return errRejectedForGood
@@ -338,6 +361,8 @@ func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 		httpx.WriteError(w, http.StatusConflict, err.Error())
 	case errors.Is(err, accounts.ErrAccountDeleted):
 		auth.WriteLogInAgain(w)
+	case errors.Is(err, errNoChange):
+		httpx.WriteError(w, http.StatusConflict, "There is no change to cancel.")
 	case errors.Is(err, errNothingToSubmit):
 		httpx.WriteError(w, http.StatusConflict, "There is nothing to submit.")
 	case errors.Is(err, profiles.ErrOnlyCandidate):

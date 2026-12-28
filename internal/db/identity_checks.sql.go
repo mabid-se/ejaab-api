@@ -52,23 +52,59 @@ func (q *Queries) DecideIdentityCheck(ctx context.Context, arg DecideIdentityChe
 	return err
 }
 
+const getApprovedFiles = `-- name: GetApprovedFiles :one
+SELECT front_file, back_file, selfie_file FROM identity_checks
+WHERE (candidate_id = $1 OR representative_id = $2) AND status = 'approved'
+ORDER BY created_at DESC LIMIT 1
+`
+
+type GetApprovedFilesParams struct {
+	CandidateID      pgtype.UUID
+	RepresentativeID pgtype.UUID
+}
+
+type GetApprovedFilesRow struct {
+	FrontFile  pgtype.UUID
+	BackFile   pgtype.UUID
+	SelfieFile pgtype.UUID
+}
+
+// The images that prove who a person is now, from the newest approved check.
+func (q *Queries) GetApprovedFiles(ctx context.Context, arg GetApprovedFilesParams) (GetApprovedFilesRow, error) {
+	row := q.db.QueryRow(ctx, getApprovedFiles, arg.CandidateID, arg.RepresentativeID)
+	var i GetApprovedFilesRow
+	err := row.Scan(&i.FrontFile, &i.BackFile, &i.SelfieFile)
+	return i, err
+}
+
 const getIdentityCheck = `-- name: GetIdentityCheck :one
-SELECT checks.id, checks.candidate_id, checks.status, checks.first_name, checks.last_name, checks.gender, checks.date_of_birth, checks.document_type, checks.document_country, checks.front_file, checks.back_file, checks.selfie_file, checks.created_at, checks.reject_reason, checks.decided_by, checks.decided_at, checks.expires_on, checks.number_fingerprint, checks.representative_id, photos.id AS main_photo
+SELECT checks.id, checks.candidate_id, checks.status, checks.first_name, checks.last_name, checks.gender, checks.date_of_birth, checks.document_type, checks.document_country, checks.front_file, checks.back_file, checks.selfie_file, checks.created_at, checks.reject_reason, checks.decided_by, checks.decided_at, checks.expires_on, checks.number_fingerprint, checks.representative_id, photos.id AS main_photo, (changes.id IS NOT NULL)::boolean AS is_change,
+    coalesce(candidates.first_name, representatives.first_name) AS live_first_name,
+    coalesce(candidates.last_name, representatives.last_name) AS live_last_name,
+    candidates.gender AS live_gender, candidates.date_of_birth AS live_date_of_birth
 FROM identity_checks AS checks
 LEFT JOIN candidates ON candidates.id = checks.candidate_id
 JOIN accounts ON accounts.id = coalesce(candidates.account_id, checks.representative_id) AND accounts.deleted_at IS NULL
+LEFT JOIN representatives ON representatives.account_id = checks.representative_id
+LEFT JOIN identity_changes AS changes
+    ON changes.candidate_id = checks.candidate_id OR changes.representative_id = checks.representative_id
 LEFT JOIN photos ON photos.candidate_id = checks.candidate_id AND photos.removed_at IS NULL
 WHERE checks.id = $1 AND candidates.deleted_at IS NULL
 ORDER BY photos.position LIMIT 1
 `
 
 type GetIdentityCheckRow struct {
-	IdentityCheck IdentityCheck
-	MainPhoto     pgtype.UUID
+	IdentityCheck   IdentityCheck
+	MainPhoto       pgtype.UUID
+	IsChange        bool
+	LiveFirstName   string
+	LiveLastName    pgtype.Text
+	LiveGender      pgtype.Text
+	LiveDateOfBirth pgtype.Date
 }
 
 // With the main photo, which is empty for a representative, or if the candidate has removed
-// every photo.
+// every photo. The live details matter only for a change.
 func (q *Queries) GetIdentityCheck(ctx context.Context, id pgtype.UUID) (GetIdentityCheckRow, error) {
 	row := q.db.QueryRow(ctx, getIdentityCheck, id)
 	var i GetIdentityCheckRow
@@ -93,8 +129,29 @@ func (q *Queries) GetIdentityCheck(ctx context.Context, id pgtype.UUID) (GetIden
 		&i.IdentityCheck.NumberFingerprint,
 		&i.IdentityCheck.RepresentativeID,
 		&i.MainPhoto,
+		&i.IsChange,
+		&i.LiveFirstName,
+		&i.LiveLastName,
+		&i.LiveGender,
+		&i.LiveDateOfBirth,
 	)
 	return i, err
+}
+
+const getIdentityStatus = `-- name: GetIdentityStatus :one
+SELECT coalesce(candidates.verification_status, representatives.verification_status)::text
+FROM identity_checks AS checks
+LEFT JOIN candidates ON candidates.id = checks.candidate_id
+LEFT JOIN representatives ON representatives.account_id = checks.representative_id
+WHERE checks.id = $1
+`
+
+// The status of the person of a check, before the decision.
+func (q *Queries) GetIdentityStatus(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getIdentityStatus, id)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const isDocumentUsed = `-- name: IsDocumentUsed :one
@@ -124,10 +181,13 @@ func (q *Queries) IsDocumentUsed(ctx context.Context, arg IsDocumentUsedParams) 
 
 const listIdentityChecks = `-- name: ListIdentityChecks :many
 SELECT checks.id, (checks.representative_id IS NOT NULL)::boolean AS is_representative,
+    (changes.id IS NOT NULL)::boolean AS is_change,
     checks.first_name, checks.last_name, checks.created_at
 FROM identity_checks AS checks
 LEFT JOIN candidates ON candidates.id = checks.candidate_id
 JOIN accounts ON accounts.id = coalesce(candidates.account_id, checks.representative_id) AND accounts.deleted_at IS NULL
+LEFT JOIN identity_changes AS changes
+    ON changes.candidate_id = checks.candidate_id OR changes.representative_id = checks.representative_id
 WHERE checks.status = 'pending' AND candidates.deleted_at IS NULL
 ORDER BY checks.created_at, checks.id
 LIMIT $1::bigint OFFSET $2::bigint
@@ -141,6 +201,7 @@ type ListIdentityChecksParams struct {
 type ListIdentityChecksRow struct {
 	ID               pgtype.UUID
 	IsRepresentative bool
+	IsChange         bool
 	FirstName        string
 	LastName         pgtype.Text
 	CreatedAt        pgtype.Timestamptz
@@ -160,6 +221,7 @@ func (q *Queries) ListIdentityChecks(ctx context.Context, arg ListIdentityChecks
 		if err := rows.Scan(
 			&i.ID,
 			&i.IsRepresentative,
+			&i.IsChange,
 			&i.FirstName,
 			&i.LastName,
 			&i.CreatedAt,
@@ -220,6 +282,31 @@ func (q *Queries) LockIdentityCheck(ctx context.Context, id pgtype.UUID) (Identi
 		&i.RepresentativeID,
 	)
 	return i, err
+}
+
+const makeCandidateDetailsLive = `-- name: MakeCandidateDetailsLive :exec
+UPDATE candidates
+SET first_name = checks.first_name, last_name = checks.last_name, gender = checks.gender, date_of_birth = checks.date_of_birth,
+    hijab = CASE WHEN candidates.gender = checks.gender THEN candidates.hijab END,
+    beard = CASE WHEN candidates.gender = checks.gender THEN candidates.beard END
+FROM identity_checks AS checks WHERE checks.id = $1 AND candidates.id = checks.candidate_id
+`
+
+// Copies the details that were approved to the profile. Another gender empties hijab and
+// beard, as in SaveCandidate.
+func (q *Queries) MakeCandidateDetailsLive(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, makeCandidateDetailsLive, id)
+	return err
+}
+
+const makeRepresentativeNameLive = `-- name: MakeRepresentativeNameLive :exec
+UPDATE representatives SET first_name = checks.first_name, last_name = checks.last_name
+FROM identity_checks AS checks WHERE checks.id = $1 AND representatives.account_id = checks.representative_id
+`
+
+func (q *Queries) MakeRepresentativeNameLive(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, makeRepresentativeNameLive, id)
+	return err
 }
 
 const setVerificationStatus = `-- name: SetVerificationStatus :one

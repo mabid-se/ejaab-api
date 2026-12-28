@@ -31,6 +31,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 	"github.com/mabid-se/ejaab-api/internal/testnotify"
+	"github.com/mabid-se/ejaab-api/internal/testr2"
 )
 
 const (
@@ -59,6 +60,7 @@ type api struct {
 	bans    int        // how often the ban endpoint did its work
 
 	photos, idImages storage.Bucket // off, unless a test sets them
+	idFiles          *testr2.Fake   // the files behind idImages
 	fingerprintKey   []byte
 	notices          testnotify.Fake // the notifications that users got by email
 	expoURL          string          // a fake Expo, if a test sets it

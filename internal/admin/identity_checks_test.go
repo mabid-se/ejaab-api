@@ -27,8 +27,8 @@ const (
 func newCheckAPI(t *testing.T) (*api, string) {
 	t.Helper()
 	_, photos := testr2.New(t)
-	_, idImages := testr2.New(t)
-	a := newAPIWith(t, &api{photos: photos, idImages: idImages, fingerprintKey: []byte("fake-key-that-is-32-characters-ok")})
+	idFiles, idImages := testr2.New(t)
+	a := newAPIWith(t, &api{photos: photos, idImages: idImages, idFiles: idFiles, fingerprintKey: []byte("fake-key-that-is-32-characters-ok")})
 	a.addAdmins(t, "bilal", "verification_officer")
 	return a, "Bearer " + a.logIn(t, "bilal@example.com")
 }

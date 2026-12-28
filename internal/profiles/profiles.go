@@ -197,11 +197,14 @@ func WriteChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 	// Go idea: errors.As looks for an error of this type, and copies it into wrong.
 	var wrong wrongAnswer
 	var notNow conflict
+	var question NotConfirmed
 	switch {
 	case errors.As(err, &wrong):
 		httpx.WriteFieldError(w, wrong.field, wrong.message)
 	case errors.As(err, &notNow):
 		httpx.WriteError(w, http.StatusConflict, string(notNow))
+	case errors.As(err, &question):
+		question.Write(w)
 	case errors.Is(err, errNoSuchPhoto):
 		httpx.WriteError(w, http.StatusNotFound, "Photo not found.")
 	case errors.Is(err, errTooManyNewPhotos):

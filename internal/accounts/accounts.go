@@ -186,7 +186,10 @@ const genderProblem = "Please choose male or female."
 // SetCandidate answers PUT /api/v1/account/candidate.
 func SetCandidate(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		var body struct{ Gender, DateOfBirth string }
+		var body struct {
+			Gender, DateOfBirth string
+			Confirmed           bool // the user saw the warning
+		}
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
@@ -209,9 +212,19 @@ func SetCandidate(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			if err != nil || accountType.String != "candidate" {
 				return err
 			}
-			return profiles.RecordCorrection(r.Context(), queries, accountID, func() error {
+			birthday := pgtype.Date{Time: dateOfBirth, Valid: true}
+			return profiles.RecordCorrection(r.Context(), queries, accountID, body.Confirmed, func(candidate db.Candidate) error {
+				if profiles.WasVerified(candidate.VerificationStatus) {
+					if candidate.Gender == body.Gender && candidate.DateOfBirth == birthday {
+						return nil
+					}
+					// An officer checks the new details first. Until then the old ones stay.
+					return queries.SaveGenderAndBirthChange(r.Context(), db.SaveGenderAndBirthChangeParams{
+						CandidateID: candidate.ID, Gender: pgtype.Text{String: body.Gender, Valid: true}, DateOfBirth: birthday,
+					})
+				}
 				candidateID, err := queries.SaveCandidate(r.Context(), db.SaveCandidateParams{
-					AccountID: accountID, Gender: body.Gender, DateOfBirth: pgtype.Date{Time: dateOfBirth, Valid: true},
+					AccountID: accountID, Gender: body.Gender, DateOfBirth: birthday,
 				})
 				if err != nil {
 					return err
@@ -221,6 +234,11 @@ func SetCandidate(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 		})
 		if errors.Is(err, pgx.ErrNoRows) { // the account is deleted
 			auth.WriteLogInAgain(w)
+			return
+		}
+		var question profiles.NotConfirmed
+		if errors.As(err, &question) {
+			question.Write(w)
 			return
 		}
 		if errors.Is(err, profiles.ErrInReview) {

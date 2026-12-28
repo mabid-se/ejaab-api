@@ -85,23 +85,34 @@ func saveAnswers(
 	w http.ResponseWriter, r *http.Request, notifier notify.Service, accountID pgtype.UUID,
 	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
 ) {
+	saveConfirmedAnswers(w, r, notifier, accountID, false, save)
+}
+
+// saveConfirmedAnswers is saveAnswers for a section with an answer that an officer checks.
+// confirmed says whether the user saw the warning about that.
+func saveConfirmedAnswers(
+	w http.ResponseWriter, r *http.Request, notifier notify.Service, accountID pgtype.UUID, confirmed bool,
+	save func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error,
+) {
 	saveChange(w, r, notifier, accountID, EditProfile, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (Change, error) {
-		return changedAnswers(ctx, db.New(tx), accountID, candidate, func() error { return save(ctx, tx, candidate) })
+		return changedAnswers(ctx, db.New(tx), accountID, candidate, confirmed, func() error { return save(ctx, tx, candidate) })
 	})
 }
 
 // RecordCorrection runs a correction of the gender or date of birth, which are not in a
 // section, and adds it to the history. The first time there is no profile yet, so there
-// is nothing to correct.
-func RecordCorrection(ctx context.Context, queries *db.Queries, accountID pgtype.UUID, correct func() error) error {
+// is nothing to correct, and correct gets an empty candidate.
+func RecordCorrection(
+	ctx context.Context, queries *db.Queries, accountID pgtype.UUID, confirmed bool, correct func(candidate db.Candidate) error,
+) error {
 	candidate, err := lockCandidate(ctx, queries, accountID)
 	if errors.Is(err, ErrNoProfile) {
-		return correct()
+		return correct(candidate)
 	}
 	if err != nil {
 		return err
 	}
-	change, err := changedAnswers(ctx, queries, accountID, candidate, correct)
+	change, err := changedAnswers(ctx, queries, accountID, candidate, confirmed, func() error { return correct(candidate) })
 	if err != nil || change.Action == "" {
 		return err
 	}
@@ -111,10 +122,12 @@ func RecordCorrection(ctx context.Context, queries *db.Queries, accountID pgtype
 // checkedAnswers are the ones that an officer compares with the ID document.
 var checkedAnswers = []string{"firstName", "lastName", "gender", "dateOfBirth"}
 
-// changedAnswers runs save and compares the answers before and after it. It returns
-// ErrInReview if one of them is being checked now, and then nothing may be saved.
+// changedAnswers runs save and compares the answers before and after it. A new answer that
+// waits for an officer counts as changed. If one of them is being checked now, it returns
+// ErrInReview, and if the user must confirm it first, ErrIdentityNotConfirmed. After an
+// error, nothing may be saved.
 func changedAnswers(
-	ctx context.Context, queries *db.Queries, accountID pgtype.UUID, candidate db.Candidate, save func() error,
+	ctx context.Context, queries *db.Queries, accountID pgtype.UUID, candidate db.Candidate, confirmed bool, save func() error,
 ) (Change, error) {
 	before, err := allAnswers(ctx, queries, candidate)
 	if err != nil {
@@ -148,13 +161,20 @@ func changedAnswers(
 		if inReview {
 			return Change{}, ErrInReview
 		}
+		if WasVerified(candidate.VerificationStatus) && !confirmed {
+			return Change{}, ErrIdentityNotConfirmed
+		}
 	}
 	return Change{"profile_changed", fields}, nil
 }
 
 // allAnswers returns every answer in a profile, with the names that the apps know from
-// GET /api/v1/profile.
+// GET /api/v1/profile. A name, gender or date of birth that waits replaces the live one.
 func allAnswers(ctx context.Context, queries *db.Queries, candidate db.Candidate) (map[string]any, error) {
+	candidate, err := withChange(ctx, queries, candidate)
+	if err != nil {
+		return nil, err
+	}
 	languages, err := queries.ListCandidateLanguages(ctx, candidate.ID)
 	if err != nil {
 		return nil, err

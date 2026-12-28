@@ -44,6 +44,7 @@ func GetOwnIdentity(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Requ
 		answer["inReview"] = newest.Status == "pending"
 		answer["reason"] = newest.RejectReason
 		answer["final"] = RejectReasons[newest.RejectReason.String]
+		answer["identityChange"] = describeChange(own)
 		answer["canSubmit"] = checkOwnSubmission(own, hasName, files) == nil
 		httpx.WriteJSON(w, http.StatusOK, answer)
 	}
@@ -78,6 +79,9 @@ func SubmitOwn(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 			}
 			if err := queries.AddRepresentativeCheck(r.Context(), accountID); err != nil {
 				return err
+			}
+			if profiles.WasVerified(own.status) { // the old name stays live and verified
+				return nil
 			}
 			return queries.SetRepresentativeStatus(r.Context(), db.SetRepresentativeStatusParams{
 				AccountID: accountID, VerificationStatus: "pending",
@@ -131,5 +135,6 @@ func readOwn(ctx context.Context, queries *db.Queries, accountID pgtype.UUID) (o
 	case row.Type.String != "representative":
 		return own, false, accounts.ErrNotRepresentative
 	}
-	return person{representativeID: accountID, status: row.VerificationStatus}, row.HasName, nil
+	own, err = readPerson(ctx, queries, person{representativeID: accountID, status: row.VerificationStatus})
+	return own, row.HasName, err
 }

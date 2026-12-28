@@ -1,6 +1,6 @@
 # M3-09: Re-verification warning
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -56,3 +56,17 @@ Nothing new.
 | --- | --- | --- |
 | AC-1 to AC-8 | HTTP with the local database | `internal/profiles`, `internal/accounts` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Decided while building:
+
+- A wrong answer, such as a city that is not in the list, is told before the warning.
+- While an officer is checking, the answer is "We are checking your identity.", without a warning.
+- A name or photo that already waits was confirmed before, so sending it again gives no warning.
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-4, AC-6, AC-7 | The change was saved without a question (204) | pass |
+| AC-3, AC-5, AC-8 | Passed in the same tests | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

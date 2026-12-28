@@ -18,6 +18,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/notify"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/verification"
 )
@@ -54,7 +55,7 @@ func (s service) listIdentityChecks(w http.ResponseWriter, r *http.Request, _ db
 	list := []map[string]any{}
 	for _, row := range rows {
 		list = append(list, map[string]any{
-			"id": row.ID, "kind": checkKind(row.IsRepresentative), "submittedAt": row.CreatedAt.Time.UTC(),
+			"id": row.ID, "kind": checkKind(row.IsRepresentative, row.IsChange), "submittedAt": row.CreatedAt.Time.UTC(),
 			"name": strings.TrimSpace(row.FirstName + " " + row.LastName.String),
 		})
 	}
@@ -64,7 +65,10 @@ func (s service) listIdentityChecks(w http.ResponseWriter, r *http.Request, _ db
 }
 
 // checkKind says whose check it is, as in openapi.yaml.
-func checkKind(isRepresentative bool) string {
+func checkKind(isRepresentative, isChange bool) string {
+	if isChange {
+		return "change"
+	}
 	if isRepresentative {
 		return "representative"
 	}
@@ -117,6 +121,14 @@ func (s service) getIdentityCheck(w http.ResponseWriter, r *http.Request, caller
 		images[image.kind] = link
 	}
 
+	var current any // stays null in the JSON, unless there are new details to compare
+	if row.IsChange {
+		current = map[string]any{
+			"firstName": row.LiveFirstName, "lastName": row.LiveLastName,
+			"gender": row.LiveGender, "dateOfBirth": row.LiveDateOfBirth,
+		}
+	}
+
 	// This comes before the answer, so nobody sees an ID without a record of it.
 	err = q.AddAuditEntry(r.Context(), db.AddAuditEntryParams{
 		AdminID: caller.ID, Action: identityViewed, Target: targetOf(check),
@@ -126,11 +138,11 @@ func (s service) getIdentityCheck(w http.ResponseWriter, r *http.Request, caller
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"id": check.ID, "kind": checkKind(check.RepresentativeID.Valid), "submittedAt": check.CreatedAt.Time.UTC(),
+		"id": check.ID, "kind": checkKind(check.RepresentativeID.Valid, row.IsChange), "submittedAt": check.CreatedAt.Time.UTC(),
 		"candidateId": check.CandidateID, "representativeId": check.RepresentativeID,
 		"document": map[string]any{"type": check.DocumentType, "country": check.DocumentCountry},
 		"images":   images, "firstName": check.FirstName, "lastName": check.LastName,
-		"gender": check.Gender, "dateOfBirth": check.DateOfBirth, "current": nil,
+		"gender": check.Gender, "dateOfBirth": check.DateOfBirth, "current": current,
 	})
 }
 
@@ -162,7 +174,8 @@ func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, ca
 		return
 	}
 
-	var account pgtype.UUID // the one to notify
+	var account pgtype.UUID  // the one to notify
+	var unused []pgtype.UUID // the images that this approval replaces
 	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		check, err := lockOpenCheck(r.Context(), q, id)
@@ -182,6 +195,12 @@ func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, ca
 		if used {
 			return errDocumentUsed
 		}
+		if unused, err = replacedFiles(r.Context(), q, check); err != nil {
+			return err
+		}
+		if err := makeChangeLive(r.Context(), q, check); err != nil {
+			return err
+		}
 		account, err = decide(r.Context(), q, check, "verified", identityApproved, db.DecideIdentityCheckParams{
 			ID: id, Status: "approved", DecidedBy: caller.ID, ExpiresOn: expiresOn, NumberFingerprint: fingerprint,
 		})
@@ -191,8 +210,63 @@ func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, ca
 		writeCheckError(w, id, err)
 		return
 	}
+	for _, file := range unused {
+		// The decision is saved, so a failure is only logged, and it goes on when the
+		// dashboard hangs up.
+		if err := s.idImages.Delete(context.WithoutCancel(r.Context()), file.String()); err != nil {
+			slog.Error("replaced identity image not deleted", "file", file.String(), "error", err)
+		}
+	}
 	s.notifier.Send(account, notify.ReviewUpdated)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// replacedFiles lists the images of the check that was approved before this one, without
+// those that this one uses too. Nobody needs them after the approval.
+func replacedFiles(ctx context.Context, q *db.Queries, check db.IdentityCheck) ([]pgtype.UUID, error) {
+	old, err := q.GetApprovedFiles(ctx, db.GetApprovedFilesParams{
+		CandidateID: check.CandidateID, RepresentativeID: check.RepresentativeID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) { // their first check
+		return nil, nil
+	}
+	var files []pgtype.UUID
+	for _, file := range []pgtype.UUID{old.FrontFile, old.BackFile, old.SelfieFile} {
+		if file.Valid && file != check.FrontFile && file != check.BackFile && file != check.SelfieFile {
+			files = append(files, file)
+		}
+	}
+	return files, err
+}
+
+// makeChangeLive replaces the live details by the ones that the officer approved. It does
+// nothing if this check was not about a change. The person is changed before the change is
+// deleted: whoever saves a profile locks them in that order too, so nobody waits forever.
+func makeChangeLive(ctx context.Context, q *db.Queries, check db.IdentityCheck) error {
+	_, err := q.GetIdentityChange(ctx, db.GetIdentityChangeParams{
+		CandidateID: check.CandidateID, RepresentativeID: check.RepresentativeID,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if check.RepresentativeID.Valid {
+		err = q.MakeRepresentativeNameLive(ctx, check.ID)
+	} else if err = q.MakeCandidateDetailsLive(ctx, check.ID); err == nil {
+		err = q.RemoveWrongGenderPreferences(ctx, check.CandidateID)
+	}
+	if err != nil {
+		return err
+	}
+	return deleteChange(ctx, q, check)
+}
+
+func deleteChange(ctx context.Context, q *db.Queries, check db.IdentityCheck) error {
+	return q.DeleteIdentityChange(ctx, db.DeleteIdentityChangeParams{
+		CandidateID: check.CandidateID, RepresentativeID: check.RepresentativeID,
+	})
 }
 
 // readExpiry reads the last day on which a document is valid, or returns what is wrong.
@@ -236,10 +310,6 @@ func (s service) rejectIdentityCheck(w http.ResponseWriter, r *http.Request, cal
 		httpx.WriteFieldError(w, "reason", "Please choose a reason.")
 		return
 	}
-	newStatus := "resubmission_required"
-	if final {
-		newStatus = "rejected"
-	}
 	var account pgtype.UUID // the one to notify
 	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -247,10 +317,24 @@ func (s service) rejectIdentityCheck(w http.ResponseWriter, r *http.Request, cal
 		if err != nil {
 			return err
 		}
+		newStatus, err := q.GetIdentityStatus(r.Context(), id)
+		if err != nil {
+			return err
+		}
+		if final {
+			newStatus = "rejected"
+		} else if !profiles.WasVerified(newStatus) { // otherwise the old details stay verified
+			newStatus = "resubmission_required"
+		}
 		account, err = decide(r.Context(), q, check, newStatus, identityRejected, db.DecideIdentityCheckParams{
 			ID: id, Status: "rejected", DecidedBy: caller.ID, RejectReason: pgtype.Text{String: body.Reason, Valid: true},
 		})
-		return err
+		if err != nil || !final {
+			return err
+		}
+		// Nothing can be sent any more, so a change can't wait either. This comes last, as in
+		// makeChangeLive.
+		return deleteChange(r.Context(), q, check)
 	})
 	if err != nil {
 		writeCheckError(w, id, err)

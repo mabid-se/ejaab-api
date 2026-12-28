@@ -43,7 +43,12 @@ func GetReview(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 			httpx.WriteServerError(w, "profile not read", err)
 			return
 		}
-		files, err := readFiles(r.Context(), queries, candidatePerson(profile.Candidate))
+		who, err := readCandidate(r.Context(), queries, profile.Candidate)
+		if err != nil {
+			httpx.WriteServerError(w, "identity change not read", err)
+			return
+		}
+		files, err := readFiles(r.Context(), queries, who)
 		if err != nil {
 			httpx.WriteServerError(w, "identity not read", err)
 			return
@@ -66,16 +71,23 @@ func GetReview(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 			httpx.WriteServerError(w, "discoverable not read", err)
 			return
 		}
+		edits, err := readRejectedEdits(r.Context(), queries, profile.Candidate.ID)
+		if err != nil {
+			httpx.WriteServerError(w, "rejected edits not read", err)
+			return
+		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"identity": map[string]any{
-				"status": profile.Candidate.VerificationStatus, "inReview": newest.Status == "pending",
+				"status": profile.Candidate.VerificationStatus, "inReview": who.inReview,
 				"reason": newest.RejectReason, "final": RejectReasons[newest.RejectReason.String],
 			},
 			"profile": map[string]any{
 				"status": profile.Candidate.ApprovalStatus, "reasons": review.RejectReasons, "note": review.Note,
 			},
-			"discoverable": discoverable,
-			"canSubmit":    checkSubmission(profile, files) == nil,
+			"discoverable":   discoverable,
+			"canSubmit":      checkSubmission(profile, who, files) == nil,
+			"identityChange": describeChange(who),
+			"rejectedEdits":  edits,
 		})
 	}
 }
@@ -91,14 +103,18 @@ func Submit(notifier notify.Service) func(w http.ResponseWriter, r *http.Request
 			if err != nil {
 				return profiles.Change{}, err
 			}
-			files, err := readFiles(ctx, queries, candidatePerson(candidate))
+			who, err := readCandidate(ctx, queries, candidate)
 			if err != nil {
 				return profiles.Change{}, err
 			}
-			if err := checkSubmission(profile, files); err != nil {
+			files, err := readFiles(ctx, queries, who)
+			if err != nil {
 				return profiles.Change{}, err
 			}
-			return profiles.Change{Action: "profile_submitted"}, startReviews(ctx, queries, candidate)
+			if err := checkSubmission(profile, who, files); err != nil {
+				return profiles.Change{}, err
+			}
+			return profiles.Change{Action: "profile_submitted"}, startReviews(ctx, queries, candidate, who)
 		})
 		writeSubmitted(w, r, notifier.Pool, accountID, err)
 	}
@@ -118,9 +134,25 @@ func writeSubmitted(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, 
 	}
 }
 
+// readRejectedEdits lists the last edits of a live profile that a moderator rejected.
+func readRejectedEdits(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID) ([]map[string]any, error) {
+	rows, err := queries.ListRejectedEdits(ctx, candidateID)
+	if err != nil {
+		return nil, err
+	}
+	edits := []map[string]any{} // not nil, so the apps never receive null
+	for _, row := range rows {
+		edits = append(edits, map[string]any{
+			"kind": row.Kind, "field": nil, // only a text has a field, from M3-07 on
+			"reasons": row.RejectReasons, "note": row.Note, "decidedAt": row.DecidedAt.Time.UTC(),
+		})
+	}
+	return edits, nil
+}
+
 // needsIdentityCheck says whether submitting sends the identity to an officer.
 func needsIdentityCheck(who person) bool {
-	return who.status == "not_submitted" || who.status == "resubmission_required"
+	return who.status == "not_submitted" || who.status == "resubmission_required" || who.change != nil && !who.inReview
 }
 
 // needsProfileReview says whether submitting sends the profile to a moderator.
@@ -130,13 +162,15 @@ func needsProfileReview(candidate db.Candidate) bool {
 
 // startReviews starts only the reviews that are needed, so a profile that already waits
 // for a moderator keeps its place when the identity is sent again.
-func startReviews(ctx context.Context, queries *db.Queries, candidate db.Candidate) error {
-	if needsIdentityCheck(candidatePerson(candidate)) {
+func startReviews(ctx context.Context, queries *db.Queries, candidate db.Candidate, who person) error {
+	if needsIdentityCheck(who) {
 		if err := queries.AddIdentityCheck(ctx, candidate.ID); err != nil {
 			return err
 		}
-		if err := queries.SetVerificationPending(ctx, candidate.ID); err != nil {
-			return err
+		if !profiles.WasVerified(who.status) { // otherwise the old details stay live and verified
+			if err := queries.SetVerificationPending(ctx, candidate.ID); err != nil {
+				return err
+			}
 		}
 	}
 	if needsProfileReview(candidate) {
@@ -149,12 +183,12 @@ func startReviews(ctx context.Context, queries *db.Queries, candidate db.Candida
 }
 
 // checkSubmission returns an error if a profile can't be sent for review now.
-func checkSubmission(profile db.GetProfileRow, files db.IdentityFile) error {
+func checkSubmission(profile db.GetProfileRow, who person, files db.IdentityFile) error {
 	candidate := profile.Candidate
 	if candidate.VerificationStatus == "rejected" {
 		return errRejectedForGood
 	}
-	if !needsIdentityCheck(candidatePerson(candidate)) && !needsProfileReview(candidate) {
+	if !needsIdentityCheck(who) && !needsProfileReview(candidate) {
 		return errNothingToSubmit
 	}
 	missing := append(missingThings(profiles.Missing(profile)), missingFiles(files)...)

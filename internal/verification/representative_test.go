@@ -18,8 +18,13 @@ const (
 
 // ownIdentity is the answer for a representative who has sent everything.
 func ownIdentity(canSubmit, final, inReview, reason, status string) string {
+	return ownIdentityWith("null", canSubmit, final, inReview, reason, status)
+}
+
+// ownIdentityWith is ownIdentity with a changed name.
+func ownIdentityWith(change, canSubmit, final, inReview, reason, status string) string {
 	return `{"canSubmit":` + canSubmit + `,"document":{"country":"PK","type":"national_id"},"final":` + final +
-		`,"hasBack":true,"hasFront":true,"hasSelfie":true,"inReview":` + inReview + `,"reason":` + reason + `,"status":"` + status + `"}`
+		`,"hasBack":true,"hasFront":true,"hasSelfie":true,"identityChange":` + change + `,"inReview":` + inReview + `,"reason":` + reason + `,"status":"` + status + `"}`
 }
 
 func (a *app) expectOwnIdentity(t *testing.T, token, want string) {
@@ -40,7 +45,7 @@ func TestARepresentativeSendsTheirOwnID(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	farhan := a.farhan(t)
-	a.expectOwnIdentity(t, farhan, `{"canSubmit":false,"document":null,"final":false,"hasBack":false,"hasFront":false,"hasSelfie":false,"inReview":false,"reason":null,"status":"not_submitted"}`)
+	a.expectOwnIdentity(t, farhan, `{"canSubmit":false,"document":null,"final":false,"hasBack":false,"hasFront":false,"hasSelfie":false,"identityChange":null,"inReview":false,"reason":null,"status":"not_submitted"}`)
 
 	a.sendOwnID(t, farhan)
 	a.expectOwnIdentity(t, farhan, ownIdentity("true", "false", "false", "null", "not_submitted"))

@@ -2,10 +2,13 @@
 -- Whoever waits longest is first. Deleted people are left out, as in the count. A check
 -- belongs to a candidate or a representative, and coalesce takes the ID that is there.
 SELECT checks.id, (checks.representative_id IS NOT NULL)::boolean AS is_representative,
+    (changes.id IS NOT NULL)::boolean AS is_change,
     checks.first_name, checks.last_name, checks.created_at
 FROM identity_checks AS checks
 LEFT JOIN candidates ON candidates.id = checks.candidate_id
 JOIN accounts ON accounts.id = coalesce(candidates.account_id, checks.representative_id) AND accounts.deleted_at IS NULL
+LEFT JOIN identity_changes AS changes
+    ON changes.candidate_id = checks.candidate_id OR changes.representative_id = checks.representative_id
 WHERE checks.status = 'pending' AND candidates.deleted_at IS NULL
 ORDER BY checks.created_at, checks.id
 LIMIT @page_size::bigint OFFSET @skip::bigint;
@@ -18,11 +21,17 @@ WHERE checks.status = 'pending' AND candidates.deleted_at IS NULL;
 
 -- name: GetIdentityCheck :one
 -- With the main photo, which is empty for a representative, or if the candidate has removed
--- every photo.
-SELECT sqlc.embed(checks), photos.id AS main_photo
+-- every photo. The live details matter only for a change.
+SELECT sqlc.embed(checks), photos.id AS main_photo, (changes.id IS NOT NULL)::boolean AS is_change,
+    coalesce(candidates.first_name, representatives.first_name) AS live_first_name,
+    coalesce(candidates.last_name, representatives.last_name) AS live_last_name,
+    candidates.gender AS live_gender, candidates.date_of_birth AS live_date_of_birth
 FROM identity_checks AS checks
 LEFT JOIN candidates ON candidates.id = checks.candidate_id
 JOIN accounts ON accounts.id = coalesce(candidates.account_id, checks.representative_id) AND accounts.deleted_at IS NULL
+LEFT JOIN representatives ON representatives.account_id = checks.representative_id
+LEFT JOIN identity_changes AS changes
+    ON changes.candidate_id = checks.candidate_id OR changes.representative_id = checks.representative_id
 LEFT JOIN photos ON photos.candidate_id = checks.candidate_id AND photos.removed_at IS NULL
 WHERE checks.id = $1 AND candidates.deleted_at IS NULL
 ORDER BY photos.position LIMIT 1;
@@ -60,3 +69,30 @@ WHERE id = $1;
 -- name: SetVerificationStatus :one
 -- Returns the account to notify.
 UPDATE candidates SET verification_status = $2 WHERE id = $1 RETURNING account_id;
+
+-- name: GetIdentityStatus :one
+-- The status of the person of a check, before the decision.
+SELECT coalesce(candidates.verification_status, representatives.verification_status)::text
+FROM identity_checks AS checks
+LEFT JOIN candidates ON candidates.id = checks.candidate_id
+LEFT JOIN representatives ON representatives.account_id = checks.representative_id
+WHERE checks.id = $1;
+
+-- name: GetApprovedFiles :one
+-- The images that prove who a person is now, from the newest approved check.
+SELECT front_file, back_file, selfie_file FROM identity_checks
+WHERE (candidate_id = @candidate_id OR representative_id = @representative_id) AND status = 'approved'
+ORDER BY created_at DESC LIMIT 1;
+
+-- name: MakeCandidateDetailsLive :exec
+-- Copies the details that were approved to the profile. Another gender empties hijab and
+-- beard, as in SaveCandidate.
+UPDATE candidates
+SET first_name = checks.first_name, last_name = checks.last_name, gender = checks.gender, date_of_birth = checks.date_of_birth,
+    hijab = CASE WHEN candidates.gender = checks.gender THEN candidates.hijab END,
+    beard = CASE WHEN candidates.gender = checks.gender THEN candidates.beard END
+FROM identity_checks AS checks WHERE checks.id = $1 AND candidates.id = checks.candidate_id;
+
+-- name: MakeRepresentativeNameLive :exec
+UPDATE representatives SET first_name = checks.first_name, last_name = checks.last_name
+FROM identity_checks AS checks WHERE checks.id = $1 AND representatives.account_id = checks.representative_id;

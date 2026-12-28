@@ -93,8 +93,12 @@ func sendAgain(reason string) string {
 		`","status":"resubmission_required"},"profile":{"note":null,"reasons":[],"status":"pending"}}`
 }
 
+// expectReview checks the whole review of someone without a changed identity or a rejected
+// edit, so want doesn't have those two.
 func (a *app) expectReview(t *testing.T, token, want string) {
 	t.Helper()
+	want = strings.Replace(want, `,"profile":`, `,"identityChange":null,"profile":`, 1)
+	want = strings.TrimSuffix(want, "}") + `,"rejectedEdits":[]}`
 	expect(t, a.send("GET", reviewURL, token, ""), http.StatusOK, want)
 }
 

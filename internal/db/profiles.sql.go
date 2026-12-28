@@ -42,6 +42,35 @@ func (q *Queries) AddPhoto(ctx context.Context, arg AddPhotoParams) error {
 	return err
 }
 
+const askForMainPhoto = `-- name: AskForMainPhoto :exec
+INSERT INTO profile_reviews (candidate_id, kind, photo_id) VALUES ($1, 'main_photo', $2)
+`
+
+type AskForMainPhotoParams struct {
+	CandidateID pgtype.UUID
+	PhotoID     pgtype.UUID
+}
+
+func (q *Queries) AskForMainPhoto(ctx context.Context, arg AskForMainPhotoParams) error {
+	_, err := q.db.Exec(ctx, askForMainPhoto, arg.CandidateID, arg.PhotoID)
+	return err
+}
+
+const cancelMainPhoto = `-- name: CancelMainPhoto :exec
+DELETE FROM profile_reviews WHERE candidate_id = $1 AND photo_id = $2 AND kind = 'main_photo' AND status = 'pending'
+`
+
+type CancelMainPhotoParams struct {
+	CandidateID pgtype.UUID
+	PhotoID     pgtype.UUID
+}
+
+// Ends the request for a photo, if there is one that a moderator has not decided yet.
+func (q *Queries) CancelMainPhoto(ctx context.Context, arg CancelMainPhotoParams) error {
+	_, err := q.db.Exec(ctx, cancelMainPhoto, arg.CandidateID, arg.PhotoID)
+	return err
+}
+
 const cancelPhoneCodes = `-- name: CancelPhoneCodes :exec
 UPDATE phone_codes SET used_at = now() WHERE candidate_id = $1 AND used_at IS NULL
 `
@@ -336,15 +365,19 @@ func (q *Queries) ListFieldVisibility(ctx context.Context, candidateID pgtype.UU
 }
 
 const listPhotos = `-- name: ListPhotos :many
-SELECT id, visibility FROM photos WHERE candidate_id = $1 AND removed_at IS NULL ORDER BY position
+SELECT id, visibility, EXISTS (
+    SELECT 1 FROM profile_reviews AS reviews
+    WHERE reviews.photo_id = photos.id AND reviews.kind = 'main_photo' AND reviews.status = 'pending') AS waiting_as_main
+FROM photos WHERE photos.candidate_id = $1 AND removed_at IS NULL ORDER BY position
 `
 
 type ListPhotosRow struct {
-	ID         pgtype.UUID
-	Visibility pgtype.Text
+	ID            pgtype.UUID
+	Visibility    pgtype.Text
+	WaitingAsMain bool
 }
 
-// The main photo is first.
+// The main photo is first. Another one may wait to become it (M3-10).
 func (q *Queries) ListPhotos(ctx context.Context, candidateID pgtype.UUID) ([]ListPhotosRow, error) {
 	rows, err := q.db.Query(ctx, listPhotos, candidateID)
 	if err != nil {
@@ -354,7 +387,7 @@ func (q *Queries) ListPhotos(ctx context.Context, candidateID pgtype.UUID) ([]Li
 	var items []ListPhotosRow
 	for rows.Next() {
 		var i ListPhotosRow
-		if err := rows.Scan(&i.ID, &i.Visibility); err != nil {
+		if err := rows.Scan(&i.ID, &i.Visibility, &i.WaitingAsMain); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -507,14 +540,12 @@ func (q *Queries) RemovePhoto(ctx context.Context, arg RemovePhotoParams) (int64
 
 const saveBasics = `-- name: SaveBasics :exec
 UPDATE candidates
-SET first_name = $2, last_name = $3, nationalities = $4, origin = $5, country = $6, city_id = $7
+SET nationalities = $2, origin = $3, country = $4, city_id = $5
 WHERE id = $1
 `
 
 type SaveBasicsParams struct {
 	ID            pgtype.UUID
-	FirstName     pgtype.Text
-	LastName      pgtype.Text
 	Nationalities []string
 	Origin        pgtype.Text
 	Country       pgtype.Text
@@ -524,8 +555,6 @@ type SaveBasicsParams struct {
 func (q *Queries) SaveBasics(ctx context.Context, arg SaveBasicsParams) error {
 	_, err := q.db.Exec(ctx, saveBasics,
 		arg.ID,
-		arg.FirstName,
-		arg.LastName,
 		arg.Nationalities,
 		arg.Origin,
 		arg.Country,
@@ -668,6 +697,21 @@ func (q *Queries) SaveMaritalStatusAndChildren(ctx context.Context, arg SaveMari
 		arg.FutureChildren,
 		arg.AcceptPartnerWithChildren,
 	)
+	return err
+}
+
+const saveName = `-- name: SaveName :exec
+UPDATE candidates SET first_name = $1::text, last_name = $2 WHERE id = $3
+`
+
+type SaveNameParams struct {
+	FirstName string
+	LastName  pgtype.Text
+	ID        pgtype.UUID
+}
+
+func (q *Queries) SaveName(ctx context.Context, arg SaveNameParams) error {
+	_, err := q.db.Exec(ctx, saveName, arg.FirstName, arg.LastName, arg.ID)
 	return err
 }
 

@@ -14,13 +14,17 @@ import (
 const addIdentityCheck = `-- name: AddIdentityCheck :exec
 INSERT INTO identity_checks (candidate_id, first_name, last_name, gender, date_of_birth, document_type,
     document_country, front_file, back_file, selfie_file)
-SELECT candidates.id, candidates.first_name, candidates.last_name, candidates.gender, candidates.date_of_birth,
+SELECT candidates.id, coalesce(changes.first_name, candidates.first_name),
+    CASE WHEN changes.id IS NULL THEN candidates.last_name ELSE changes.last_name END,
+    coalesce(changes.gender, candidates.gender), coalesce(changes.date_of_birth, candidates.date_of_birth),
     files.document_type, files.document_country, files.front_file, files.back_file, files.selfie_file
 FROM candidates JOIN identity_files AS files ON files.candidate_id = candidates.id
+LEFT JOIN identity_changes AS changes ON changes.candidate_id = candidates.id
 WHERE candidates.id = $1
 `
 
-// Copies the profile and the ID of this moment, for the officer.
+// Copies the profile and the ID of this moment, for the officer. New details that wait
+// replace the live ones, all together, because a new surname can be empty.
 func (q *Queries) AddIdentityCheck(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, addIdentityCheck, id)
 	return err
@@ -38,9 +42,11 @@ func (q *Queries) AddProfileReview(ctx context.Context, candidateID pgtype.UUID)
 const addRepresentativeCheck = `-- name: AddRepresentativeCheck :exec
 INSERT INTO identity_checks (representative_id, first_name, last_name, document_type, document_country,
     front_file, back_file, selfie_file)
-SELECT representatives.account_id, representatives.first_name, representatives.last_name,
+SELECT representatives.account_id, coalesce(changes.first_name, representatives.first_name),
+    CASE WHEN changes.id IS NULL THEN representatives.last_name ELSE changes.last_name END,
     files.document_type, files.document_country, files.front_file, files.back_file, files.selfie_file
 FROM representatives JOIN identity_files AS files ON files.representative_id = representatives.account_id
+LEFT JOIN identity_changes AS changes ON changes.representative_id = representatives.account_id
 WHERE representatives.account_id = $1
 `
 
@@ -147,6 +153,43 @@ func (q *Queries) IsFileInACheck(ctx context.Context, arg IsFileInACheckParams) 
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listRejectedEdits = `-- name: ListRejectedEdits :many
+SELECT kind, reject_reasons, note, decided_at FROM profile_reviews
+WHERE candidate_id = $1 AND kind <> 'profile' AND status = 'rejected' ORDER BY decided_at DESC LIMIT 10
+`
+
+type ListRejectedEditsRow struct {
+	Kind          string
+	RejectReasons []string
+	Note          pgtype.Text
+	DecidedAt     pgtype.Timestamptz
+}
+
+func (q *Queries) ListRejectedEdits(ctx context.Context, candidateID pgtype.UUID) ([]ListRejectedEditsRow, error) {
+	rows, err := q.db.Query(ctx, listRejectedEdits, candidateID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRejectedEditsRow
+	for rows.Next() {
+		var i ListRejectedEditsRow
+		if err := rows.Scan(
+			&i.Kind,
+			&i.RejectReasons,
+			&i.Note,
+			&i.DecidedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const setApprovalPending = `-- name: SetApprovalPending :exec

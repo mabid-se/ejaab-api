@@ -127,8 +127,11 @@ type reviewed struct {
 	missing []string        // the same: Profile has them too
 }
 
-// readReviewed reads the profile of a review as it is now.
+// readReviewed reads the profile of a review as it is now, or the one photo that waits.
 func readReviewed(ctx context.Context, q *db.Queries, review db.GetProfileReviewRow) (reviewed, error) {
+	if review.Kind == "main_photo" {
+		return reviewed{Selfie: review.SelfieFile, Photos: []pgtype.UUID{review.PhotoID}, flags: []profiles.Flag{}}, nil
+	}
 	profile, err := q.GetProfile(ctx, review.AccountID)
 	if err != nil {
 		return reviewed{}, err
@@ -279,7 +282,10 @@ func (s service) rejectProfileReview(w http.ResponseWriter, r *http.Request, cal
 // lockOpenReview reads a review that is in the queue and that nobody has decided yet, and
 // makes others wait.
 func lockOpenReview(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.GetProfileReviewRow, error) {
-	status, err := q.LockProfileReview(ctx, id)
+	if _, err := q.LockReviewedCandidate(ctx, id); err != nil {
+		return db.GetProfileReviewRow{}, err
+	}
+	status, err := q.GetReviewStatus(ctx, id)
 	if err == nil && status != "pending" {
 		err = errAlreadyDecided
 	}
@@ -289,13 +295,20 @@ func lockOpenReview(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.GetP
 	return q.GetProfileReview(ctx, id)
 }
 
-// decideReview saves a decision, the candidate's new status and the entry in the audit
-// log. Both statuses use the same words.
+// decideReview saves a decision, what follows from it, and the entry in the audit log.
 func decideReview(ctx context.Context, q *db.Queries, review db.GetProfileReviewRow, action string, decision db.DecideProfileReviewParams) error {
 	if err := q.DecideProfileReview(ctx, decision); err != nil {
 		return err
 	}
-	err := q.SetApprovalStatus(ctx, db.SetApprovalStatusParams{ID: review.CandidateID, ApprovalStatus: decision.Status})
+	var err error
+	switch {
+	case review.Kind == "profile": // the profile's status uses the same words
+		err = q.SetApprovalStatus(ctx, db.SetApprovalStatusParams{ID: review.CandidateID, ApprovalStatus: decision.Status})
+	case decision.Status == "approved":
+		err = q.MakeMainPhoto(ctx, review.PhotoID)
+	case slices.Contains(decision.RejectReasons, "photo_not_allowed"):
+		_, err = q.RemovePhoto(ctx, db.RemovePhotoParams{ID: review.PhotoID, CandidateID: review.CandidateID})
+	}
 	if err != nil {
 		return err
 	}
