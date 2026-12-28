@@ -69,10 +69,19 @@ func ReadPage(w http.ResponseWriter, r *http.Request) (page int64, ok bool) {
 // WriteFieldError says which input field is wrong, so the app can show the
 // message next to it.
 func WriteFieldError(w http.ResponseWriter, field, message string) {
+	WriteFieldErrors(w, []string{field}, message)
+}
+
+// WriteFieldErrors is WriteFieldError for several fields with the same message.
+func WriteFieldErrors(w http.ResponseWriter, fields []string, message string) {
+	list := []map[string]string{}
+	for _, field := range fields {
+		list = append(list, map[string]string{"field": field, "message": message})
+	}
 	WriteJSON(w, http.StatusBadRequest, map[string]any{
 		"statusCode": http.StatusBadRequest,
 		"message":    "Please check the details you entered.",
-		"errors":     []map[string]string{{"field": field, "message": message}},
+		"errors":     list,
 	})
 }
 

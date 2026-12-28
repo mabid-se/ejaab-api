@@ -108,7 +108,11 @@ func RecordCorrection(ctx context.Context, queries *db.Queries, accountID pgtype
 	return addHistory(ctx, queries, candidate.ID, accountID, change)
 }
 
-// changedAnswers runs save and compares the answers before and after it.
+// checkedAnswers are the ones that an officer compares with the ID document.
+var checkedAnswers = []string{"firstName", "lastName", "gender", "dateOfBirth"}
+
+// changedAnswers runs save and compares the answers before and after it. It returns
+// ErrInReview if one of them is being checked now, and then nothing may be saved.
 func changedAnswers(
 	ctx context.Context, queries *db.Queries, accountID pgtype.UUID, candidate db.Candidate, save func() error,
 ) (Change, error) {
@@ -135,6 +139,15 @@ func changedAnswers(
 	}
 	if fields == nil {
 		return Change{}, nil
+	}
+	if slices.ContainsFunc(fields, func(field string) bool { return slices.Contains(checkedAnswers, field) }) {
+		inReview, err := queries.HasPendingCheck(ctx, candidate.ID)
+		if err != nil {
+			return Change{}, err
+		}
+		if inReview {
+			return Change{}, ErrInReview
+		}
 	}
 	return Change{"profile_changed", fields}, nil
 }

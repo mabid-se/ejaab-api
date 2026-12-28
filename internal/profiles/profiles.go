@@ -52,7 +52,7 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			"familyAndRelocation":      readFamilyAndRelocation(candidate),
 			"careerAndLifestyle":       readCareerAndLifestyle(candidate),
 			"consentStatus":            ConsentStatus(candidate.AccountID.Valid, profile.Agreed, profile.HasSelfie),
-			"missing":                  missing(candidate, profile.HasPhoto),
+			"missing":                  Missing(profile),
 		})
 	}
 }
@@ -85,8 +85,9 @@ func WriteNoProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, 
 	httpx.WriteError(w, http.StatusConflict, "There is no profile yet.")
 }
 
-// missing lists the answers that are still needed before a profile can go live.
-func missing(candidate db.Candidate, hasPhoto bool) []string {
+// Missing lists the answers that are still needed before a profile can go live.
+func Missing(profile db.GetProfileRow) []string {
+	candidate := profile.Candidate
 	fields := []string{} // not nil, so the apps never receive null
 	if !candidate.FirstName.Valid {
 		fields = append(fields, "firstName")
@@ -94,7 +95,7 @@ func missing(candidate db.Candidate, hasPhoto bool) []string {
 	if len(candidate.Nationalities) == 0 {
 		fields = append(fields, "nationalities")
 	}
-	if !candidate.Country.Valid {
+	if !residence(candidate, profile.SignUpCountry).Valid {
 		fields = append(fields, "country")
 	}
 	if !candidate.CityID.Valid {
@@ -106,7 +107,7 @@ func missing(candidate db.Candidate, hasPhoto bool) []string {
 	if !candidate.Sect.Valid {
 		fields = append(fields, "sect")
 	}
-	if !hasPhoto {
+	if !profile.HasPhoto {
 		fields = append(fields, "photo")
 	}
 	return fields
@@ -124,6 +125,9 @@ func (e wrongAnswer) Error() string { return "wrong answer in " + e.field }
 type conflict string
 
 func (e conflict) Error() string { return string(e) }
+
+// ErrInReview says that an officer is checking what someone wants to change.
+const ErrInReview = conflict("We are checking your identity. You can change this afterwards.")
 
 // optionProblem is the message for an answer that is not in its list.
 const optionProblem = "Please choose one of the options."

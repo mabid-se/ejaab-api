@@ -1,0 +1,333 @@
+package verification
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/mabid-se/ejaab-api/internal/testr2"
+)
+
+const (
+	reviewURL = "/api/v1/profile/review"
+	submitURL = "/api/v1/profile/submit"
+	basicsURL = "/api/v1/profile/basics"
+	ownURL    = "/api/v1/account/candidate"
+
+	incomplete    = `{"canSubmit":false,"identity":{"inReview":false,"status":"not_submitted"},"profile":{"status":"draft"}}`
+	ready         = `{"canSubmit":true,"identity":{"inReview":false,"status":"not_submitted"},"profile":{"status":"draft"}}`
+	submitted     = `{"canSubmit":false,"identity":{"inReview":true,"status":"pending"},"profile":{"status":"pending"}}`
+	nothingToSend = `{"errors":[],"message":"There is nothing to submit.","statusCode":409}`
+	inReview      = `{"errors":[],"message":"We are checking your identity. You can change this afterwards.","statusCode":409}`
+	isVerified    = `{"errors":[],"message":"Your identity is already verified.","statusCode":409}`
+
+	joinAli = "UPDATE candidates SET account_id = accounts.id FROM accounts WHERE email = 'ali@example.com'"
+)
+
+// fillIn gives the only candidate every answer and a photo that are needed.
+func (a *app) fillIn(t *testing.T) {
+	t.Helper()
+	a.exec(t, `UPDATE candidates SET first_name = 'Ali', last_name = 'Khan', nationalities = '{PK}', country = 'PK',
+		marital_status = 'never_married', sect = 'sunni', city_id = `+city)
+	a.exec(t, "INSERT INTO photos (id, candidate_id, position) SELECT gen_random_uuid(), id, 1 FROM candidates")
+}
+
+// city is a city in Pakistan, as SQL.
+const city = `(SELECT cities.id FROM options AS cities JOIN options AS parents ON parents.id = cities.parent_id
+	WHERE cities.list = 'city' AND parents.name = 'PK' ORDER BY cities.name LIMIT 1)`
+
+// sendID sends an ID card and, with the token of the candidate, the selfie.
+func (a *app) sendID(t *testing.T, token, candidate string) {
+	t.Helper()
+	small := testr2.Picture(t, 400, 400)
+	a.save(t, documentURL, token, idCard)
+	a.save(t, imagesURL+"front", token, small)
+	a.save(t, imagesURL+"back", token, small)
+	if candidate != "" {
+		a.save(t, imagesURL+"selfie", candidate, small)
+	}
+}
+
+// readyAli signs up a candidate with everything that is needed.
+func (a *app) readyAli(t *testing.T) string {
+	t.Helper()
+	ali := a.ali(t)
+	a.fillIn(t)
+	a.sendID(t, ali, ali)
+	return ali
+}
+
+func (a *app) submit(t *testing.T, token string) {
+	t.Helper()
+	expect(t, a.send("POST", submitURL, token, ""), http.StatusNoContent, "")
+}
+
+func (a *app) expectReview(t *testing.T, token, want string) {
+	t.Helper()
+	expect(t, a.send("GET", reviewURL, token, ""), http.StatusOK, want)
+}
+
+// expectMissing checks that a submission is refused, and that exactly these are named.
+func expectMissing(t *testing.T, res *httptest.ResponseRecorder, fields ...string) {
+	t.Helper()
+	var list []string
+	for _, field := range fields {
+		list = append(list, `{"field":"`+field+`","message":"This is still needed."}`)
+	}
+	expect(t, res, http.StatusBadRequest,
+		`{"errors":[`+strings.Join(list, ",")+`],"message":"Please check the details you entered.","statusCode":400}`)
+}
+
+func TestACompleteProfileIsSentForBothReviews(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.expectReview(t, ali, ready)
+
+	a.submit(t, ali)
+
+	a.expectReview(t, ali, submitted)
+	a.notices.Expect(t) // he did it himself
+	// The officer gets a copy of exactly what was sent.
+	if got := a.query(t, `SELECT concat_ws(' ', checks.status, checks.first_name, checks.last_name, checks.gender,
+			checks.date_of_birth, checks.document_type, checks.document_country,
+			checks.front_file = files.front_file, checks.back_file = files.back_file, checks.selfie_file = files.selfie_file)
+		FROM identity_checks AS checks JOIN identity_files AS files USING (candidate_id)`); got != "pending Ali Khan male 2000-01-01 national_id PK t t t" {
+		t.Errorf("wrong copy for the officer: %s", got)
+	}
+	if got := a.query(t, "SELECT string_agg(kind || ' ' || status, ', ') FROM profile_reviews"); got != "profile pending" {
+		t.Errorf("wrong reviews for the moderator: %s", got)
+	}
+}
+
+func TestAPassportIsSentWithoutABack(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.ali(t)
+	a.fillIn(t)
+	a.save(t, documentURL, ali, passport)
+	a.save(t, imagesURL+"front", ali, testr2.Picture(t, 400, 400))
+	a.save(t, imagesURL+"selfie", ali, testr2.Picture(t, 400, 400))
+
+	a.submit(t, ali)
+	a.expectReview(t, ali, submitted)
+}
+
+func TestEveryMissingThingIsNamed(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.ali(t)
+	a.expectReview(t, ali, incomplete) // as every profile from before this slice
+	expectMissing(t, a.send("POST", submitURL, ali, ""),
+		"firstName", "nationalities", "city", "maritalStatus", "sect", "photo", "document", "front", "selfie")
+
+	a.fillIn(t)
+	a.save(t, documentURL, ali, idCard)
+	expectMissing(t, a.send("POST", submitURL, ali, ""), "front", "back", "selfie")
+
+	a.sendID(t, ali, ali)
+	a.exec(t, "UPDATE photos SET removed_at = now()")
+	a.exec(t, "UPDATE identity_files SET front_file = NULL")
+	expectMissing(t, a.send("POST", submitURL, ali, ""), "photo", "front")
+
+	a.expectReview(t, ali, incomplete)
+	if got := a.query(t, "SELECT ((SELECT count(*) FROM identity_checks) + (SELECT count(*) FROM profile_reviews))::text"); got != "0" {
+		t.Errorf("expected nothing to be sent, got %s rows", got)
+	}
+}
+
+func TestARepresentativeSubmitsOnlyAfterTheCandidateAgreedAndTookTheSelfie(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	farhan := a.farhan(t)
+	a.fillIn(t)
+	a.sendID(t, farhan, "")
+	expectMissing(t, a.send("POST", submitURL, farhan, ""), "selfie", "consent")
+
+	ali := a.signUp(t, "ali", "candidate")
+	a.exec(t, joinAli)
+	expectMissing(t, a.send("POST", submitURL, farhan, ""), "selfie")
+	a.expectReview(t, farhan, incomplete)
+
+	a.save(t, imagesURL+"selfie", ali, testr2.Picture(t, 400, 400))
+	a.expectReview(t, farhan, ready)
+	a.submit(t, farhan)
+	a.notices.Expect(t, "ali@example.com: There is an update to your profile.")
+	a.expectReview(t, farhan, submitted)
+	a.expectReview(t, ali, submitted)
+	if got := a.query(t, `SELECT split_part(email, '@', 1) || ' ' || action || fields::text FROM profile_history
+		JOIN accounts ON accounts.id = account_id ORDER BY profile_history.created_at DESC LIMIT 1`); got != "farhan profile_submitted{}" {
+		t.Errorf("wrong history: %s", got)
+	}
+}
+
+func TestAnAssistantOrWaliMayNotSubmitButSeesTheStatus(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	farhan := a.farhan(t)
+	a.fillIn(t)
+	ali := a.signUp(t, "ali", "candidate")
+	a.exec(t, joinAli)
+	a.sendID(t, ali, ali)
+
+	for role, permissions := range map[string]string{"assistant": "{browse,shortlist}", "wali": "{read_conversations}"} {
+		a.exec(t, "UPDATE representative_links SET role = $1, permissions = $2::text::text[]", role, permissions)
+		expect(t, a.send("POST", submitURL, farhan, ""), http.StatusForbidden, noPermission)
+		a.expectReview(t, farhan, ready)
+	}
+}
+
+func TestWhatIsBeingCheckedCannotChange(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.submit(t, ali)
+	small := testr2.Picture(t, 400, 400)
+	basics := func(first, last, nationality string) string {
+		return `{"firstName":"` + first + `","lastName":"` + last + `","nationalities":["` + nationality +
+			`"],"country":"PK","cityId":"` + a.query(t, "SELECT "+city+"::text") + `"}`
+	}
+
+	for name, c := range map[string]struct{ url, body string }{
+		"first name":    {basicsURL, basics("Omar", "Khan", "PK")},
+		"surname":       {basicsURL, basics("Ali", "Ahmed", "PK")},
+		"gender":        {ownURL, `{"gender":"female","dateOfBirth":"2000-01-01"}`},
+		"date of birth": {ownURL, `{"gender":"male","dateOfBirth":"2001-01-01"}`},
+		"document":      {documentURL, passport},
+		"front":         {imagesURL + "front", small},
+		"back":          {imagesURL + "back", small},
+		"selfie":        {imagesURL + "selfie", small},
+	} {
+		t.Run(name, func(t *testing.T) {
+			expect(t, a.send("PUT", c.url, ali, c.body), http.StatusConflict, inReview)
+		})
+	}
+	const details = `SELECT concat_ws(' ', first_name, last_name, gender, date_of_birth, nationalities) FROM candidates`
+	if got := a.query(t, details); got != "Ali Khan male 2000-01-01 {PK}" {
+		t.Errorf("something changed: %s", got)
+	}
+	if n := len(a.r2.Files()); n != 3 {
+		t.Errorf("expected the 3 files that were sent, got %d", n)
+	}
+
+	a.save(t, basicsURL, ali, basics("Ali", "Khan", "GB"))
+	a.save(t, ownURL, ali, `{"gender":"male","dateOfBirth":"2000-01-01"}`) // the same answers
+	if got := a.query(t, details); got != "Ali Khan male 2000-01-01 {GB}" {
+		t.Errorf("the other answers must still change: %s", got)
+	}
+}
+
+func TestAnImageIsRefusedWhenTheProfileIsSubmittedMeanwhile(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.r2.BeforePut = func() { a.send("POST", submitURL, ali, "") }
+
+	expect(t, a.send("PUT", imagesURL+"selfie", ali, testr2.Picture(t, 600, 400)), http.StatusConflict, inReview)
+	a.expectStored(t, map[string]int{"front": 400, "back": 400, "selfie": 400})
+}
+
+func TestAVerifiedPersonCannotSendAnotherDocumentOrImage(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.submit(t, ali)
+	a.exec(t, "UPDATE identity_checks SET status = 'approved'")
+	a.exec(t, "UPDATE candidates SET verification_status = 'verified'")
+
+	expect(t, a.send("PUT", documentURL, ali, passport), http.StatusConflict, isVerified)
+	for _, kind := range []string{"front", "back", "selfie"} {
+		expect(t, a.send("PUT", imagesURL+kind, ali, testr2.Picture(t, 600, 400)), http.StatusConflict, isVerified)
+	}
+	a.expectStored(t, map[string]int{"front": 400, "back": 400, "selfie": 400})
+}
+
+func TestAVerifiedPersonStaysVerifiedDuringALaterCheck(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.submit(t, ali)
+	a.exec(t, "UPDATE candidates SET verification_status = 'verified', approval_status = 'approved'")
+
+	a.expectReview(t, ali, `{"canSubmit":false,"identity":{"inReview":true,"status":"verified"},"profile":{"status":"approved"}}`)
+}
+
+func TestTheFilesOfTheNewestApprovedCheckStay(t *testing.T) {
+	t.Parallel()
+	for status, want := range map[string]int{"approved": 4, "rejected": 3} {
+		t.Run(status, func(t *testing.T) {
+			t.Parallel()
+			a := newApp(t)
+			ali := a.readyAli(t)
+			a.submit(t, ali)
+			a.exec(t, "UPDATE identity_checks SET status = $1", status)
+			a.exec(t, "UPDATE candidates SET verification_status = 'expired'") // so new images are allowed
+
+			a.save(t, imagesURL+"selfie", ali, testr2.Picture(t, 600, 400))
+			if n := len(a.r2.Files()); n != want {
+				t.Errorf("expected %d files, got %d", want, n)
+			}
+		})
+	}
+	t.Run("not of an older one", func(t *testing.T) {
+		t.Parallel()
+		a := newApp(t)
+		ali := a.readyAli(t)
+		a.submit(t, ali)
+		a.exec(t, "UPDATE identity_checks SET status = 'approved'")
+		a.exec(t, `INSERT INTO identity_checks (candidate_id, status, first_name, gender, date_of_birth, document_type,
+				document_country, front_file, selfie_file, created_at)
+			SELECT candidate_id, 'approved', first_name, gender, date_of_birth, 'passport', 'PK', gen_random_uuid(),
+				gen_random_uuid(), created_at + interval '1 day' FROM identity_checks`)
+		a.exec(t, "UPDATE candidates SET verification_status = 'expired'")
+
+		a.save(t, documentURL, ali, passport)
+		if n := len(a.r2.Files()); n != 1 {
+			t.Errorf("expected only the selfie, got %d files", n)
+		}
+	})
+}
+
+func TestSubmittingTwiceStartsOneCheck(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+
+	var group sync.WaitGroup
+	answers := make(chan int, 4)
+	for range 4 {
+		group.Go(func() { answers <- a.send("POST", submitURL, ali, "").Code })
+	}
+	group.Wait()
+	close(answers)
+	count := map[int]int{}
+	for status := range answers {
+		count[status]++
+	}
+	if count[http.StatusNoContent] != 1 || count[http.StatusConflict] != 3 {
+		t.Errorf("expected one 204 and three 409, got %v", count)
+	}
+	expect(t, a.send("POST", submitURL, ali, ""), http.StatusConflict, nothingToSend)
+	if got := a.query(t, `SELECT (SELECT count(*) FROM identity_checks) || ' ' || (SELECT count(*) FROM profile_reviews)
+		|| ' ' || (SELECT count(*) FROM profile_history WHERE action = 'profile_submitted')`); got != "1 1 1" {
+		t.Errorf("expected one check, review and history entry, got %s", got)
+	}
+}
+
+func TestOnlyALoggedInCandidateOrTheirRepresentativeHasAReview(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	for _, r := range []struct{ method, url string }{{"GET", reviewURL}, {"POST", submitURL}} {
+		for _, name := range []string{"hafsa", "omar"} {
+			token := a.signUp(t, name+strings.ToLower(r.method), "candidate")
+			expect(t, a.send(r.method, r.url, token, ""), http.StatusConflict, noProfile)
+		}
+		if res := a.send(r.method, r.url, "", ""); res.Code != http.StatusUnauthorized {
+			t.Errorf("expected 401, got %d %s", res.Code, res.Body)
+		}
+	}
+	a.expectReview(t, ali, ready) // nobody else changed it
+}

@@ -32,6 +32,7 @@ var (
 	licenceCountries = []string{"AU", "CA", "DK", "GB", "IE", "NZ", "US"}
 
 	errNoDocument       = errors.New("this image needs another document, or none was chosen")
+	errAlreadyVerified  = errors.New("the identity is already verified")
 	errTooManyNewImages = errors.New("too many new images in 24 hours")
 )
 
@@ -87,7 +88,15 @@ func SetDocument(notifier notify.Service, bucket storage.Bucket) func(w http.Res
 			if files.DocumentType.String == body.Type && files.DocumentCountry.String == body.Country {
 				return profiles.Change{}, nil // the same document, so its images stay
 			}
-			oldFront, oldBack = files.FrontFile, files.BackFile
+			if err := checkNewID(ctx, db.New(tx), candidate); err != nil {
+				return profiles.Change{}, err
+			}
+			if oldFront, err = unlessInACheck(ctx, tx, candidate.ID, files.FrontFile); err != nil {
+				return profiles.Change{}, err
+			}
+			if oldBack, err = unlessInACheck(ctx, tx, candidate.ID, files.BackFile); err != nil {
+				return profiles.Change{}, err
+			}
 			files.FrontFile, files.BackFile = pgtype.UUID{}, pgtype.UUID{}
 			files.DocumentType = pgtype.Text{String: body.Type, Valid: true}
 			files.DocumentCountry = pgtype.Text{String: body.Country, Valid: true}
@@ -135,7 +144,7 @@ func SetImage(notifier notify.Service, bucket storage.Bucket) func(w http.Respon
 		var before db.IdentityFile
 		err := profiles.ChangeProfile(r.Context(), notifier.Pool, accountID, permission, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			var err error
-			before, err = filesForNewImage(ctx, tx, candidate.ID, kind)
+			before, err = filesForNewImage(ctx, tx, candidate, kind)
 			return err
 		})
 		if err != nil {
@@ -161,7 +170,7 @@ func SetImage(notifier notify.Service, bucket storage.Bucket) func(w http.Respon
 		var old pgtype.UUID
 		err = profiles.ChangeAndRecord(ctx, notifier, accountID, permission, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (profiles.Change, error) {
 			// Something may have changed while the file was stored, so check again.
-			files, err := filesForNewImage(ctx, tx, candidate.ID, kind)
+			files, err := filesForNewImage(ctx, tx, candidate, kind)
 			if err != nil {
 				return profiles.Change{}, err
 			}
@@ -173,7 +182,10 @@ func SetImage(notifier notify.Service, bucket storage.Bucket) func(w http.Respon
 			column := map[string]*pgtype.UUID{
 				"front": &files.FrontFile, "back": &files.BackFile, "selfie": &files.SelfieFile,
 			}[kind]
-			old, *column = *column, id
+			if old, err = unlessInACheck(ctx, tx, candidate.ID, *column); err != nil {
+				return profiles.Change{}, err
+			}
+			*column = id
 			files.SentAt = append(files.SentAt, pgtype.Timestamptz{Time: time.Now(), Valid: true})
 			if kind == "selfie" { // it is not part of the ID document
 				return profiles.Change{}, saveFiles(ctx, tx, files)
@@ -192,8 +204,12 @@ func SetImage(notifier notify.Service, bucket storage.Bucket) func(w http.Respon
 
 // filesForNewImage reads what a candidate has sent, or returns an error if they
 // can't send this image now.
-func filesForNewImage(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, kind string) (db.IdentityFile, error) {
-	files, err := readFiles(ctx, db.New(tx), candidateID)
+func filesForNewImage(ctx context.Context, tx pgx.Tx, candidate db.Candidate, kind string) (db.IdentityFile, error) {
+	queries := db.New(tx)
+	if err := checkNewID(ctx, queries, candidate); err != nil {
+		return db.IdentityFile{}, err
+	}
+	files, err := readFiles(ctx, queries, candidate.ID)
 	if err != nil {
 		return files, err
 	}
@@ -206,6 +222,31 @@ func filesForNewImage(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, k
 		return files, errTooManyNewImages
 	}
 	return files, nil
+}
+
+// checkNewID returns an error if a candidate can't send another document or image,
+// because an officer is checking them now or has already verified them.
+func checkNewID(ctx context.Context, queries *db.Queries, candidate db.Candidate) error {
+	inReview, err := queries.HasPendingCheck(ctx, candidate.ID)
+	switch {
+	case err != nil:
+		return err
+	case inReview:
+		return profiles.ErrInReview
+	case candidate.VerificationStatus == "verified":
+		return errAlreadyVerified
+	}
+	return nil
+}
+
+// unlessInACheck returns a file that is being replaced, so that it can be deleted. It
+// returns nothing if a check still needs the file.
+func unlessInACheck(ctx context.Context, tx pgx.Tx, candidateID, file pgtype.UUID) (pgtype.UUID, error) {
+	needed, err := db.New(tx).IsFileInACheck(ctx, db.IsFileInACheckParams{CandidateID: candidateID, File: file})
+	if err != nil || needed {
+		return pgtype.UUID{}, err
+	}
+	return file, nil
 }
 
 // readFiles reads what a candidate has sent. Without a row, everything is empty.
@@ -242,6 +283,8 @@ func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 		httpx.WriteError(w, http.StatusForbidden, "Only the candidate can take the selfie.")
 	case errors.Is(err, errNoDocument):
 		httpx.WriteError(w, http.StatusConflict, "Please choose your document first.")
+	case errors.Is(err, errAlreadyVerified):
+		httpx.WriteError(w, http.StatusConflict, "Your identity is already verified.")
 	case errors.Is(err, errTooManyNewImages):
 		httpx.WriteError(w, http.StatusTooManyRequests, "Too many pictures today. Please try again tomorrow.")
 	default:

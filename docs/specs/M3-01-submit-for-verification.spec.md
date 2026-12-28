@@ -1,6 +1,6 @@
 # M3-01: Submit for verification
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -73,3 +73,19 @@ Log the cause of a `500`. Never log what is missing or a person.
 | Real use | Owner, from `ejaab-mobile` | By hand |
 
 Decided by the owner on 2026-12-29: A Full manager may submit, after the candidate has agreed and taken the selfie.
+
+Decided while building:
+
+- Without a chosen document, `document` and `front` are named as missing. `back` is named only when the document needs one.
+- Choosing the same document again changes nothing, so it is accepted during and after a check.
+- Ali is notified with the general text of M2-21, so at most once an hour, as for every change by a representative.
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-4, AC-7, AC-8 | The endpoints were empty | pass |
+| AC-5, AC-6 | The changes were accepted | pass |
+| Old ID files | The setup failed, because nothing could be submitted yet | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |

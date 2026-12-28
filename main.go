@@ -105,6 +105,8 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(accounts.RemoveRepresentative(notifier)))
 	mux.HandleFunc("GET /api/v1/profile/history", login.ForUser(profiles.GetHistory(pool)))
 	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(accounts.ChangeRepresentative(notifier)))
+	mux.HandleFunc("GET /api/v1/profile/review", login.ForUser(verification.GetReview(pool)))
+	mux.HandleFunc("POST /api/v1/profile/submit", login.ForUser(verification.Submit(notifier)))
 	mux.HandleFunc("GET /api/v1/identity", login.ForUser(verification.GetIdentity(pool)))
 	mux.HandleFunc("PUT /api/v1/identity/document", login.ForUser(verification.SetDocument(notifier, idImages)))
 	mux.HandleFunc("PUT /api/v1/identity/images/{kind}", login.ForUser(verification.SetImage(notifier, idImages)))

@@ -47,6 +47,7 @@ Update this file at the end of every slice.
 - **M2-21:** Manage representatives. A candidate invites up to 3 representatives with a one-time link, confirms each one with one tap, and removes them at once. The candidate and their representatives see who changed what, and the candidate is notified of a representative's changes, at most once an hour. Not yet tried on `ejaab-dev`.
 - **M2-24:** Job runner. The server can run jobs at set times. A failed job is tried again after 5 and 15 minutes, and after the third failure the Super Admins get an email, at most once a day. Two servers never run the same job together. M2-22 adds the first job.
 - **M2-22:** Consent reminder. Every day at 10:00 in Pakistan, a representative is reminded once if the candidate has not agreed, or has not taken the selfie, 14 days after the link was made. Admins can change the 14 to any number from 1 to 90. Not yet tried on `ejaab-dev`.
+- **M3-01:** Submit for verification. A finished profile is sent with one tap, which starts the identity check and the profile review. Everything that is missing is named. While the identity is checked, the name, gender, date of birth, document and images can't change. The app can read both statuses. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -54,7 +55,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
 **Now: M3.** The owner approved all 14 specs on 2026-12-29, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M3-Specs`.
 
-1. M3-01 Submit for verification
+1. M3-01 ✅ Submit for verification
 2. M3-02 Verification queue
 3. M3-03 Verification status
 4. M3-04 Profile approval queue
@@ -85,7 +86,7 @@ Each slice adds its steps here.
 1. Before M3-06: install Docker with `docs/DOCKER_SETUP.md`.
 2. M3-02: add the secret `ID_FINGERPRINT_KEY` to `.env`. The slice adds it to `.env.example` with the steps. It must never change afterwards.
 3. M3-06: add `IMAGE_MODEL_URL` to `.env`. The slice adds it to `.env.example`. Without it, new photos on live profiles wait for a moderator.
-4. Every slice: run `goose up` once, after the last slice.
+4. Every slice: run `goose up` once, after the last slice. M3-01 only adds two new tables and two new columns with a start value, so no data can be lost.
 
 ## M2: built and merged
 
@@ -170,6 +171,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 25. M2-23: on a real phone, log in as the candidate and allow notifications. Let your representative change an answer: the phone must show "There is an update to your profile.", without a name. Log out and let them change another answer an hour later: the phone must stay silent, and an email must arrive.
 26. M2-21: as the candidate, add an Assistant and send the link to a second phone. Log in there with a new representative account, save a name and accept as "mother": the profile must not open yet, and the candidate must get a notification. Confirm: the profile must open. Open the history: both steps must be there. Add people until there are 3: a fourth must be refused. Remove the Assistant: their next tap must fail, and they must be notified.
 27. M2-22: set `consent_reminder_days` to 1. As a representative with a draft, make a link and don't open it. Keep the server running, or start it again later. At the first 10:00 (Pakistan time) that is more than 24 hours later, "A profile you manage is still waiting for the candidate." must arrive, and not again the next day. Then set it back to 14.
+28. M3-01: submit a profile without a selfie: the app must say what is missing. Take the selfie and submit: both statuses must be "pending". Then try to change your name: it must be refused. Change your city: it must work.
 
 **Before the API goes live:**
 

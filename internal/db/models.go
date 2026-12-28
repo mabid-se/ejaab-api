@@ -124,6 +124,8 @@ type Candidate struct {
 	PhoneVerifiedAt           pgtype.Timestamptz
 	DeletedAt                 pgtype.Timestamptz
 	ChangesNotifiedAt         pgtype.Timestamptz
+	VerificationStatus        string
+	ApprovalStatus            string
 }
 
 type CandidateLanguage struct {
@@ -146,6 +148,22 @@ type FieldVisibility struct {
 	CandidateID pgtype.UUID
 	Field       string
 	Level       string
+}
+
+type IdentityCheck struct {
+	ID              pgtype.UUID
+	CandidateID     pgtype.UUID
+	Status          string
+	FirstName       string
+	LastName        pgtype.Text
+	Gender          string
+	DateOfBirth     pgtype.Date
+	DocumentType    string
+	DocumentCountry string
+	FrontFile       pgtype.UUID
+	BackFile        pgtype.UUID
+	SelfieFile      pgtype.UUID
+	CreatedAt       pgtype.Timestamptz
 }
 
 type IdentityFile struct {
@@ -232,6 +250,14 @@ type ProfileHistory struct {
 	AccountID   pgtype.UUID
 	Action      string
 	Fields      []string
+	CreatedAt   pgtype.Timestamptz
+}
+
+type ProfileReview struct {
+	ID          pgtype.UUID
+	CandidateID pgtype.UUID
+	Kind        string
+	Status      string
 	CreatedAt   pgtype.Timestamptz
 }
 

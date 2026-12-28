@@ -217,6 +217,10 @@ func SetCandidate(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			auth.WriteLogInAgain(w)
 			return
 		}
+		if errors.Is(err, profiles.ErrInReview) {
+			httpx.WriteError(w, http.StatusConflict, err.Error())
+			return
+		}
 		if err != nil {
 			httpx.WriteServerError(w, "candidate details not saved", err)
 			return

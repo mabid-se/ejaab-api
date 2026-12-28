@@ -12,8 +12,10 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mabid-se/ejaab-api/internal/accounts"
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 	"github.com/mabid-se/ejaab-api/internal/testnotify"
@@ -62,6 +64,10 @@ func newAppWith(t *testing.T, r2 *testr2.Fake, bucket storage.Bucket) *app {
 	mux.HandleFunc("GET /api/v1/identity", login.ForUser(GetIdentity(pool)))
 	mux.HandleFunc("PUT /api/v1/identity/document", login.ForUser(SetDocument(notifier, bucket)))
 	mux.HandleFunc("PUT /api/v1/identity/images/{kind}", login.ForUser(SetImage(notifier, bucket)))
+	mux.HandleFunc("GET /api/v1/profile/review", login.ForUser(GetReview(pool)))
+	mux.HandleFunc("POST /api/v1/profile/submit", login.ForUser(Submit(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/basics", login.ForUser(profiles.SetBasics(notifier)))
+	mux.HandleFunc("PUT /api/v1/account/candidate", login.ForUser(accounts.SetCandidate(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2, notices: notices}
 }
 
