@@ -113,7 +113,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
 	mux.HandleFunc("GET /api/v1/webhooks/whatsapp", wa.CheckWebhook)
 	mux.HandleFunc("POST /api/v1/webhooks/whatsapp", wa.ReceiveMessage)
-	admin.AddRoutes(mux, login, photos, idImages, fingerprintKey)
+	admin.AddRoutes(mux, login, photos, idImages, fingerprintKey, notifier)
 	if showDocs {
 		apidocs.AddRoutes(mux, contract)
 	}

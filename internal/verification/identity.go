@@ -33,6 +33,7 @@ var (
 
 	errNoDocument       = errors.New("this image needs another document, or none was chosen")
 	errAlreadyVerified  = errors.New("the identity is already verified")
+	errRejectedForGood  = errors.New("the identity was rejected for good")
 	errTooManyNewImages = errors.New("too many new images in 24 hours")
 )
 
@@ -225,7 +226,7 @@ func filesForNewImage(ctx context.Context, tx pgx.Tx, candidate db.Candidate, ki
 }
 
 // checkNewID returns an error if a candidate can't send another document or image,
-// because an officer is checking them now or has already verified them.
+// because an officer is checking them now, or has verified them or rejected them for good.
 func checkNewID(ctx context.Context, queries *db.Queries, candidate db.Candidate) error {
 	inReview, err := queries.HasPendingCheck(ctx, candidate.ID)
 	switch {
@@ -235,6 +236,8 @@ func checkNewID(ctx context.Context, queries *db.Queries, candidate db.Candidate
 		return profiles.ErrInReview
 	case candidate.VerificationStatus == "verified":
 		return errAlreadyVerified
+	case candidate.VerificationStatus == "rejected":
+		return errRejectedForGood
 	}
 	return nil
 }
@@ -285,6 +288,8 @@ func writeChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 		httpx.WriteError(w, http.StatusConflict, "Please choose your document first.")
 	case errors.Is(err, errAlreadyVerified):
 		httpx.WriteError(w, http.StatusConflict, "Your identity is already verified.")
+	case errors.Is(err, errRejectedForGood):
+		httpx.WriteError(w, http.StatusConflict, "Your identity could not be verified. Please contact support.")
 	case errors.Is(err, errTooManyNewImages):
 		httpx.WriteError(w, http.StatusTooManyRequests, "Too many pictures today. Please try again tomorrow.")
 	default:

@@ -35,6 +35,23 @@ func (q *Queries) AddProfileReview(ctx context.Context, candidateID pgtype.UUID)
 	return err
 }
 
+const getNewestCheck = `-- name: GetNewestCheck :one
+SELECT status, reject_reason FROM identity_checks WHERE candidate_id = $1 ORDER BY created_at DESC LIMIT 1
+`
+
+type GetNewestCheckRow struct {
+	Status       string
+	RejectReason pgtype.Text
+}
+
+// What was decided about the identity that was sent last.
+func (q *Queries) GetNewestCheck(ctx context.Context, candidateID pgtype.UUID) (GetNewestCheckRow, error) {
+	row := q.db.QueryRow(ctx, getNewestCheck, candidateID)
+	var i GetNewestCheckRow
+	err := row.Scan(&i.Status, &i.RejectReason)
+	return i, err
+}
+
 const hasPendingCheck = `-- name: HasPendingCheck :one
 SELECT EXISTS (SELECT 1 FROM identity_checks WHERE candidate_id = $1 AND status = 'pending')
 `
@@ -70,17 +87,20 @@ func (q *Queries) IsFileInACheck(ctx context.Context, arg IsFileInACheckParams) 
 	return exists, err
 }
 
-const setReviewStatuses = `-- name: SetReviewStatuses :exec
-UPDATE candidates SET verification_status = $2, approval_status = $3 WHERE id = $1
+const setApprovalPending = `-- name: SetApprovalPending :exec
+UPDATE candidates SET approval_status = 'pending' WHERE id = $1
 `
 
-type SetReviewStatusesParams struct {
-	ID                 pgtype.UUID
-	VerificationStatus string
-	ApprovalStatus     string
+func (q *Queries) SetApprovalPending(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, setApprovalPending, id)
+	return err
 }
 
-func (q *Queries) SetReviewStatuses(ctx context.Context, arg SetReviewStatusesParams) error {
-	_, err := q.db.Exec(ctx, setReviewStatuses, arg.ID, arg.VerificationStatus, arg.ApprovalStatus)
+const setVerificationPending = `-- name: SetVerificationPending :exec
+UPDATE candidates SET verification_status = 'pending' WHERE id = $1
+`
+
+func (q *Queries) SetVerificationPending(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, setVerificationPending, id)
 	return err
 }

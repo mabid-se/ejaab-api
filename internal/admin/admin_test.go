@@ -30,6 +30,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/options"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
+	"github.com/mabid-se/ejaab-api/internal/testnotify"
 )
 
 const (
@@ -59,6 +60,8 @@ type api struct {
 
 	photos, idImages storage.Bucket // off, unless a test sets them
 	fingerprintKey   []byte
+	notices          testnotify.Fake // the notifications that users got by email
+	expoURL          string          // a fake Expo, if a test sets it
 }
 
 var sixDigits = regexp.MustCompile(`\b[0-9]{6}\b`)
@@ -96,7 +99,9 @@ func newAPIWith(t *testing.T, a *api) *api {
 	mux.HandleFunc("POST "+userLoginURL, login.VerifyCode)
 	mux.HandleFunc("PUT "+userCountryURL, login.ForUser(accounts.SetCountry(a.pool)))
 	mux.HandleFunc("GET "+userListURL+"{list}", login.ForUser(options.Get(a.pool)))
-	AddRoutes(mux, login, a.photos, a.idImages, a.fingerprintKey)
+	notifier, notices := testnotify.New(t, a.pool)
+	notifier.ExpoURL, a.notices = a.expoURL, notices
+	AddRoutes(mux, login, a.photos, a.idImages, a.fingerprintKey, notifier)
 	// Two endpoints that exist only here. The first needs a permission, because
 	// no real endpoint does yet. The second is for users of the app.
 	mux.HandleFunc("POST "+banURL, service{Service: login}.requires(banUsers,

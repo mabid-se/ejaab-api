@@ -211,8 +211,8 @@ func (q *Queries) LockIdentityCheck(ctx context.Context, id pgtype.UUID) (Identi
 	return i, err
 }
 
-const setVerificationStatus = `-- name: SetVerificationStatus :exec
-UPDATE candidates SET verification_status = $2 WHERE id = $1
+const setVerificationStatus = `-- name: SetVerificationStatus :one
+UPDATE candidates SET verification_status = $2 WHERE id = $1 RETURNING account_id
 `
 
 type SetVerificationStatusParams struct {
@@ -220,7 +220,10 @@ type SetVerificationStatusParams struct {
 	VerificationStatus string
 }
 
-func (q *Queries) SetVerificationStatus(ctx context.Context, arg SetVerificationStatusParams) error {
-	_, err := q.db.Exec(ctx, setVerificationStatus, arg.ID, arg.VerificationStatus)
-	return err
+// Returns the account to notify.
+func (q *Queries) SetVerificationStatus(ctx context.Context, arg SetVerificationStatusParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, setVerificationStatus, arg.ID, arg.VerificationStatus)
+	var account_id pgtype.UUID
+	err := row.Scan(&account_id)
+	return account_id, err
 }

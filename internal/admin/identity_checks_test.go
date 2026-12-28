@@ -493,3 +493,54 @@ func TestWithoutTheFingerprintKeyNobodyIsApproved(t *testing.T) {
 	a.expectStatus(t, check, "pending pending")
 	expectJSON(t, a.reject(check, sana, "document_unclear"), http.StatusNoContent, "") // needs no key
 }
+
+func TestTheCandidateHearsThatThereIsNewsButNotWhat(t *testing.T) {
+	t.Parallel()
+	const news = "@example.com: There is news about your Ejaab review."
+	a, bilal := newCheckAPI(t)
+	hafsa, ayesha := a.submitCandidate(t, "Hafsa"), a.submitCandidate(t, "Ayesha")
+	a.exec(t, `WITH father AS (INSERT INTO accounts (email, type, country) VALUES ('farhan@example.com', 'representative', 'PK') RETURNING id),
+		named AS (INSERT INTO representatives (account_id, first_name) SELECT id, 'Farhan' FROM father RETURNING account_id)
+		INSERT INTO representative_links (candidate_id, account_id, relationship, role, permissions)
+		SELECT $1::text::uuid, account_id, 'father', 'full_manager', ARRAY['edit_profile'] FROM named`, a.candidateOf(t, hafsa))
+
+	expectJSON(t, a.reject(hafsa, bilal, "selfie_unclear"), http.StatusNoContent, "")
+	a.notices.Expect(t, "hafsa"+news) // and nothing for Farhan
+	expectJSON(t, a.approve(ayesha, bilal, goodApproval), http.StatusNoContent, "")
+	a.notices.Expect(t, "ayesha"+news)
+
+	// These decisions don't count, so there is no news.
+	a.approve(hafsa, bilal, goodApproval)
+	a.reject(ayesha, bilal, "under_18")
+	a.reject(a.submitCandidate(t, "Maryam"), bilal, "ugly")
+	a.notices.Expect(t)
+}
+
+func TestTheNewsOpensTheReviewOnAPhone(t *testing.T) {
+	t.Parallel()
+	pushed := make(chan string, 10)
+	expo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		io.WriteString(w, `{"data":[{"status":"ok"}]}`)
+		pushed <- string(body)
+	}))
+	t.Cleanup(expo.Close)
+	a := newAPIWith(t, &api{expoURL: expo.URL})
+	check, sana := a.submitCandidate(t, "Hafsa"), "Bearer "+a.logIn(t, "sana@example.com")
+	a.exec(t, `WITH login AS (INSERT INTO sessions (account_id, refresh_token_hash, expires_at)
+			SELECT id, '\x01', now() + interval '90 days' FROM accounts WHERE email = 'hafsa@example.com' RETURNING id)
+		INSERT INTO push_tokens (token, session_id) SELECT 'ExponentPushToken[fake-phone-of-hafsa]', id FROM login`)
+
+	expectJSON(t, a.reject(check, sana, "fake_document"), http.StatusNoContent, "")
+
+	select {
+	case got := <-pushed:
+		const want = `[{"body":"There is news about your Ejaab review.","data":{"type":"review_updated"},"to":"ExponentPushToken[fake-phone-of-hafsa]"}]`
+		if got != want {
+			t.Errorf("expected %s, got %s", want, got)
+		}
+	case <-time.After(10 * time.Second):
+		t.Error("the phone got nothing")
+	}
+	a.notices.Expect(t) // no email as well
+}

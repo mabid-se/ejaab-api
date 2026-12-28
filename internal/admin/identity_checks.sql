@@ -51,5 +51,6 @@ UPDATE identity_checks
 SET status = $2, reject_reason = $3, decided_by = $4, expires_on = $5, number_fingerprint = $6, decided_at = now()
 WHERE id = $1;
 
--- name: SetVerificationStatus :exec
-UPDATE candidates SET verification_status = $2 WHERE id = $1;
+-- name: SetVerificationStatus :one
+-- Returns the account to notify.
+UPDATE candidates SET verification_status = $2 WHERE id = $1 RETURNING account_id;

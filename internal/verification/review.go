@@ -23,7 +23,7 @@ var RejectReasons = map[string]bool{
 	"under_18": true, "fake_document": true, "already_used": true,
 }
 
-var errNothingToSubmit = errors.New("both reviews have started already")
+var errNothingToSubmit = errors.New("no review is needed now")
 
 // missingThings are the names of what is still needed before a profile can be sent.
 type missingThings []string
@@ -48,13 +48,17 @@ func GetReview(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 			httpx.WriteServerError(w, "identity not read", err)
 			return
 		}
-		inReview, err := queries.HasPendingCheck(r.Context(), profile.Candidate.ID)
-		if err != nil {
+		// Without a check, newest stays empty: its reason is then null in the JSON.
+		newest, err := queries.GetNewestCheck(r.Context(), profile.Candidate.ID)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			httpx.WriteServerError(w, "identity check not read", err)
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"identity":  map[string]any{"status": profile.Candidate.VerificationStatus, "inReview": inReview},
+			"identity": map[string]any{
+				"status": profile.Candidate.VerificationStatus, "inReview": newest.Status == "pending",
+				"reason": newest.RejectReason, "final": RejectReasons[newest.RejectReason.String],
+			},
 			"profile":   map[string]any{"status": profile.Candidate.ApprovalStatus},
 			"canSubmit": checkSubmission(profile, files) == nil,
 		})
@@ -79,15 +83,7 @@ func Submit(notifier notify.Service) func(w http.ResponseWriter, r *http.Request
 			if err := checkSubmission(profile, files); err != nil {
 				return profiles.Change{}, err
 			}
-			if err := queries.AddIdentityCheck(ctx, candidate.ID); err != nil {
-				return profiles.Change{}, err
-			}
-			if err := queries.AddProfileReview(ctx, candidate.ID); err != nil {
-				return profiles.Change{}, err
-			}
-			return profiles.Change{Action: "profile_submitted"}, queries.SetReviewStatuses(ctx, db.SetReviewStatusesParams{
-				ID: candidate.ID, VerificationStatus: "pending", ApprovalStatus: "pending",
-			})
+			return profiles.Change{Action: "profile_submitted"}, startReviews(ctx, queries, candidate)
 		})
 		// Go idea: errors.As looks for an error of this type, and copies it into missing.
 		var missing missingThings
@@ -99,16 +95,48 @@ func Submit(notifier notify.Service) func(w http.ResponseWriter, r *http.Request
 		case errors.Is(err, errNothingToSubmit):
 			httpx.WriteError(w, http.StatusConflict, "There is nothing to submit.")
 		default:
-			profiles.WriteChangeError(w, r, notifier.Pool, accountID, err)
+			writeChangeError(w, r, notifier.Pool, accountID, err)
 		}
 	}
 }
 
-// checkSubmission returns an error if a profile can't be sent for review now. Until M3-03
-// and M3-05 let people send again, both reviews always start together.
+// needsIdentityCheck says whether submitting sends the identity to an officer.
+func needsIdentityCheck(candidate db.Candidate) bool {
+	return candidate.VerificationStatus == "not_submitted" || candidate.VerificationStatus == "resubmission_required"
+}
+
+// needsProfileReview says whether submitting sends the profile to a moderator.
+func needsProfileReview(candidate db.Candidate) bool {
+	return candidate.ApprovalStatus == "draft"
+}
+
+// startReviews starts only the reviews that are needed, so a profile that already waits
+// for a moderator keeps its place when the identity is sent again.
+func startReviews(ctx context.Context, queries *db.Queries, candidate db.Candidate) error {
+	if needsIdentityCheck(candidate) {
+		if err := queries.AddIdentityCheck(ctx, candidate.ID); err != nil {
+			return err
+		}
+		if err := queries.SetVerificationPending(ctx, candidate.ID); err != nil {
+			return err
+		}
+	}
+	if needsProfileReview(candidate) {
+		if err := queries.AddProfileReview(ctx, candidate.ID); err != nil {
+			return err
+		}
+		return queries.SetApprovalPending(ctx, candidate.ID)
+	}
+	return nil
+}
+
+// checkSubmission returns an error if a profile can't be sent for review now.
 func checkSubmission(profile db.GetProfileRow, files db.IdentityFile) error {
 	candidate := profile.Candidate
-	if candidate.VerificationStatus != "not_submitted" || candidate.ApprovalStatus != "draft" {
+	if candidate.VerificationStatus == "rejected" {
+		return errRejectedForGood
+	}
+	if !needsIdentityCheck(candidate) && !needsProfileReview(candidate) {
 		return errNothingToSubmit
 	}
 	missing := missingThings(profiles.Missing(profile))

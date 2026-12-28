@@ -19,6 +19,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 )
 
@@ -33,12 +34,13 @@ type service struct {
 	auth.Service
 	photos, idImages storage.Bucket
 	fingerprintKey   []byte // empty: nobody can be approved
+	notifier         notify.Service
 }
 
 // AddRoutes connects the admin endpoints to their handlers.
-func AddRoutes(mux *http.ServeMux, login auth.Service, photos, idImages storage.Bucket, fingerprintKey []byte) {
+func AddRoutes(mux *http.ServeMux, login auth.Service, photos, idImages storage.Bucket, fingerprintKey []byte, notifier notify.Service) {
 	login.ForAdmin = true // login is a copy, so the app login doesn't change
-	s := service{login, photos, idImages, fingerprintKey}
+	s := service{login, photos, idImages, fingerprintKey, notifier}
 	mux.HandleFunc("POST /api/v1/admin/auth/email-code", s.RequestCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/email-code/verify", s.verifyEmailCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/authenticator/verify", s.verifyAppCode)

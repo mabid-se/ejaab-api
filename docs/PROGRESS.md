@@ -49,6 +49,7 @@ Update this file at the end of every slice.
 - **M2-22:** Consent reminder. Every day at 10:00 in Pakistan, a representative is reminded once if the candidate has not agreed, or has not taken the selfie, 14 days after the link was made. Admins can change the 14 to any number from 1 to 90. Not yet tried on `ejaab-dev`.
 - **M3-01:** Submit for verification. A finished profile is sent with one tap, which starts the identity check and the profile review. Everything that is missing is named. While the identity is checked, the name, gender, date of birth, document and images can't change. The app can read both statuses. Not yet tried on `ejaab-dev`.
 - **M3-02:** Verification queue. A Verification Officer, Admin or Super Admin sees who waits, the longest first, opens the ID, selfie and details, and approves or rejects with a reason. After three of the reasons the person can't send it again. The same ID can't be used by two candidates, and its number is saved only as a fingerprint. Every view and decision is in the audit log. Not yet tried on `ejaab-dev`.
+- **M3-03:** Verification status. The app shows whether the identity was rejected and why, and the candidate can correct it and send it again, except after a final reason. The candidate is notified that there is news, but not what was decided. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -58,7 +59,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
 1. M3-01 ✅ Submit for verification
 2. M3-02 ✅ Verification queue
-3. M3-03 Verification status
+3. M3-03 ✅ Verification status
 4. M3-04 Profile approval queue
 5. M3-05 Approve or reject profile
 6. M3-08 Representative ID verification
@@ -90,7 +91,7 @@ Each slice adds its steps here.
    - Add the line `ID_FINGERPRINT_KEY=` with the result to `.env`.
    - Save a copy in your password manager. It must never change afterwards.
 3. M3-06: add `IMAGE_MODEL_URL` to `.env`. The slice adds it to `.env.example`. Without it, new photos on live profiles wait for a moderator.
-4. Every slice: run `goose up` once, after the last slice. M3-01 only adds two new tables and two new columns with a start value, and M3-02 only new, empty columns, so no data can be lost.
+4. Every slice: run `goose up` once, after the last slice. M3-01 only adds two new tables and two new columns with a start value, M3-02 only new, empty columns, and M3-03 nothing, so no data can be lost.
 
 ## M2: built and merged
 
@@ -177,6 +178,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 26. M2-21: as the candidate, add an Assistant and send the link to a second phone. Log in there with a new representative account, save a name and accept as "mother": the profile must not open yet, and the candidate must get a notification. Confirm: the profile must open. Open the history: both steps must be there. Add people until there are 3: a fourth must be refused. Remove the Assistant: their next tap must fail, and they must be notified.
 27. M2-22: set `consent_reminder_days` to 1. As a representative with a draft, make a link and don't open it. Keep the server running, or start it again later. At the first 10:00 (Pakistan time) that is more than 24 hours later, "A profile you manage is still waiting for the candidate." must arrive, and not again the next day. Then set it back to 14.
 28. M3-01: submit a profile without a selfie: the app must say what is missing. Take the selfie and submit: both statuses must be "pending". Then try to change your name: it must be refused. Change your city: it must work.
+29. M3-03: reject a made-up check with "selfie unclear" in the dashboard. The phone must show "There is news about your Ejaab review.", and the app the reason. Take a new selfie and submit: the queue must have a new check with the new selfie. Then reject it with "fake document": submitting and sending images must be refused.
 
 **Before the API goes live:**
 

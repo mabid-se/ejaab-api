@@ -1,6 +1,6 @@
 # M3-03: Verification status
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -59,3 +59,17 @@ Nothing new. Never log a reason together with a person.
 | AC-1 to AC-5, AC-7, AC-8 | HTTP with the local database and a fake R2 server | `internal/verification` |
 | AC-6 | HTTP with a fake Expo and email service | `internal/admin` |
 | Real use | Owner, with a phone and the dashboard | By hand |
+
+Decided while building:
+
+- After a final rejection, choosing the same document again is still accepted, because it changes nothing (as in M3-01). Another document and every image are refused.
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | The answer had no reason | pass |
+| AC-2 to AC-4, AC-7 (status), AC-8 | Passed at once: the code for AC-1 also let people send again | pass |
+| AC-5 | Images were accepted, and submitting had another message | pass |
+| AC-6, AC-7 (no notification) | No notification was sent | pass |
+| Real use | Owner, with a phone and the dashboard | not yet run |

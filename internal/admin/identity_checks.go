@@ -17,6 +17,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/verification"
 )
@@ -144,6 +145,7 @@ func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, ca
 		return
 	}
 
+	var candidate pgtype.UUID // the account to notify
 	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		check, err := lockOpenCheck(r.Context(), q, id)
@@ -163,14 +165,16 @@ func (s service) approveIdentityCheck(w http.ResponseWriter, r *http.Request, ca
 		if used {
 			return errDocumentUsed
 		}
-		return decide(r.Context(), q, check, "verified", identityApproved, db.DecideIdentityCheckParams{
+		candidate, err = decide(r.Context(), q, check, "verified", identityApproved, db.DecideIdentityCheckParams{
 			ID: id, Status: "approved", DecidedBy: caller.ID, ExpiresOn: expiresOn, NumberFingerprint: fingerprint,
 		})
+		return err
 	})
 	if err != nil {
 		writeCheckError(w, id, err)
 		return
 	}
+	s.notifier.Send(candidate, notify.ReviewUpdated)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -219,20 +223,23 @@ func (s service) rejectIdentityCheck(w http.ResponseWriter, r *http.Request, cal
 	if final {
 		newStatus = "rejected"
 	}
+	var candidate pgtype.UUID // the account to notify
 	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		check, err := lockOpenCheck(r.Context(), q, id)
 		if err != nil {
 			return err
 		}
-		return decide(r.Context(), q, check, newStatus, identityRejected, db.DecideIdentityCheckParams{
+		candidate, err = decide(r.Context(), q, check, newStatus, identityRejected, db.DecideIdentityCheckParams{
 			ID: id, Status: "rejected", DecidedBy: caller.ID, RejectReason: pgtype.Text{String: body.Reason, Valid: true},
 		})
+		return err
 	})
 	if err != nil {
 		writeCheckError(w, id, err)
 		return
 	}
+	s.notifier.Send(candidate, notify.ReviewUpdated)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -245,16 +252,17 @@ func lockOpenCheck(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.Ident
 	return check, err
 }
 
-// decide saves a decision, the candidate's new status and the entry in the audit log.
-func decide(ctx context.Context, q *db.Queries, check db.IdentityCheck, newStatus, action string, decision db.DecideIdentityCheckParams) error {
+// decide saves a decision, the candidate's new status and the entry in the audit log. It
+// returns the candidate's account, to notify once everything is saved.
+func decide(ctx context.Context, q *db.Queries, check db.IdentityCheck, newStatus, action string, decision db.DecideIdentityCheckParams) (account pgtype.UUID, err error) {
 	if err := q.DecideIdentityCheck(ctx, decision); err != nil {
-		return err
+		return account, err
 	}
-	err := q.SetVerificationStatus(ctx, db.SetVerificationStatusParams{ID: check.CandidateID, VerificationStatus: newStatus})
+	account, err = q.SetVerificationStatus(ctx, db.SetVerificationStatusParams{ID: check.CandidateID, VerificationStatus: newStatus})
 	if err != nil {
-		return err
+		return account, err
 	}
-	return q.AddAuditEntry(ctx, db.AddAuditEntryParams{
+	return account, q.AddAuditEntry(ctx, db.AddAuditEntryParams{
 		AdminID: decision.DecidedBy, Action: action, Target: check.CandidateID.String(),
 	})
 }

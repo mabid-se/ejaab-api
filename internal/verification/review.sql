@@ -1,6 +1,10 @@
 -- name: HasPendingCheck :one
 SELECT EXISTS (SELECT 1 FROM identity_checks WHERE candidate_id = $1 AND status = 'pending');
 
+-- name: GetNewestCheck :one
+-- What was decided about the identity that was sent last.
+SELECT status, reject_reason FROM identity_checks WHERE candidate_id = $1 ORDER BY created_at DESC LIMIT 1;
+
 -- name: AddIdentityCheck :exec
 -- Copies the profile and the ID of this moment, for the officer.
 INSERT INTO identity_checks (candidate_id, first_name, last_name, gender, date_of_birth, document_type,
@@ -13,8 +17,11 @@ WHERE candidates.id = $1;
 -- name: AddProfileReview :exec
 INSERT INTO profile_reviews (candidate_id, kind) VALUES ($1, 'profile');
 
--- name: SetReviewStatuses :exec
-UPDATE candidates SET verification_status = $2, approval_status = $3 WHERE id = $1;
+-- name: SetVerificationPending :exec
+UPDATE candidates SET verification_status = 'pending' WHERE id = $1;
+
+-- name: SetApprovalPending :exec
+UPDATE candidates SET approval_status = 'pending' WHERE id = $1;
 
 -- name: IsFileInACheck :one
 -- Whether an officer still needs this file, or it proves who the candidate is now: it is

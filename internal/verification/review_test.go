@@ -16,12 +16,14 @@ const (
 	basicsURL = "/api/v1/profile/basics"
 	ownURL    = "/api/v1/account/candidate"
 
-	incomplete    = `{"canSubmit":false,"identity":{"inReview":false,"status":"not_submitted"},"profile":{"status":"draft"}}`
-	ready         = `{"canSubmit":true,"identity":{"inReview":false,"status":"not_submitted"},"profile":{"status":"draft"}}`
-	submitted     = `{"canSubmit":false,"identity":{"inReview":true,"status":"pending"},"profile":{"status":"pending"}}`
+	incomplete    = `{"canSubmit":false,"identity":{"final":false,"inReview":false,"reason":null,"status":"not_submitted"},"profile":{"status":"draft"}}`
+	ready         = `{"canSubmit":true,"identity":{"final":false,"inReview":false,"reason":null,"status":"not_submitted"},"profile":{"status":"draft"}}`
+	submitted     = `{"canSubmit":false,"identity":{"final":false,"inReview":true,"reason":null,"status":"pending"},"profile":{"status":"pending"}}`
 	nothingToSend = `{"errors":[],"message":"There is nothing to submit.","statusCode":409}`
 	inReview      = `{"errors":[],"message":"We are checking your identity. You can change this afterwards.","statusCode":409}`
 	isVerified    = `{"errors":[],"message":"Your identity is already verified.","statusCode":409}`
+
+	notVerified = `{"errors":[],"message":"Your identity could not be verified. Please contact support.","statusCode":409}`
 
 	joinAli = "UPDATE candidates SET account_id = accounts.id FROM accounts WHERE email = 'ali@example.com'"
 )
@@ -71,6 +73,22 @@ func (a *app) decide(t *testing.T, status string) {
 	a.exec(t, `UPDATE identity_checks SET status = $1, decided_by = admin_users.id, decided_at = now(),
 		reject_reason = CASE WHEN $1 = 'rejected' THEN 'document_unclear' END,
 		number_fingerprint = CASE WHEN $1 = 'approved' THEN '\x01'::bytea END FROM admin_users`, status)
+}
+
+// reject saves that an officer rejected the open check for this reason.
+func (a *app) reject(t *testing.T, reason, newStatus string) {
+	t.Helper()
+	a.exec(t, `INSERT INTO admin_users (email, role) SELECT 'bilal@example.com', 'verification_officer'
+		WHERE NOT EXISTS (SELECT 1 FROM admin_users)`)
+	a.exec(t, `UPDATE identity_checks SET status = 'rejected', reject_reason = $1, decided_by = admin_users.id, decided_at = now()
+		FROM admin_users WHERE identity_checks.status = 'pending'`, reason)
+	a.exec(t, "UPDATE candidates SET verification_status = $1", newStatus)
+}
+
+// sendAgain is the review of someone whose identity was rejected, but not for good.
+func sendAgain(reason string) string {
+	return `{"canSubmit":true,"identity":{"final":false,"inReview":false,"reason":"` + reason +
+		`","status":"resubmission_required"},"profile":{"status":"pending"}}`
 }
 
 func (a *app) expectReview(t *testing.T, token, want string) {
@@ -260,7 +278,7 @@ func TestAVerifiedPersonStaysVerifiedDuringALaterCheck(t *testing.T) {
 	a.submit(t, ali)
 	a.exec(t, "UPDATE candidates SET verification_status = 'verified', approval_status = 'approved'")
 
-	a.expectReview(t, ali, `{"canSubmit":false,"identity":{"inReview":true,"status":"verified"},"profile":{"status":"approved"}}`)
+	a.expectReview(t, ali, `{"canSubmit":false,"identity":{"final":false,"inReview":true,"reason":null,"status":"verified"},"profile":{"status":"approved"}}`)
 }
 
 func TestTheFilesOfTheNewestApprovedCheckStay(t *testing.T) {
@@ -339,4 +357,108 @@ func TestOnlyALoggedInCandidateOrTheirRepresentativeHasAReview(t *testing.T) {
 		}
 	}
 	a.expectReview(t, ali, ready) // nobody else changed it
+}
+
+func TestARejectedPersonSeesWhy(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.submit(t, ali)
+
+	a.reject(t, "selfie_unclear", "resubmission_required")
+
+	a.expectReview(t, ali, sendAgain("selfie_unclear"))
+}
+
+func TestANewSelfieIsSentInANewCheck(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.submit(t, ali)
+	a.exec(t, "UPDATE profile_reviews SET created_at = '2026-12-01T10:00:00Z'")
+	a.reject(t, "selfie_unclear", "resubmission_required")
+
+	a.save(t, imagesURL+"selfie", ali, testr2.Picture(t, 600, 400))
+	a.submit(t, ali)
+
+	a.expectReview(t, ali, submitted) // the old reason is gone
+	if got := a.query(t, `SELECT string_agg(checks.status || ' ' || (checks.selfie_file = files.selfie_file), ', ' ORDER BY checks.created_at)
+		FROM identity_checks AS checks JOIN identity_files AS files USING (candidate_id)`); got != "rejected false, pending true" {
+		t.Errorf("expected a new check with the new selfie, got %s", got)
+	}
+	// Only the identity was rejected, so the profile keeps its place in the other queue.
+	if got := a.query(t, `SELECT string_agg(status || ' ' || (created_at = '2026-12-01T10:00:00Z'), ', ') FROM profile_reviews`); got != "pending true" {
+		t.Errorf("expected the same profile review, got %s", got)
+	}
+	expect(t, a.send("POST", submitURL, ali, ""), http.StatusConflict, nothingToSend)
+
+	a.reject(t, "selfie_mismatch", "resubmission_required")
+	a.expectReview(t, ali, sendAgain("selfie_mismatch")) // the newest reason
+}
+
+func TestWrongDetailsCanBeCorrectedAndSentAgain(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.submit(t, ali)
+	a.reject(t, "details_mismatch", "resubmission_required")
+
+	a.save(t, ownURL, ali, `{"gender":"male","dateOfBirth":"1999-02-03"}`)
+	a.save(t, basicsURL, ali, `{"firstName":"Omar","lastName":"Ahmed","nationalities":["PK"],"country":"PK","cityId":"`+
+		a.query(t, "SELECT "+city+"::text")+`"}`)
+	a.submit(t, ali)
+
+	if got := a.query(t, `SELECT concat_ws(' ', first_name, last_name, gender, date_of_birth) FROM identity_checks
+		WHERE status = 'pending'`); got != "Omar Ahmed male 1999-02-03" {
+		t.Errorf("the officer must get the new details, got %s", got)
+	}
+}
+
+func TestTheSameThingsCanBeSentAgain(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.submit(t, ali)
+	a.reject(t, "document_unclear", "resubmission_required")
+
+	a.submit(t, ali)
+
+	a.expectReview(t, ali, submitted)
+	a.expectStored(t, map[string]int{"front": 400, "back": 400, "selfie": 400})
+}
+
+func TestAfterAFinalRejectionNothingCanBeSent(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.submit(t, ali)
+	for _, reason := range []string{"under_18", "fake_document", "already_used"} {
+		a.exec(t, "UPDATE identity_checks SET status = 'pending', reject_reason = NULL, decided_by = NULL, decided_at = NULL")
+		a.reject(t, reason, "rejected")
+		a.expectReview(t, ali, `{"canSubmit":false,"identity":{"final":true,"inReview":false,"reason":"`+reason+
+			`","status":"rejected"},"profile":{"status":"pending"}}`)
+	}
+
+	expect(t, a.send("POST", submitURL, ali, ""), http.StatusConflict, notVerified)
+	expect(t, a.send("PUT", documentURL, ali, passport), http.StatusConflict, notVerified)
+	for _, kind := range []string{"front", "back", "selfie"} {
+		expect(t, a.send("PUT", imagesURL+kind, ali, testr2.Picture(t, 600, 400)), http.StatusConflict, notVerified)
+	}
+	a.expectStored(t, map[string]int{"front": 400, "back": 400, "selfie": 400})
+}
+
+func TestARepresentativeSeesTheReasonAndSendsAgain(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	farhan := a.farhan(t)
+	a.fillIn(t)
+	ali := a.signUp(t, "ali", "candidate")
+	a.exec(t, joinAli)
+	a.sendID(t, ali, ali)
+	a.submit(t, ali)
+	a.reject(t, "document_unclear", "resubmission_required")
+
+	a.expectReview(t, farhan, sendAgain("document_unclear"))
+	a.submit(t, farhan)
+	a.expectReview(t, farhan, submitted)
 }
