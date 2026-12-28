@@ -11,7 +11,10 @@ ORDER BY reviews.created_at, reviews.id
 LIMIT @page_size::bigint OFFSET @skip::bigint;
 
 -- name: CountProfileReviews :one
-SELECT count(*) FROM profile_reviews AS reviews
+-- Together the two numbers are the whole queue. The home page shows them apart.
+SELECT count(*) FILTER (WHERE reviews.kind = 'profile') AS profiles,
+    count(*) FILTER (WHERE reviews.kind <> 'profile') AS edits
+FROM profile_reviews AS reviews
 JOIN candidates ON candidates.id = reviews.candidate_id AND candidates.deleted_at IS NULL
 JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
 WHERE reviews.status = 'pending' AND (reviews.kind <> 'profile' OR candidates.verification_status = 'verified');

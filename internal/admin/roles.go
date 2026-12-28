@@ -112,7 +112,7 @@ func me(w http.ResponseWriter, r *http.Request, admin db.GetLoggedInAdminRow) {
 }
 
 // requires protects an endpoint for admins whose role has the permission.
-// Every admin endpoint except "me" and the login must use it.
+// Every admin endpoint except "me", "home" and the login must use it.
 func (s service) requires(needed permission, next adminHandler) http.HandlerFunc {
 	return s.forAdmin(func(w http.ResponseWriter, r *http.Request, admin db.GetLoggedInAdminRow) {
 		if !slices.Contains(permissionsOf(admin.Role), needed) {

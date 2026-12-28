@@ -42,7 +42,7 @@ func (s service) listProfileReviews(w http.ResponseWriter, r *http.Request, _ db
 		return
 	}
 	q := db.New(s.Pool)
-	total, err := q.CountProfileReviews(r.Context())
+	waiting, err := q.CountProfileReviews(r.Context())
 	if err != nil {
 		httpx.WriteServerError(w, "profile reviews not counted", err)
 		return
@@ -62,7 +62,7 @@ func (s service) listProfileReviews(w http.ResponseWriter, r *http.Request, _ db
 		})
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"data": list, "meta": map[string]int64{"page": page, "pageSize": reviewsPageSize, "total": total},
+		"data": list, "meta": map[string]int64{"page": page, "pageSize": reviewsPageSize, "total": waiting.Profiles + waiting.Edits},
 	})
 }
 

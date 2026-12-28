@@ -12,17 +12,25 @@ import (
 )
 
 const countProfileReviews = `-- name: CountProfileReviews :one
-SELECT count(*) FROM profile_reviews AS reviews
+SELECT count(*) FILTER (WHERE reviews.kind = 'profile') AS profiles,
+    count(*) FILTER (WHERE reviews.kind <> 'profile') AS edits
+FROM profile_reviews AS reviews
 JOIN candidates ON candidates.id = reviews.candidate_id AND candidates.deleted_at IS NULL
 JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
 WHERE reviews.status = 'pending' AND (reviews.kind <> 'profile' OR candidates.verification_status = 'verified')
 `
 
-func (q *Queries) CountProfileReviews(ctx context.Context) (int64, error) {
+type CountProfileReviewsRow struct {
+	Profiles int64
+	Edits    int64
+}
+
+// Together the two numbers are the whole queue. The home page shows them apart.
+func (q *Queries) CountProfileReviews(ctx context.Context) (CountProfileReviewsRow, error) {
 	row := q.db.QueryRow(ctx, countProfileReviews)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
+	var i CountProfileReviewsRow
+	err := row.Scan(&i.Profiles, &i.Edits)
+	return i, err
 }
 
 const decideProfileReview = `-- name: DecideProfileReview :exec

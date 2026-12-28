@@ -1,6 +1,6 @@
 # M3-13: Admin home page
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -53,3 +53,12 @@ Nothing new. Opening the home page is not in the audit log, because it shows no 
 | --- | --- | --- |
 | AC-1 to AC-6 | HTTP with the local database, for every role | `internal/admin` |
 | Real use | Owner, from `ejaab-admin` | By hand |
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-4, AC-5 | `404`: the endpoint did not exist | pass |
+| AC-2, AC-3 | Every role saw every count | pass |
+| AC-6 | `editReviews` was always 0 | pass |
+| Real use | Owner, from `ejaab-admin` | not yet run |
