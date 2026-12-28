@@ -74,6 +74,7 @@ func newAppWith(t *testing.T, r2 *testr2.Fake, bucket storage.Bucket) *app {
 	mux.HandleFunc("POST /api/v1/profile/submit", login.ForUser(Submit(notifier)))
 	mux.HandleFunc("PUT /api/v1/profile/basics", login.ForUser(profiles.SetBasics(notifier)))
 	mux.HandleFunc("PUT /api/v1/account/candidate", login.ForUser(accounts.SetCandidate(pool)))
+	mux.HandleFunc("GET "+verifiedOnlyURL, login.ForUser(Required(pool, verifiedOnly)))
 	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2, notices: notices}
 }
 

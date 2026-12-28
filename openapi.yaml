@@ -386,7 +386,8 @@ paths:
                   verificationNeeded:
                     description: >-
                       Who must still verify their identity before invitations, messages, images and
-                      full profiles. Empty: no limit (M3-12)
+                      full profiles. Empty: no limit. A representative sees "candidate" only while they
+                      have access to that profile. While "type" is null, it is "candidate" (M3-12)
                     type: array
                     items:
                       type: string

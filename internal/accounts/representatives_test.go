@@ -54,10 +54,15 @@ func (a *app) withDraft(t *testing.T, email string) string {
 }
 
 // expectRepresentative checks the "representative" part of an account, written as JSON.
+// Nobody is verified in these tests, and a candidate counts only while the access is active.
 func (a *app) expectRepresentative(t *testing.T, token, want string) {
 	t.Helper()
+	needed := `["representative"]`
+	if strings.Contains(want, `"status":"active"`) {
+		needed = `["candidate","representative"]`
+	}
 	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK,
-		`{"analyticsConsent":null,"candidate":null,"country":null,"representative":`+want+`,"type":"representative"}`)
+		`{"analyticsConsent":null,"candidate":null,"country":null,"representative":`+want+`,"type":"representative","verificationNeeded":`+needed+`}`)
 }
 
 // expectCount checks how many rows a query counts.

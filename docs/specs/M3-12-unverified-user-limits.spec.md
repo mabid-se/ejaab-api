@@ -1,6 +1,6 @@
 # M3-12: Limits for unverified users
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -59,3 +59,21 @@ Nothing new.
 | AC-6 | HTTP | `internal/accounts` |
 | AC-5 | HTTP, in M3-10 | `internal/verification` |
 | Real use | With the first invitation, in M5-01 | By hand |
+
+Decided while building:
+
+- M5 and M6 use it as `login.ForUser(verification.Required(pool, handler))`. The rule itself is `accounts.VerificationNeeded`, so the check and the app can never disagree.
+- If neither is verified, the representative is told to verify themselves first.
+- A user who has not chosen an account type gets `candidate`, because an empty list would mean "no limit".
+- A representative who waits for the candidate's confirmation has no candidate yet.
+- A verified representative without a candidate passes. The endpoint behind the check must still check the profile and the permission (M2-20).
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | Passed at once: without the check, everyone passed | pass |
+| AC-2, AC-3, AC-4, AC-7 | The endpoint answered 200 | pass |
+| AC-6 | `verificationNeeded` was missing | pass |
+| AC-5 | Tested in M3-10 | not yet run |
+| Real use | With the first invitation, in M5-01 | not yet run |

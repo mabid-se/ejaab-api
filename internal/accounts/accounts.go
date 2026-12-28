@@ -44,12 +44,18 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			httpx.WriteServerError(w, "representative not read", err)
 			return
 		}
+		needed, _, err := VerificationNeeded(r.Context(), db.New(pool), accountID)
+		if err != nil {
+			httpx.WriteServerError(w, "verification not read", err)
+			return
+		}
 		// Type and Country are pgtype.Text, a text that can be empty in the
 		// database. They become null in the JSON when they are. AnalyticsConsent is
 		// pgtype.Bool, which does the same for true and false.
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"type": account.Type, "country": account.Country, "candidate": candidate,
 			"representative": representative, "analyticsConsent": account.AnalyticsConsent,
+			"verificationNeeded": needed,
 		})
 	}
 }

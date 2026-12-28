@@ -46,3 +46,16 @@ SELECT (EXISTS (SELECT 1 FROM candidates WHERE candidates.account_id = $1)
 -- Only the latest answer is kept, with the time it was given.
 UPDATE accounts SET analytics_consent = $2, analytics_consent_at = now()
 WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: GetVerification :one
+-- Who has verified their identity: the user, and the candidate whose profile they may open
+-- now. Without a row in candidates, there is no candidate yet.
+SELECT accounts.type, (candidates.id IS NOT NULL)::boolean AS has_candidate,
+    coalesce(candidates.verification_status = 'verified', false)::boolean AS candidate_verified,
+    coalesce(representatives.verification_status = 'verified', false)::boolean AS representative_verified
+FROM accounts
+LEFT JOIN representatives ON representatives.account_id = accounts.id
+LEFT JOIN representative_links AS links ON links.account_id = accounts.id AND links.status = 'active'
+LEFT JOIN candidates ON (candidates.account_id = accounts.id OR candidates.id = links.candidate_id)
+    AND candidates.deleted_at IS NULL
+WHERE accounts.id = $1 AND accounts.deleted_at IS NULL;

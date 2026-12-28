@@ -53,6 +53,7 @@ Update this file at the end of every slice.
 - **M3-04:** Profile approval queue. A Moderator, Senior Moderator, Admin or Super Admin sees which profiles wait, the oldest first, and only after the identity is verified. They open the photos, the selfie and every answer, but never the ID, date of birth or phone number. Demands about caste or complexion are pointed out, also in Urdu. Every view is in the audit log. Not yet tried on `ejaab-dev`.
 - **M3-05:** Approve or reject a profile. A moderator approves a profile, or rejects it with reasons and a note that the candidate sees, corrects and sends again. A profile is discoverable only when the identity is verified and the profile approved. An approved profile can't lose its main photo, marital status or sect. Every decision is in the audit log. Not yet tried on `ejaab-dev`.
 - **M3-08:** Representative ID verification. A representative sends their own ID and selfie, apart from the candidate's, and sees the status and the reason. The check is in the same queue, marked as `representative`, and shows nothing of the candidate. One person can use the same ID as a representative and as a candidate, but two representatives can't share one. Not yet tried on `ejaab-dev`.
+- **M3-12:** Unverified user limits. One check lets only verified users through, and for a representative the candidate must be verified too. M5 and M6 put it in front of invitations, messages and images. The app sees in the account who still has to verify. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -66,7 +67,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 4. M3-04 ✅ Profile approval queue
 5. M3-05 ✅ Approve or reject profile
 6. M3-08 ✅ Representative ID verification
-7. M3-12 Unverified user limits
+7. M3-12 ✅ Unverified user limits
 8. M3-10 Pending profile changes, with M3-09 Re-verification warning
 9. M3-11 Document expiry
 10. M3-13 Admin home page
@@ -94,7 +95,7 @@ Each slice adds its steps here.
    - Add the line `ID_FINGERPRINT_KEY=` with the result to `.env`.
    - Save a copy in your password manager. It must never change afterwards.
 3. M3-06: add `IMAGE_MODEL_URL` to `.env`. The slice adds it to `.env.example`. Without it, new photos on live profiles wait for a moderator.
-4. Every slice: run `goose up` once, after the last slice. M3-01 only adds two new tables and two new columns with a start value, M3-02 only new, empty columns, M3-03 and M3-04 nothing, M3-05 only new, empty columns and a view (a saved query), and M3-08 only new columns and wider rules for two tables, so no data can be lost.
+4. Every slice: run `goose up` once, after the last slice. M3-01 only adds two new tables and two new columns with a start value, M3-02 only new, empty columns, M3-03, M3-04 and M3-12 nothing, M3-05 only new, empty columns and a view (a saved query), and M3-08 only new columns and wider rules for two tables, so no data can be lost.
 
 ## M2: built and merged
 
@@ -187,6 +188,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 29. M3-03: reject a made-up check with "selfie unclear" in the dashboard. The phone must show "There is news about your Ejaab review.", and the app the reason. Take a new selfie and submit: the queue must have a new check with the new selfie. Then reject it with "fake document": submitting and sending images must be refused.
 30. M3-05: after a moderator rejected your profile, the phone must show "There is news about your Ejaab review.", and the app the reasons and the note. Correct the profile and submit: only the profile must be "pending", and the identity must stay "verified". After the approval, the app must say that others can find you. Then try to remove your main photo, and to empty your sect: both must be refused.
 31. M3-08: as a representative, send your own made-up ID and selfie and submit. Then try to change your name: it must be refused. The ID that you sent for your son must still be there, unchanged. After an officer decides, your phone must show "There is news about your Ejaab review.", and your son's status must be the same as before.
+32. M3-12: open the app as a representative while neither you nor your son is verified: it must say that both must verify. After an officer approves you, only your son must be left, and after his approval nobody.
 
 **Before the API goes live:**
 

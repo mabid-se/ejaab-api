@@ -250,7 +250,6 @@ func TestOnlyARepresentativeHasAnOwnIdentity(t *testing.T) {
 			expect(t, a.send(r.method, r.url, token, r.body), status, want)
 		}
 	}
-	const logInAgain = `{"errors":[],"message":"Please log in again.","statusCode":401}`
 	sendAll("", http.StatusUnauthorized, logInAgain)
 	sendAll(a.ali(t), http.StatusConflict, onlyRepresentative)
 

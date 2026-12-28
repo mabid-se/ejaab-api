@@ -40,6 +40,39 @@ func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (GetAccountRow
 	return i, err
 }
 
+const getVerification = `-- name: GetVerification :one
+SELECT accounts.type, (candidates.id IS NOT NULL)::boolean AS has_candidate,
+    coalesce(candidates.verification_status = 'verified', false)::boolean AS candidate_verified,
+    coalesce(representatives.verification_status = 'verified', false)::boolean AS representative_verified
+FROM accounts
+LEFT JOIN representatives ON representatives.account_id = accounts.id
+LEFT JOIN representative_links AS links ON links.account_id = accounts.id AND links.status = 'active'
+LEFT JOIN candidates ON (candidates.account_id = accounts.id OR candidates.id = links.candidate_id)
+    AND candidates.deleted_at IS NULL
+WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
+`
+
+type GetVerificationRow struct {
+	Type                   pgtype.Text
+	HasCandidate           bool
+	CandidateVerified      bool
+	RepresentativeVerified bool
+}
+
+// Who has verified their identity: the user, and the candidate whose profile they may open
+// now. Without a row in candidates, there is no candidate yet.
+func (q *Queries) GetVerification(ctx context.Context, id pgtype.UUID) (GetVerificationRow, error) {
+	row := q.db.QueryRow(ctx, getVerification, id)
+	var i GetVerificationRow
+	err := row.Scan(
+		&i.Type,
+		&i.HasCandidate,
+		&i.CandidateVerified,
+		&i.RepresentativeVerified,
+	)
+	return i, err
+}
+
 const hasDetails = `-- name: HasDetails :one
 SELECT (EXISTS (SELECT 1 FROM candidates WHERE candidates.account_id = $1)
     OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1)
