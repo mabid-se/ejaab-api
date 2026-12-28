@@ -52,7 +52,34 @@ Update this file at the end of every slice.
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M2 is built.** Every slice is done, and the branch `M2-22-ConsentReminder` holds the whole milestone. The owner opens one pull request from it, and merges it after the steps below. Then the next milestone starts with its specs session.
+**Now: M3.** The owner approved all 14 specs on 2026-12-29, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M3-Specs`.
+
+1. M3-01 Submit for verification
+2. M3-02 Verification queue
+3. M3-03 Verification status
+4. M3-04 Profile approval queue
+5. M3-05 Approve or reject profile
+6. M3-08 Representative ID verification
+7. M3-12 Unverified user limits
+8. M3-10 Pending profile changes, with M3-09 Re-verification warning
+9. M3-11 Document expiry
+10. M3-13 Admin home page
+11. M3-14 User lookup
+12. M3-06 Image model container (**needs Docker on the owner's computer**)
+13. M3-07 Automatic edit checks
+
+## Owner steps before merging M3
+
+Each slice adds its steps here.
+
+1. Before M3-06: install Docker with `docs/DOCKER_SETUP.md`.
+2. M3-02: add the secret `ID_FINGERPRINT_KEY` to `.env`. The slice adds it to `.env.example` with the steps. It must never change afterwards.
+3. Every slice: run `goose up` once, after the last slice.
+4. In `ejaab-requirements`, add to the masters: a changed gender also needs an ID check (DEC-098), moderators may see the selfie (DEC-104), and the new setting `document_reminder_days` (`ADMIN_DASHBOARD.md` §3.7).
+
+## M2: built and merged
+
+Its slices, in build order:
 
 1. M2-16 ✅ Option lists
 2. M2-01 ✅ Basic profile fields
@@ -79,7 +106,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 23. M2-24 ✅ Job runner
 24. M2-22 ✅ Consent reminder
 
-## Owner steps before merging M2
+## Owner steps of M2
 
 Each slice adds its steps here. None of them stops the building.
 
@@ -141,6 +168,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
+- M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
 - M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has

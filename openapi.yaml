@@ -348,7 +348,7 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [type, country, candidate, representative, analyticsConsent]
+                required: [type, country, candidate, representative, analyticsConsent, verificationNeeded]
                 properties:
                   type:
                     description: Null until the user has chosen
@@ -383,6 +383,14 @@ paths:
                     type: boolean
                     nullable: true
                     example: true
+                  verificationNeeded:
+                    description: >-
+                      Who must still verify their identity before invitations, messages, images and
+                      full profiles. Empty: no limit (M3-12)
+                    type: array
+                    items:
+                      type: string
+                      enum: [candidate, representative]
         "401":
           $ref: "#/components/responses/NotLoggedIn"
         "500":
@@ -501,6 +509,10 @@ paths:
                   type: string
                   format: date
                   example: "2000-05-31"
+                confirmed:
+                  description: True after the user saw the warning. See the 409 (M3-09)
+                  type: boolean
+                  default: false
       responses:
         "204":
           description: Saved
@@ -521,15 +533,23 @@ paths:
         "401":
           $ref: "#/components/responses/NotLoggedIn"
         "409":
-          description: The user is a representative, or has not chosen a type
+          description: >-
+            A verified name, gender or date of birth needs a new check: "errors" has the
+            field confirmed. Show its message as a question, and send the request again
+            with confirmed true. The change then waits (M3-10). While an officer is
+            checking, the message is "We are checking your identity. You can change this
+            afterwards." Or the user is not a candidate ("Only a candidate can add these
+            details.").
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
               example:
                 statusCode: 409
-                message: Only a candidate can add these details.
-                errors: []
+                message: Please confirm this change.
+                errors:
+                  - field: confirmed
+                    message: Changing this requires identity verification again.
         "500":
           $ref: "#/components/responses/ServerError"
   /api/v1/account/analytics-consent:
@@ -644,7 +664,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/Basics"
+              allOf:
+                - $ref: "#/components/schemas/Basics"
+                - type: object
+                  properties:
+                    confirmed:
+                      description: True after the user saw the warning. See the 409 (M3-09)
+                      type: boolean
+                      default: false
       responses:
         "204":
           description: Saved
@@ -655,7 +682,22 @@ paths:
         "403":
           $ref: "#/components/responses/NoPermission"
         "409":
-          $ref: "#/components/responses/NoProfile"
+          description: >-
+            A verified name, gender or date of birth needs a new check: "errors" has the
+            field confirmed. Show its message as a question, and send the request again
+            with confirmed true. The change then waits (M3-10). While an officer is
+            checking, the message is "We are checking your identity. You can change this
+            afterwards." Or there is no profile yet ("There is no profile yet.").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please confirm this change.
+                errors:
+                  - field: confirmed
+                    message: Changing this requires identity verification again.
         "500":
           $ref: "#/components/responses/ServerError"
   /api/v1/profile/education-and-work:
@@ -676,7 +718,9 @@ paths:
               $ref: "#/components/schemas/EducationAndWork"
       responses:
         "204":
-          description: Saved
+          description: >-
+            Saved. On an approved profile a suspicious job title waits for a moderator. See
+            "textsInReview" in GET /api/v1/profile (M3-07)
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -735,7 +779,9 @@ paths:
               $ref: "#/components/schemas/Texts"
       responses:
         "204":
-          description: Saved
+          description: >-
+            Saved. On an approved profile a suspicious texts waits for a moderator. See
+            "textsInReview" in GET /api/v1/profile (M3-07)
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -1373,6 +1419,10 @@ paths:
                   items:
                     type: string
                     format: uuid
+                confirmed:
+                  description: True after the user saw the warning. See the 409 (M3-09)
+                  type: boolean
+                  default: false
       responses:
         "204":
           description: Saved
@@ -1383,7 +1433,22 @@ paths:
         "403":
           $ref: "#/components/responses/NoPermission"
         "409":
-          $ref: "#/components/responses/NoProfile"
+          description: >-
+            Another main photo on an approved profile: "errors" has the field confirmed.
+            Show its message as a question, and send the request again with confirmed
+            true. A moderator then looks at it first (M3-10). Or the photo is still
+            being checked ("We are still checking this photo."), or there is no profile
+            yet ("There is no profile yet.").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please confirm this change.
+                errors:
+                  - field: confirmed
+                    message: We check a new main photo first. Until then, your current one stays.
         "500":
           $ref: "#/components/responses/ServerError"
   /api/v1/profile/photos/{id}:
@@ -1419,7 +1484,18 @@ paths:
                 message: Photo not found.
                 errors: []
         "409":
-          $ref: "#/components/responses/NoProfile"
+          description: >-
+            The main photo or the only photo of an approved profile ("Your profile needs
+            at least one photo.", M3-05), or there is no profile yet ("There is no
+            profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please choose another main photo first.
+                errors: []
         "500":
           $ref: "#/components/responses/ServerError"
   /api/v1/profile/photos/{id}/visibility:
@@ -1473,6 +1549,103 @@ paths:
                 errors: []
         "409":
           $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/review:
+    get:
+      operationId: getReview
+      summary: See how far the review of the profile is
+      description: >-
+        For a candidate or their active representative. Show the text for each reason
+        yourself, so it can be translated. (M3-01, M3-03, M3-05, M3-07, M3-10, M3-11)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: The state of both reviews
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Review"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/submit:
+    post:
+      operationId: submitProfile
+      summary: Send the profile for review
+      description: >-
+        For the candidate, or a representative who may edit the profile. Starts the
+        identity check, the profile review, or both, whichever is needed. Also used to
+        send again after a rejection, a changed name or an expired document. (M3-01)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Sent
+        "400":
+          description: >-
+            Something is missing. "errors" has one entry for each missing thing: a name
+            from "missing" in the profile, or document, front, back, selfie or consent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: selfie
+                    message: This is still needed.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          description: >-
+            Nothing to send, a final rejection ("Your identity could not be verified.
+            Please contact support."), or no profile ("There is no profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: There is nothing to submit.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/identity-change:
+    delete:
+      operationId: cancelIdentityChange
+      summary: Cancel a changed name, gender or date of birth
+      description: >-
+        For the candidate, or a representative who may edit the profile. Only before it
+        is submitted. (M3-10)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Cancelled
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "409":
+          description: >-
+            There is no change, no profile, or an officer is checking it now ("We are
+            checking your identity. You can change this afterwards.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: There is no change to cancel.
+                errors: []
         "500":
           $ref: "#/components/responses/ServerError"
   /api/v1/identity:
@@ -1535,7 +1708,19 @@ paths:
         "403":
           $ref: "#/components/responses/NoPermission"
         "409":
-          $ref: "#/components/responses/NoProfile"
+          description: >-
+            An officer is checking the identity, it is already verified ("Your identity
+            is already verified."), the rejection was final ("Your identity could not be
+            verified. Please contact support."), or there is no profile yet ("There is
+            no profile yet."). (M3-01)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: We are checking your identity. You can change this afterwards.
+                errors: []
         "500":
           $ref: "#/components/responses/ServerError"
   /api/v1/identity/images/{kind}:
@@ -1606,7 +1791,8 @@ paths:
         "409":
           description: >-
             No document was chosen, a passport has no back, or there is no profile yet
-            ("There is no profile yet.")
+            ("There is no profile yet."). From M3-01 on, also the
+            three messages of /api/v1/identity/document
           content:
             application/json:
               schema:
@@ -1664,6 +1850,10 @@ paths:
                   nullable: true
                   maxLength: 50
                   example: Ahmed
+                confirmed:
+                  description: True after the user saw the warning. See the 409 (M3-09)
+                  type: boolean
+                  default: false
       responses:
         "204":
           description: Saved
@@ -1672,7 +1862,47 @@ paths:
         "401":
           $ref: "#/components/responses/NotLoggedIn"
         "409":
-          description: The user is not a representative
+          description: >-
+            A verified name, gender or date of birth needs a new check: "errors" has the
+            field confirmed. Show its message as a question, and send the request again
+            with confirmed true. The change then waits (M3-10). While an officer is
+            checking, the message is "We are checking your identity. You can change this
+            afterwards." Or the user is not a representative ("Only a representative can
+            do this.").
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please confirm this change.
+                errors:
+                  - field: confirmed
+                    message: Changing this requires identity verification again.
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/representative/identity:
+    get:
+      operationId: getOwnIdentity
+      summary: See your own identity check as a representative
+      description: >-
+        For representatives of every role. This is about the representative. For the
+        candidate they manage, use /api/v1/identity. The images themselves are never
+        returned. (M3-08)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: What is there, and its state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RepresentativeIdentity"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: >-
+            The user is not a representative
           content:
             application/json:
               schema:
@@ -1680,6 +1910,200 @@ paths:
               example:
                 statusCode: 409
                 message: Only a representative can do this.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/representative/identity/document:
+    put:
+      operationId: setOwnIdentityDocument
+      summary: Choose your own ID document
+      description: >-
+        For representatives. The rules are those of /api/v1/identity/document. (M3-08)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IdentityDocument"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: >-
+            Not a representative, or it can not be changed now ("We are checking your
+            identity. You can change this afterwards." or "Your identity is already
+            verified.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Only a representative can do this.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/representative/identity/images/{kind}:
+    parameters:
+      - name: kind
+        in: path
+        required: true
+        description: A passport has no back
+        schema:
+          type: string
+          enum: [front, back, selfie]
+    put:
+      operationId: setOwnIdentityImage
+      summary: Send your own ID image or selfie
+      description: >-
+        For representatives. The rules are those of /api/v1/identity/images. (M3-08)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "204":
+          description: Saved
+        "400":
+          description: >-
+            Not a JPEG, or too big or too small
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: image
+                    message: Please take the picture again.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "404":
+          description: >-
+            No such kind of image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Not found.
+                errors: []
+        "409":
+          description: >-
+            No document was chosen, a passport has no back, the user is not a
+            representative, or it can not be changed now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please choose your document first.
+                errors: []
+        "429":
+          description: >-
+            30 images were sent in 24 hours
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 429
+                message: Too many pictures today. Please try again tomorrow.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          description: >-
+            Something this needs is not set up or does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: This is not available right now. Please try again.
+                errors: []
+  /api/v1/representative/identity/submit:
+    post:
+      operationId: submitOwnIdentity
+      summary: Send your own ID for checking
+      description: >-
+        For representatives. (M3-08)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Sent
+        "400":
+          description: >-
+            Something is missing. "errors" has one entry for each missing thing:
+            document, front, back or selfie
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: selfie
+                    message: This is still needed.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: >-
+            No name saved yet, not a representative, nothing to send ("There is nothing
+            to submit."), or a final rejection ("Your identity could not be verified.
+            Please contact support.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please add your own name first.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/representative/identity-change:
+    delete:
+      operationId: cancelOwnNameChange
+      summary: Cancel your own changed name
+      description: >-
+        For representatives. Only before it is submitted. (M3-10)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Cancelled
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "409":
+          description: >-
+            There is no change, the user is not a representative, or an officer is
+            checking it now ("We are checking your identity. You can change this
+            afterwards.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: There is no change to cancel.
                 errors: []
         "500":
           $ref: "#/components/responses/ServerError"
@@ -2279,7 +2703,7 @@ paths:
         For logged-in users. Send it after each login, and when Expo gives the phone a
         new token. Logging out ends the notifications by itself. Every notification
         has a "type" in its data: profile_changed, representative_waiting,
-        access_changed or consent_reminder. (M2-23)
+        access_changed, consent_reminder, review_updated or document_expiry. (M2-23)
       security:
         - accessToken: []
       requestBody:
@@ -2908,7 +3332,8 @@ paths:
                     Always text. For open_markets, two-letter ISO 3166-1 codes in
                     capitals, separated by commas. For max_mandatory_preferences
                     and max_photos, a whole number from 1 to 20. For
-                    consent_reminder_days, a whole number from 1 to 90
+                    consent_reminder_days and document_reminder_days (M3-11), a
+                    whole number from 1 to 90
                   type: string
                   example: PK,GB
       responses:
@@ -3135,6 +3560,609 @@ paths:
                 errors: []
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/admin/home:
+    get:
+      operationId: getAdminHome
+      summary: See how much work is waiting
+      description: >-
+        For every logged-in admin. (M3-13)
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: The counts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [identityChecks, profileReviews, editReviews]
+                properties:
+                  identityChecks:
+                    description: Null without the permission review_identity
+                    type: integer
+                    nullable: true
+                    example: 3
+                  profileReviews:
+                    description: New profiles. Null without the permission review_profiles
+                    type: integer
+                    nullable: true
+                    example: 2
+                  editReviews:
+                    description: Waiting photos, texts and main photos. Null without the permission review_profiles
+                    type: integer
+                    nullable: true
+                    example: 0
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/identity-checks:
+    get:
+      operationId: listIdentityChecks
+      summary: List the identity checks that wait
+      description: >-
+        Needs the permission review_identity. Oldest first, 50 on each page. (M3-02)
+      security:
+        - adminToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of checks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/IdentityCheckItem"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/identity-checks/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getIdentityCheck
+      summary: Open one identity check
+      description: >-
+        Needs the permission view_id_documents. Every view is written to the audit log.
+        The links work for 15 minutes. (M3-02)
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: What was sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityCheck"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: >-
+            There is no such check
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Check not found.
+                errors: []
+        "409":
+          description: >-
+            Another admin decided first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This was already decided.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          description: >-
+            Something this needs is not set up or does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: This is not available right now. Please try again.
+                errors: []
+  /api/v1/admin/identity-checks/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: approveIdentityCheck
+      summary: Approve an identity check
+      description: >-
+        Needs the permission review_identity. The number is never stored, only a
+        fingerprint of it. (M3-02)
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documentNumber]
+              properties:
+                documentNumber:
+                  description: Spaces and hyphens make no difference
+                  type: string
+                  example: 00000-0000000-0
+                expiresOn:
+                  description: Needed unless noExpiry is true
+                  type: string
+                  format: date
+                  nullable: true
+                  example: "2031-05-31"
+                noExpiry:
+                  description: True for a document without an expiry date, such as a lifetime CNIC
+                  type: boolean
+                  default: false
+      responses:
+        "204":
+          description: Approved
+        "400":
+          description: >-
+            Something is wrong, or the document has expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: expiresOn
+                    message: This document has expired. Please reject it.
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: >-
+            There is no such check
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Check not found.
+                errors: []
+        "409":
+          description: >-
+            The same document belongs to another verified profile, or another admin
+            decided first ("This was already decided.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This document is already used by another profile.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          description: >-
+            Something this needs is not set up or does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: This is not available right now. Please try again.
+                errors: []
+  /api/v1/admin/identity-checks/{id}/reject:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: rejectIdentityCheck
+      summary: Reject an identity check
+      description: >-
+        Needs the permission review_identity. The user is told. After under_18,
+        fake_document or already_used they can not send it again. (M3-02)
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason:
+                  $ref: "#/components/schemas/IdentityRejectReason"
+      responses:
+        "204":
+          description: Rejected
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: >-
+            There is no such check
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Check not found.
+                errors: []
+        "409":
+          description: >-
+            Another admin decided first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This was already decided.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/profile-reviews:
+    get:
+      operationId: listProfileReviews
+      summary: List the profiles and edits that wait
+      description: >-
+        Needs the permission review_profiles. Oldest first, 50 on each page. A new
+        profile appears after the identity is verified. (M3-04)
+      security:
+        - adminToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of reviews
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ProfileReviewItem"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/profile-reviews/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getProfileReview
+      summary: Open one profile or edit
+      description: >-
+        Needs the permission review_profiles. Shows a selfie, so every view is written
+        to the audit log. The links work for 15 minutes. (M3-04, M3-07, M3-10)
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: What must be judged
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProfileReview"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: >-
+            There is no such review, or it was already decided
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Review not found.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          description: >-
+            Something this needs is not set up or does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: This is not available right now. Please try again.
+                errors: []
+  /api/v1/admin/profile-reviews/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: approveProfileReview
+      summary: Approve a profile or edit
+      description: >-
+        Needs the permission review_profiles. The user is told. (M3-05)
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version:
+                  description: The version from the review that you looked at
+                  type: string
+      responses:
+        "204":
+          description: Approved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: >-
+            There is no such review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Review not found.
+                errors: []
+        "409":
+          description: >-
+            The profile changed after you opened it, or another admin decided first
+            ("This was already decided.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This profile has changed. Please look at it again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/profile-reviews/{id}/reject:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: rejectProfileReview
+      summary: Reject a profile or edit
+      description: >-
+        Needs the permission review_profiles. The user is told and sees the reasons and
+        the note. (M3-05)
+      security:
+        - adminToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reasons]
+              properties:
+                reasons:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: "#/components/schemas/ProfileRejectReason"
+                note:
+                  description: Shown to the user. Needed when the reasons have other
+                  type: string
+                  nullable: true
+                  maxLength: 500
+      responses:
+        "204":
+          description: Rejected
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: >-
+            There is no such review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Review not found.
+                errors: []
+        "409":
+          description: >-
+            Another admin decided first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This was already decided.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/users:
+    get:
+      operationId: searchUsers
+      summary: Find users
+      description: >-
+        Needs the permission view_users. Newest first, 50 on each page. (M3-14)
+      security:
+        - adminToken: []
+      parameters:
+        - name: search
+          in: query
+          required: true
+          description: Part of a name or email, or the whole ID of an account or candidate
+          schema:
+            type: string
+            minLength: 3
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of users
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AdminUserItem"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          description: >-
+            The search is too short, or the page is wrong
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: search
+                    message: Please enter at least 3 characters.
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The ID of the account
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getUser
+      summary: Open one user
+      description: >-
+        Needs the permission view_users. Every view is written to the audit log. It
+        never has ID documents, photos, texts or chats. (M3-14)
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: Basic information
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminUser"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: >-
+            No account has this ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: User not found.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
 components:
   securitySchemes:
     accessToken:
@@ -3282,6 +4310,19 @@ components:
           example:
             statusCode: 403
             message: Only the candidate can change this.
+            errors: []
+    NotVerified:
+      description: >-
+        For invitations, messages, images and full profiles (M5 and M6). For a
+        representative who is verified while the candidate is not, the message is "The
+        candidate must verify their identity first." (M3-12)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 403
+            message: Please verify your identity first.
             errors: []
   schemas:
     OptionListName:
@@ -3572,6 +4613,7 @@ components:
         - careerAndLifestyle
         - consentStatus
         - missing
+        - textsInReview
       properties:
         basics:
           type: object
@@ -3679,6 +4721,20 @@ components:
           items:
             type: string
             enum: [firstName, nationalities, country, city, maritalStatus, sect, photo]
+        textsInReview:
+          description: >-
+            New texts that wait for a moderator. The sections above show what is live. Empty when
+            nothing waits (M3-07)
+          type: object
+          properties:
+            aboutMe:
+              type: string
+            aboutMyFamily:
+              type: string
+            lookingFor:
+              type: string
+            jobTitle:
+              type: string
     PreferenceField:
       type: string
       enum:
@@ -3878,7 +4934,7 @@ components:
               type: boolean
     Photo:
       type: object
-      required: [id, url, visibility]
+      required: [id, url, visibility, status, waitingAsMain]
       properties:
         id:
           type: string
@@ -3891,6 +4947,13 @@ components:
           allOf:
             - $ref: "#/components/schemas/Visibility"
           description: The stricter of the photo's own level and the album's
+        status:
+          description: "in_review: only you see it until a moderator approves it (M3-07)"
+          type: string
+          enum: [live, in_review]
+        waitingAsMain:
+          description: Chosen as the main photo, and waiting for a moderator (M3-10)
+          type: boolean
     IdentityDocument:
       type: object
       required: [type, country]
@@ -3903,6 +4966,461 @@ components:
           type: string
           pattern: ^[A-Z]{2}$
           example: PK
+    IdentityStatus:
+      type: string
+      enum: [not_submitted, pending, verified, resubmission_required, rejected, expired]
+    ApprovalStatus:
+      type: string
+      enum: [draft, pending, approved, rejected]
+    IdentityRejectReason:
+      description: The last three are final, so the user can't send again
+      type: string
+      enum:
+        - document_expired
+        - document_not_accepted
+        - document_unclear
+        - selfie_unclear
+        - selfie_mismatch
+        - details_mismatch
+        - under_18
+        - fake_document
+        - already_used
+    ProfileRejectReason:
+      type: string
+      enum:
+        - photo_not_you
+        - photo_face_unclear
+        - photo_not_allowed
+        - text_contact_details
+        - text_caste_or_complexion
+        - text_not_allowed
+        - other
+    IdentityChange:
+      description: >-
+        A changed name, gender or date of birth that is not live yet. Null without one. A new
+        date of birth is only named in "fields" (M3-10)
+      type: object
+      nullable: true
+      required: [status, fields, firstName, lastName]
+      properties:
+        status:
+          description: "not_sent: the user must still submit it"
+          type: string
+          enum: [not_sent, in_review]
+        fields:
+          type: array
+          items:
+            type: string
+            enum: [firstName, lastName, gender, dateOfBirth]
+        firstName:
+          type: string
+          example: Ali
+        lastName:
+          type: string
+          nullable: true
+          example: Raza
+    Review:
+      type: object
+      required: [identity, profile, discoverable, canSubmit, identityChange, rejectedEdits]
+      properties:
+        identity:
+          type: object
+          required: [status, reason, final, documentExpiresOn]
+          properties:
+            status:
+              $ref: "#/components/schemas/IdentityStatus"
+            reason:
+              description: Null unless the newest check was rejected
+              nullable: true
+              allOf:
+                - $ref: "#/components/schemas/IdentityRejectReason"
+            final:
+              description: True when the user can't send again
+              type: boolean
+            documentExpiresOn:
+              type: string
+              format: date
+              nullable: true
+        profile:
+          type: object
+          required: [status, reasons, note]
+          properties:
+            status:
+              $ref: "#/components/schemas/ApprovalStatus"
+            reasons:
+              description: Empty unless the profile was rejected
+              type: array
+              items:
+                $ref: "#/components/schemas/ProfileRejectReason"
+            note:
+              type: string
+              nullable: true
+        discoverable:
+          description: Whether others can find the profile
+          type: boolean
+        canSubmit:
+          description: True when nothing is missing and there is something to send
+          type: boolean
+        identityChange:
+          $ref: "#/components/schemas/IdentityChange"
+        rejectedEdits:
+          description: The last 10 edits that a moderator rejected, newest first
+          type: array
+          items:
+            type: object
+            required: [kind, field, reasons, note, decidedAt]
+            properties:
+              kind:
+                type: string
+                enum: [photo, text, main_photo]
+              field:
+                description: Null for a photo
+                type: string
+                nullable: true
+                enum: [aboutMe, aboutMyFamily, lookingFor, jobTitle, null]
+              reasons:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProfileRejectReason"
+              note:
+                type: string
+                nullable: true
+              decidedAt:
+                type: string
+                format: date-time
+    RepresentativeIdentity:
+      type: object
+      required:
+        [document, hasFront, hasBack, hasSelfie, status, reason, final, canSubmit, documentExpiresOn, identityChange]
+      properties:
+        document:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/IdentityDocument"
+        hasFront:
+          type: boolean
+        hasBack:
+          type: boolean
+        hasSelfie:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/IdentityStatus"
+        reason:
+          description: Null unless the newest check was rejected
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/IdentityRejectReason"
+        final:
+          type: boolean
+        canSubmit:
+          type: boolean
+        documentExpiresOn:
+          type: string
+          format: date
+          nullable: true
+        identityChange:
+          $ref: "#/components/schemas/IdentityChange"
+    IdentityCheckKind:
+      description: "first: a candidate's first check. change: other details. expiry: a new document"
+      type: string
+      enum: [first, representative, change, expiry]
+    IdentityCheckItem:
+      type: object
+      required: [id, kind, name, submittedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/IdentityCheckKind"
+        name:
+          type: string
+          example: Hafsa Khan
+        submittedAt:
+          type: string
+          format: date-time
+    IdentityCheck:
+      description: For a representative, gender, dateOfBirth, candidateId and mainPhoto are null
+      type: object
+      required:
+        [id, kind, submittedAt, candidateId, representativeId, document, images, firstName, lastName, gender, dateOfBirth, current]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/IdentityCheckKind"
+        submittedAt:
+          type: string
+          format: date-time
+        candidateId:
+          type: string
+          format: uuid
+          nullable: true
+        representativeId:
+          description: The account of the representative. Null for a candidate
+          type: string
+          format: uuid
+          nullable: true
+        document:
+          $ref: "#/components/schemas/IdentityDocument"
+        images:
+          type: object
+          required: [front, back, selfie, mainPhoto]
+          properties:
+            front:
+              type: string
+              format: uri
+            back:
+              description: Null for a passport
+              type: string
+              format: uri
+              nullable: true
+            selfie:
+              type: string
+              format: uri
+            mainPhoto:
+              type: string
+              format: uri
+              nullable: true
+        firstName:
+          type: string
+          example: Hafsa
+        lastName:
+          type: string
+          nullable: true
+          example: Khan
+        gender:
+          type: string
+          nullable: true
+          enum: [male, female, null]
+        dateOfBirth:
+          type: string
+          format: date
+          nullable: true
+        current:
+          description: The verified details that are live now, for the kind change. Otherwise null
+          type: object
+          nullable: true
+          required: [firstName, lastName, gender, dateOfBirth]
+          properties:
+            firstName:
+              type: string
+            lastName:
+              type: string
+              nullable: true
+            gender:
+              type: string
+              nullable: true
+              enum: [male, female, null]
+            dateOfBirth:
+              type: string
+              format: date
+              nullable: true
+    ProfileReviewKind:
+      type: string
+      enum: [profile, photo, text, main_photo]
+    ProfileReviewItem:
+      type: object
+      required: [id, kind, name, submittedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ProfileReviewKind"
+        name:
+          type: string
+          example: Hafsa Khan
+        submittedAt:
+          type: string
+          format: date-time
+    ProfileReview:
+      description: >-
+        For the kind profile, "photos" has every photo and "profile" is filled in. For photo
+        and main_photo, "photos" has only the new one. For text, "edit" is filled in
+      type: object
+      required: [id, kind, candidateId, version, selfieUrl, photos, profile, edit, flags]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          $ref: "#/components/schemas/ProfileReviewKind"
+        candidateId:
+          type: string
+          format: uuid
+        version:
+          description: Send it back when you approve
+          type: string
+        selfieUrl:
+          type: string
+          format: uri
+        photos:
+          type: array
+          items:
+            type: object
+            required: [id, url]
+            properties:
+              id:
+                type: string
+                format: uuid
+              url:
+                type: string
+                format: uri
+        profile:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Profile"
+        edit:
+          type: object
+          nullable: true
+          required: [field, newText, liveText]
+          properties:
+            field:
+              type: string
+              enum: [aboutMe, aboutMyFamily, lookingFor, jobTitle]
+            newText:
+              type: string
+            liveText:
+              type: string
+              nullable: true
+        flags:
+          description: Parts of the texts that may break a rule. The moderator decides
+          type: array
+          items:
+            type: object
+            required: [field, rule, text]
+            properties:
+              field:
+                type: string
+                enum: [aboutMe, aboutMyFamily, lookingFor, jobTitle]
+              rule:
+                type: string
+                enum: [complexion, caste]
+              text:
+                type: string
+                example: fair girl
+    AdminUserItem:
+      type: object
+      required: [id, email, type, firstName, lastName, state]
+      properties:
+        id:
+          description: The ID of the account
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          example: hafsa@example.com
+        type:
+          type: string
+          nullable: true
+          enum: [candidate, representative, null]
+        firstName:
+          type: string
+          nullable: true
+          example: Hafsa
+        lastName:
+          type: string
+          nullable: true
+          example: Khan
+        state:
+          description: M7 adds more
+          type: string
+          enum: [active, deleted]
+    AdminUser:
+      description: Only one of "candidate" and "representative" is filled in, or neither
+      allOf:
+        - $ref: "#/components/schemas/AdminUserItem"
+        - type: object
+          required: [createdAt, country, candidate, representative]
+          properties:
+            createdAt:
+              type: string
+              format: date-time
+            country:
+              type: string
+              nullable: true
+              pattern: ^[A-Z]{2}$
+              example: PK
+            candidate:
+              type: object
+              nullable: true
+              required:
+                [id, gender, age, city, verificationStatus, approvalStatus, discoverable, representatives]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                gender:
+                  type: string
+                  enum: [male, female]
+                age:
+                  type: integer
+                  example: 26
+                city:
+                  type: string
+                  nullable: true
+                  example: Lahore
+                verificationStatus:
+                  $ref: "#/components/schemas/IdentityStatus"
+                approvalStatus:
+                  $ref: "#/components/schemas/ApprovalStatus"
+                discoverable:
+                  type: boolean
+                representatives:
+                  description: Those who are waiting or active
+                  type: array
+                  items:
+                    type: object
+                    required: [accountId, firstName, lastName, role, relationship, status]
+                    properties:
+                      accountId:
+                        type: string
+                        format: uuid
+                      firstName:
+                        type: string
+                        example: Farhan
+                      lastName:
+                        type: string
+                        nullable: true
+                        example: Ahmed
+                      role:
+                        $ref: "#/components/schemas/RepresentativeRole"
+                      relationship:
+                        $ref: "#/components/schemas/Relationship"
+                      status:
+                        type: string
+                        enum: [waiting, active]
+            representative:
+              type: object
+              nullable: true
+              required: [verificationStatus, candidate]
+              properties:
+                verificationStatus:
+                  $ref: "#/components/schemas/IdentityStatus"
+                candidate:
+                  description: Null when they manage no profile
+                  type: object
+                  nullable: true
+                  required: [id, accountId, firstName, role, relationship]
+                  properties:
+                    id:
+                      type: string
+                      format: uuid
+                    accountId:
+                      description: Null for a draft
+                      type: string
+                      format: uuid
+                      nullable: true
+                    firstName:
+                      type: string
+                      example: Ali
+                    role:
+                      $ref: "#/components/schemas/RepresentativeRole"
+                    relationship:
+                      $ref: "#/components/schemas/Relationship"
     Relationship:
       description: What the representative is to the candidate
       type: string
@@ -4026,6 +5544,7 @@ components:
             - representative_added
             - representative_removed
             - role_changed
+            - profile_submitted
         fields:
           description: >-
             Which answers changed, without the old and new values. The names are those in
@@ -4099,7 +5618,9 @@ components:
       description: More actions are added as features are built
       type: string
       enum: 
-        [logged_in, admin_added, admin_role_changed, admin_removed, setting_changed, option_added, option_changed]
+        [logged_in, admin_added, admin_role_changed, admin_removed, setting_changed, option_added, option_changed,
+        identity_viewed, identity_approved, identity_rejected, selfie_viewed, profile_approved, profile_rejected,
+        user_viewed]
     AuditEntry:
       type: object
       required: [id, createdAt, admin, action, target, oldValue, newValue]
