@@ -96,7 +96,7 @@ func TestTheOldestProfileIsFirst(t *testing.T) {
 	}
 	a.exec(t, "UPDATE candidates SET deleted_at = now() WHERE first_name = 'Gone'")
 	a.exec(t, "UPDATE accounts SET deleted_at = now() WHERE email = 'left@example.com'")
-	a.exec(t, "UPDATE profile_reviews SET status = 'approved' WHERE created_at = '2026-11-03T10:00:00Z'")
+	a.exec(t, "UPDATE profile_reviews SET status = 'approved', decided_at = now(), decided_by = (SELECT id FROM admin_users LIMIT 1) WHERE created_at = '2026-11-03T10:00:00Z'")
 	a.exec(t, "UPDATE candidates SET last_name = NULL WHERE first_name = 'Maryam'")
 
 	got := a.readReviews(t, omar, "")
@@ -247,7 +247,7 @@ func TestAnUnknownDecidedOrDeletedReviewIsNotFound(t *testing.T) {
 	}
 	a.exec(t, "UPDATE candidates SET deleted_at = now() WHERE first_name = 'Gone'")
 	a.exec(t, "UPDATE accounts SET deleted_at = now() WHERE email = 'left@example.com'")
-	a.exec(t, "UPDATE profile_reviews SET status = 'rejected' WHERE id = $1", ids[4])
+	a.exec(t, "UPDATE profile_reviews SET status = 'rejected', reject_reasons = '{photo_not_you}', decided_at = now(), decided_by = (SELECT id FROM admin_users LIMIT 1) WHERE id = $1", ids[4])
 
 	for _, id := range ids {
 		expectError(t, a.call("GET", reviewsURL+"/"+id, omar), http.StatusNotFound, "", reviewNotFound)

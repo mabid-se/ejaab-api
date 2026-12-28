@@ -52,12 +52,42 @@ func (q *Queries) GetNewestCheck(ctx context.Context, candidateID pgtype.UUID) (
 	return i, err
 }
 
+const getNewestProfileReview = `-- name: GetNewestProfileReview :one
+SELECT reject_reasons, note FROM profile_reviews
+WHERE candidate_id = $1 AND kind = 'profile' ORDER BY created_at DESC LIMIT 1
+`
+
+type GetNewestProfileReviewRow struct {
+	RejectReasons []string
+	Note          pgtype.Text
+}
+
+// What was decided about the profile that was sent last. The reasons are empty and the
+// note is null unless it was rejected.
+func (q *Queries) GetNewestProfileReview(ctx context.Context, candidateID pgtype.UUID) (GetNewestProfileReviewRow, error) {
+	row := q.db.QueryRow(ctx, getNewestProfileReview, candidateID)
+	var i GetNewestProfileReviewRow
+	err := row.Scan(&i.RejectReasons, &i.Note)
+	return i, err
+}
+
 const hasPendingCheck = `-- name: HasPendingCheck :one
 SELECT EXISTS (SELECT 1 FROM identity_checks WHERE candidate_id = $1 AND status = 'pending')
 `
 
 func (q *Queries) HasPendingCheck(ctx context.Context, candidateID pgtype.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, hasPendingCheck, candidateID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const isDiscoverable = `-- name: IsDiscoverable :one
+SELECT EXISTS (SELECT 1 FROM discoverable_candidates WHERE id = $1)
+`
+
+func (q *Queries) IsDiscoverable(ctx context.Context, id pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, isDiscoverable, id)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

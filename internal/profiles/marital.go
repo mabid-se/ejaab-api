@@ -43,6 +43,9 @@ func SetMaritalStatusAndChildren(notifier notify.Service) func(w http.ResponseWr
 			if err != nil {
 				return err
 			}
+			if err := checkStillAnswered(candidate, "maritalStatus", maritalStatus); err != nil {
+				return err
+			}
 			// Bool is also false when has children is not answered.
 			if body.ChildrenLiveWithMe.Valid && !body.HasChildren.Bool {
 				return wrongAnswer{"childrenLiveWithMe", "Please first say that you have children."}

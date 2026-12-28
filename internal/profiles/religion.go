@@ -82,6 +82,9 @@ func SetReligion(notifier notify.Service) func(w http.ResponseWriter, r *http.Re
 			if err != nil {
 				return err
 			}
+			if err := checkStillAnswered(candidate, "sect", sect); err != nil {
+				return err
+			}
 			movement, err := oneOf("movement", body.Movement, movements[body.Sect]...)
 			if err != nil {
 				return err

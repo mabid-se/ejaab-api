@@ -3987,8 +3987,9 @@ paths:
                 errors: []
         "409":
           description: >-
-            The profile changed after you opened it, or another admin decided first
-            ("This was already decided.")
+            The profile changed after you opened it, another admin decided first ("This
+            was already decided."), or an answer was emptied while the profile waited
+            ("This profile is not complete. Please reject it.")
           content:
             application/json:
               schema:

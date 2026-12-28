@@ -54,13 +54,28 @@ func GetReview(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 			httpx.WriteServerError(w, "identity check not read", err)
 			return
 		}
+		review, err := queries.GetNewestProfileReview(r.Context(), profile.Candidate.ID)
+		if errors.Is(err, pgx.ErrNoRows) { // never sent
+			review.RejectReasons = []string{} // not nil, so the apps never receive null
+		} else if err != nil {
+			httpx.WriteServerError(w, "profile review not read", err)
+			return
+		}
+		discoverable, err := queries.IsDiscoverable(r.Context(), profile.Candidate.ID)
+		if err != nil {
+			httpx.WriteServerError(w, "discoverable not read", err)
+			return
+		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"identity": map[string]any{
 				"status": profile.Candidate.VerificationStatus, "inReview": newest.Status == "pending",
 				"reason": newest.RejectReason, "final": RejectReasons[newest.RejectReason.String],
 			},
-			"profile":   map[string]any{"status": profile.Candidate.ApprovalStatus},
-			"canSubmit": checkSubmission(profile, files) == nil,
+			"profile": map[string]any{
+				"status": profile.Candidate.ApprovalStatus, "reasons": review.RejectReasons, "note": review.Note,
+			},
+			"discoverable": discoverable,
+			"canSubmit":    checkSubmission(profile, files) == nil,
 		})
 	}
 }
@@ -107,7 +122,7 @@ func needsIdentityCheck(candidate db.Candidate) bool {
 
 // needsProfileReview says whether submitting sends the profile to a moderator.
 func needsProfileReview(candidate db.Candidate) bool {
-	return candidate.ApprovalStatus == "draft"
+	return candidate.ApprovalStatus == "draft" || candidate.ApprovalStatus == "rejected"
 }
 
 // startReviews starts only the reviews that are needed, so a profile that already waits

@@ -8,17 +8,32 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 )
 
 const reviewsPageSize = 50
+
+var (
+	errProfileChanged    = errors.New("the profile changed after the moderator opened it")
+	errProfileIncomplete = errors.New("the profile is not complete")
+
+	// profileRejectReasons are the reasons for which a moderator can reject a profile. The
+	// database has the same list.
+	profileRejectReasons = []string{
+		"photo_not_you", "photo_face_unclear", "photo_not_allowed", "text_contact_details",
+		"text_caste_or_complexion", "text_not_allowed", "other",
+	}
+)
 
 // listProfileReviews answers GET /api/v1/admin/profile-reviews.
 func (s service) listProfileReviews(w http.ResponseWriter, r *http.Request, _ db.GetLoggedInAdminRow) {
@@ -53,9 +68,8 @@ func (s service) listProfileReviews(w http.ResponseWriter, r *http.Request, _ db
 
 // getProfileReview answers GET /api/v1/admin/profile-reviews/{id}.
 func (s service) getProfileReview(w http.ResponseWriter, r *http.Request, caller db.GetLoggedInAdminRow) {
-	var id pgtype.UUID
-	if id.Scan(r.PathValue("id")) != nil { // not written like an ID
-		writeReviewError(w, id, pgx.ErrNoRows)
+	id, ok := readReviewID(w, r)
+	if !ok {
 		return
 	}
 	q := db.New(s.Pool)
@@ -110,6 +124,7 @@ type reviewed struct {
 	Photos  []pgtype.UUID // the main photo is first
 	Profile map[string]any
 	flags   []profiles.Flag // they follow from the profile, so they are not in the version
+	missing []string        // the same: Profile has them too
 }
 
 // readReviewed reads the profile of a review as it is now.
@@ -126,7 +141,10 @@ func readReviewed(ctx context.Context, q *db.Queries, review db.GetProfileReview
 	if err != nil {
 		return reviewed{}, err
 	}
-	shown := reviewed{Selfie: review.SelfieFile, Profile: sections, flags: profiles.FlagTexts(profile.Candidate)}
+	shown := reviewed{
+		Selfie: review.SelfieFile, Profile: sections,
+		flags: profiles.FlagTexts(profile.Candidate), missing: profiles.Missing(profile),
+	}
 	for _, photo := range photos {
 		shown.Photos = append(shown.Photos, photo.ID)
 	}
@@ -137,8 +155,8 @@ func readReviewed(ctx context.Context, q *db.Queries, review db.GetProfileReview
 // text, and any change gives another one. So an approval can prove what the moderator saw,
 // and nothing has to be saved.
 //
-// Go idea: JSON only gets the fields that start with a capital, so flags is left out. It
-// writes a map in alphabetical order, so the text doesn't change by itself.
+// Go idea: JSON only gets the fields that start with a capital, so the last two are
+// left out. It writes a map in alphabetical order, so the text doesn't change by itself.
 func (r reviewed) version() (string, error) {
 	text, err := json.Marshal(r)
 	if err != nil {
@@ -148,11 +166,166 @@ func (r reviewed) version() (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
-// writeReviewError answers when a review can't be shown.
-func writeReviewError(w http.ResponseWriter, id pgtype.UUID, err error) {
-	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.WriteError(w, http.StatusNotFound, "Review not found.")
+// approveProfileReview answers POST /api/v1/admin/profile-reviews/{id}/approve.
+func (s service) approveProfileReview(w http.ResponseWriter, r *http.Request, caller db.GetLoggedInAdminRow) {
+	id, ok := readReviewID(w, r)
+	if !ok {
 		return
 	}
-	httpx.WriteServerError(w, "profile review failed", fmt.Errorf("review %s: %w", id, err))
+	var body struct{ Version string }
+	if !httpx.ReadJSON(w, r, &body) {
+		return
+	}
+	var candidate pgtype.UUID // the account to notify
+	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		review, err := lockOpenReview(r.Context(), q, id)
+		if err != nil {
+			return err
+		}
+		if err := checkApproval(r.Context(), q, review, body.Version); err != nil {
+			return err
+		}
+		candidate = review.AccountID
+		return decideReview(r.Context(), q, review, profileApproved, db.DecideProfileReviewParams{
+			ID: id, Status: "approved", DecidedBy: caller.ID, RejectReasons: []string{},
+		})
+	})
+	if err != nil {
+		writeReviewError(w, id, err)
+		return
+	}
+	s.notifier.Send(candidate, notify.ReviewUpdated)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// checkApproval returns an error if the profile is not the one that the moderator saw, or
+// if an answer was emptied while it waited. A live profile is always complete.
+func checkApproval(ctx context.Context, q *db.Queries, review db.GetProfileReviewRow, seen string) error {
+	now, err := readReviewed(ctx, q, review)
+	if err != nil {
+		return err
+	}
+	version, err := now.version()
+	if err != nil {
+		return err
+	}
+	if version != seen {
+		return errProfileChanged
+	}
+	if len(now.missing) > 0 {
+		return errProfileIncomplete
+	}
+	return nil
+}
+
+// rejectProfileReview answers POST /api/v1/admin/profile-reviews/{id}/reject.
+func (s service) rejectProfileReview(w http.ResponseWriter, r *http.Request, caller db.GetLoggedInAdminRow) {
+	id, ok := readReviewID(w, r)
+	if !ok {
+		return
+	}
+	var body struct {
+		Reasons []string
+		Note    string // null becomes "" here
+	}
+	if !httpx.ReadJSON(w, r, &body) {
+		return
+	}
+	reasons := []string{} // each reason once
+	for _, reason := range body.Reasons {
+		if !slices.Contains(profileRejectReasons, reason) {
+			reasons = nil
+			break
+		}
+		if !slices.Contains(reasons, reason) {
+			reasons = append(reasons, reason)
+		}
+	}
+	if len(reasons) == 0 {
+		httpx.WriteFieldError(w, "reasons", "Please choose at least one reason.")
+		return
+	}
+	note := profiles.CleanText(body.Note)
+	if note == "" && slices.Contains(reasons, "other") {
+		httpx.WriteFieldError(w, "note", "Please write what is wrong.")
+		return
+	}
+	if utf8.RuneCountInString(note) > 500 { // the database has the same limit
+		httpx.WriteFieldError(w, "note", "Please use up to 500 characters.")
+		return
+	}
+	var candidate pgtype.UUID // the account to notify
+	err := pgx.BeginFunc(r.Context(), s.Pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		review, err := lockOpenReview(r.Context(), q, id)
+		if err != nil {
+			return err
+		}
+		candidate = review.AccountID
+		return decideReview(r.Context(), q, review, profileRejected, db.DecideProfileReviewParams{
+			ID: id, Status: "rejected", DecidedBy: caller.ID, RejectReasons: reasons,
+			Note: pgtype.Text{String: note, Valid: note != ""},
+		})
+	})
+	if err != nil {
+		writeReviewError(w, id, err)
+		return
+	}
+	s.notifier.Send(candidate, notify.ReviewUpdated)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// lockOpenReview reads a review that is in the queue and that nobody has decided yet, and
+// makes others wait.
+func lockOpenReview(ctx context.Context, q *db.Queries, id pgtype.UUID) (db.GetProfileReviewRow, error) {
+	status, err := q.LockProfileReview(ctx, id)
+	if err == nil && status != "pending" {
+		err = errAlreadyDecided
+	}
+	if err != nil {
+		return db.GetProfileReviewRow{}, err
+	}
+	return q.GetProfileReview(ctx, id)
+}
+
+// decideReview saves a decision, the candidate's new status and the entry in the audit
+// log. Both statuses use the same words.
+func decideReview(ctx context.Context, q *db.Queries, review db.GetProfileReviewRow, action string, decision db.DecideProfileReviewParams) error {
+	if err := q.DecideProfileReview(ctx, decision); err != nil {
+		return err
+	}
+	err := q.SetApprovalStatus(ctx, db.SetApprovalStatusParams{ID: review.CandidateID, ApprovalStatus: decision.Status})
+	if err != nil {
+		return err
+	}
+	return q.AddAuditEntry(ctx, db.AddAuditEntryParams{
+		AdminID: decision.DecidedBy, Action: action, Target: review.CandidateID.String(),
+	})
+}
+
+// readReviewID reads the review's ID from the address. If it is wrong, it sends a 404
+// error and returns false.
+func readReviewID(w http.ResponseWriter, r *http.Request) (id pgtype.UUID, ok bool) {
+	if id.Scan(r.PathValue("id")) != nil {
+		writeReviewError(w, id, pgx.ErrNoRows)
+		return id, false
+	}
+	return id, true
+}
+
+// writeReviewError answers when a review can't be shown or decided.
+func writeReviewError(w http.ResponseWriter, id pgtype.UUID, err error) {
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+		httpx.WriteError(w, http.StatusNotFound, "Review not found.")
+	case errors.Is(err, errAlreadyDecided):
+		httpx.WriteError(w, http.StatusConflict, "This was already decided.")
+	case errors.Is(err, errProfileChanged):
+		httpx.WriteError(w, http.StatusConflict, "This profile has changed. Please look at it again.")
+	case errors.Is(err, errProfileIncomplete):
+		httpx.WriteError(w, http.StatusConflict, "This profile is not complete. Please reject it.")
+	default:
+		httpx.WriteServerError(w, "profile review failed", fmt.Errorf("review %s: %w", id, err))
+	}
 }

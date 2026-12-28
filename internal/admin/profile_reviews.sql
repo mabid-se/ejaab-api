@@ -24,3 +24,20 @@ JOIN candidates ON candidates.id = reviews.candidate_id AND candidates.deleted_a
 JOIN identity_checks AS checks ON checks.candidate_id = candidates.id AND checks.status = 'approved'
 WHERE reviews.id = $1 AND reviews.status = 'pending' AND candidates.verification_status = 'verified'
 ORDER BY checks.created_at DESC LIMIT 1;
+
+-- name: LockProfileReview :one
+-- FOR UPDATE makes a second decision wait, and then see the first one. The candidate is
+-- locked too, so the profile can't change in the middle.
+SELECT reviews.status FROM profile_reviews AS reviews
+JOIN candidates ON candidates.id = reviews.candidate_id AND candidates.deleted_at IS NULL
+JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
+WHERE reviews.id = $1
+FOR UPDATE OF reviews, candidates;
+
+-- name: DecideProfileReview :exec
+UPDATE profile_reviews
+SET status = $2, decided_by = $3, reject_reasons = $4, note = $5, decided_at = now()
+WHERE id = $1;
+
+-- name: SetApprovalStatus :exec
+UPDATE candidates SET approval_status = $2 WHERE id = $1;

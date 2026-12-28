@@ -144,6 +144,10 @@ type Consent struct {
 	CreatedAt        pgtype.Timestamptz
 }
 
+type DiscoverableCandidate struct {
+	ID pgtype.UUID
+}
+
 type FieldVisibility struct {
 	CandidateID pgtype.UUID
 	Field       string
@@ -259,11 +263,15 @@ type ProfileHistory struct {
 }
 
 type ProfileReview struct {
-	ID          pgtype.UUID
-	CandidateID pgtype.UUID
-	Kind        string
-	Status      string
-	CreatedAt   pgtype.Timestamptz
+	ID            pgtype.UUID
+	CandidateID   pgtype.UUID
+	Kind          string
+	Status        string
+	CreatedAt     pgtype.Timestamptz
+	RejectReasons []string
+	Note          pgtype.Text
+	DecidedBy     pgtype.UUID
+	DecidedAt     pgtype.Timestamptz
 }
 
 type PushToken struct {

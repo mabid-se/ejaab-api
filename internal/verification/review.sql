@@ -5,6 +5,15 @@ SELECT EXISTS (SELECT 1 FROM identity_checks WHERE candidate_id = $1 AND status 
 -- What was decided about the identity that was sent last.
 SELECT status, reject_reason FROM identity_checks WHERE candidate_id = $1 ORDER BY created_at DESC LIMIT 1;
 
+-- name: GetNewestProfileReview :one
+-- What was decided about the profile that was sent last. The reasons are empty and the
+-- note is null unless it was rejected.
+SELECT reject_reasons, note FROM profile_reviews
+WHERE candidate_id = $1 AND kind = 'profile' ORDER BY created_at DESC LIMIT 1;
+
+-- name: IsDiscoverable :one
+SELECT EXISTS (SELECT 1 FROM discoverable_candidates WHERE id = $1);
+
 -- name: AddIdentityCheck :exec
 -- Copies the profile and the ID of this moment, for the officer.
 INSERT INTO identity_checks (candidate_id, first_name, last_name, gender, date_of_birth, document_type,

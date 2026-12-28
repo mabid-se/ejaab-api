@@ -139,6 +139,18 @@ func (e conflict) Error() string { return string(e) }
 // ErrInReview says that an officer is checking what someone wants to change.
 const ErrInReview = conflict("We are checking your identity. You can change this afterwards.")
 
+// checkStillAnswered refuses to empty an answer that a live profile needs. The other
+// needed answers, such as the city, can never be emptied.
+func checkStillAnswered(candidate db.Candidate, field string, answer pgtype.Text) error {
+	if isLive(candidate) && !answer.Valid {
+		return wrongAnswer{field, "This is needed while your profile is live."}
+	}
+	return nil
+}
+
+// isLive says whether a moderator approved the profile, so it must stay complete.
+func isLive(candidate db.Candidate) bool { return candidate.ApprovalStatus == "approved" }
+
 // optionProblem is the message for an answer that is not in its list.
 const optionProblem = "Please choose one of the options."
 

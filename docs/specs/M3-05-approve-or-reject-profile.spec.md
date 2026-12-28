@@ -1,6 +1,6 @@
 # M3-05: Approve or reject a profile
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -71,3 +71,19 @@ Log the cause of a `500`. Never log a reason, note or person.
 | AC-5 | The view with every combination of statuses | `internal/verification` |
 | AC-8 | HTTP | `internal/profiles` |
 | Real use | Owner, with a phone and the dashboard | By hand |
+
+Decided while building:
+
+- A candidate can empty an answer or remove a photo while the profile waits. Approving such a profile is refused with `409` "This profile is not complete. Please reject it.", so a live profile is always complete (AC-8).
+- A review that is not in the queue, for example because the identity is not verified, gives `404` "Review not found.", as in M3-04.
+- The view counts a profile only if its candidate has an account, so a draft is never discoverable.
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2 (deciding), AC-4, AC-6, AC-7 | The endpoints did not exist (404) | pass |
+| AC-2 (what Ali sees), AC-3 | No reasons or note, and "There is nothing to submit." | pass |
+| AC-5 | Passed at once: the view came with the migration | pass |
+| AC-8 | The photo was removed and the answers emptied (204) | pass |
+| Real use | Owner, with a phone and the dashboard | not yet run |

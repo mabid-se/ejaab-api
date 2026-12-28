@@ -16,9 +16,9 @@ const (
 	basicsURL = "/api/v1/profile/basics"
 	ownURL    = "/api/v1/account/candidate"
 
-	incomplete    = `{"canSubmit":false,"identity":{"final":false,"inReview":false,"reason":null,"status":"not_submitted"},"profile":{"status":"draft"}}`
-	ready         = `{"canSubmit":true,"identity":{"final":false,"inReview":false,"reason":null,"status":"not_submitted"},"profile":{"status":"draft"}}`
-	submitted     = `{"canSubmit":false,"identity":{"final":false,"inReview":true,"reason":null,"status":"pending"},"profile":{"status":"pending"}}`
+	incomplete    = `{"canSubmit":false,"discoverable":false,"identity":{"final":false,"inReview":false,"reason":null,"status":"not_submitted"},"profile":{"note":null,"reasons":[],"status":"draft"}}`
+	ready         = `{"canSubmit":true,"discoverable":false,"identity":{"final":false,"inReview":false,"reason":null,"status":"not_submitted"},"profile":{"note":null,"reasons":[],"status":"draft"}}`
+	submitted     = `{"canSubmit":false,"discoverable":false,"identity":{"final":false,"inReview":true,"reason":null,"status":"pending"},"profile":{"note":null,"reasons":[],"status":"pending"}}`
 	nothingToSend = `{"errors":[],"message":"There is nothing to submit.","statusCode":409}`
 	inReview      = `{"errors":[],"message":"We are checking your identity. You can change this afterwards.","statusCode":409}`
 	isVerified    = `{"errors":[],"message":"Your identity is already verified.","statusCode":409}`
@@ -87,8 +87,8 @@ func (a *app) reject(t *testing.T, reason, newStatus string) {
 
 // sendAgain is the review of someone whose identity was rejected, but not for good.
 func sendAgain(reason string) string {
-	return `{"canSubmit":true,"identity":{"final":false,"inReview":false,"reason":"` + reason +
-		`","status":"resubmission_required"},"profile":{"status":"pending"}}`
+	return `{"canSubmit":true,"discoverable":false,"identity":{"final":false,"inReview":false,"reason":"` + reason +
+		`","status":"resubmission_required"},"profile":{"note":null,"reasons":[],"status":"pending"}}`
 }
 
 func (a *app) expectReview(t *testing.T, token, want string) {
@@ -278,7 +278,7 @@ func TestAVerifiedPersonStaysVerifiedDuringALaterCheck(t *testing.T) {
 	a.submit(t, ali)
 	a.exec(t, "UPDATE candidates SET verification_status = 'verified', approval_status = 'approved'")
 
-	a.expectReview(t, ali, `{"canSubmit":false,"identity":{"final":false,"inReview":true,"reason":null,"status":"verified"},"profile":{"status":"approved"}}`)
+	a.expectReview(t, ali, `{"canSubmit":false,"discoverable":true,"identity":{"final":false,"inReview":true,"reason":null,"status":"verified"},"profile":{"note":null,"reasons":[],"status":"approved"}}`)
 }
 
 func TestTheFilesOfTheNewestApprovedCheckStay(t *testing.T) {
@@ -435,8 +435,8 @@ func TestAfterAFinalRejectionNothingCanBeSent(t *testing.T) {
 	for _, reason := range []string{"under_18", "fake_document", "already_used"} {
 		a.exec(t, "UPDATE identity_checks SET status = 'pending', reject_reason = NULL, decided_by = NULL, decided_at = NULL")
 		a.reject(t, reason, "rejected")
-		a.expectReview(t, ali, `{"canSubmit":false,"identity":{"final":true,"inReview":false,"reason":"`+reason+
-			`","status":"rejected"},"profile":{"status":"pending"}}`)
+		a.expectReview(t, ali, `{"canSubmit":false,"discoverable":false,"identity":{"final":true,"inReview":false,"reason":"`+reason+
+			`","status":"rejected"},"profile":{"note":null,"reasons":[],"status":"pending"}}`)
 	}
 
 	expect(t, a.send("POST", submitURL, ali, ""), http.StatusConflict, notVerified)
@@ -461,4 +461,73 @@ func TestARepresentativeSeesTheReasonAndSendsAgain(t *testing.T) {
 	a.expectReview(t, farhan, sendAgain("document_unclear"))
 	a.submit(t, farhan)
 	a.expectReview(t, farhan, submitted)
+}
+
+// decideProfile saves what a moderator decided about the open profile review.
+func (a *app) decideProfile(t *testing.T, status, reasons string, note any) {
+	t.Helper()
+	a.exec(t, `UPDATE profile_reviews SET status = $1, reject_reasons = $2::text::text[], note = $3, decided_at = now(),
+		decided_by = (SELECT id FROM admin_users LIMIT 1) WHERE status = 'pending'`, status, reasons, note)
+	a.exec(t, "UPDATE candidates SET approval_status = $1", status)
+}
+
+func TestARejectedProfileIsCorrectedAndOnlyItsReviewStartsAgain(t *testing.T) {
+	t.Parallel()
+	const verified = `"identity":{"final":false,"inReview":false,"reason":null,"status":"verified"}`
+	a := newApp(t)
+	ali := a.readyAli(t)
+	a.submit(t, ali)
+	a.decide(t, "approved")
+	a.exec(t, "UPDATE candidates SET verification_status = 'verified'")
+	a.exec(t, "UPDATE profile_reviews SET created_at = now() - interval '1 day'")
+
+	a.decideProfile(t, "rejected", "{text_caste_or_complexion,other}", "Please remove this.")
+	a.expectReview(t, ali, `{"canSubmit":true,"discoverable":false,`+verified+
+		`,"profile":{"note":"Please remove this.","reasons":["text_caste_or_complexion","other"],"status":"rejected"}}`)
+
+	a.submit(t, ali)
+	a.expectReview(t, ali, `{"canSubmit":false,"discoverable":false,`+verified+`,"profile":{"note":null,"reasons":[],"status":"pending"}}`)
+	if got := a.query(t, `SELECT (SELECT string_agg(status, ' ') FROM identity_checks) || ', ' ||
+		(SELECT string_agg(status, ' ' ORDER BY created_at) FROM profile_reviews)`); got != "approved, rejected pending" {
+		t.Errorf("expected only a new profile review, got %s", got)
+	}
+	expect(t, a.send("POST", submitURL, ali, ""), http.StatusConflict, nothingToSend)
+
+	a.decideProfile(t, "approved", "{}", nil)
+	a.expectReview(t, ali, `{"canSubmit":false,"discoverable":true,`+verified+`,"profile":{"note":null,"reasons":[],"status":"approved"}}`)
+}
+
+func TestOnlyAVerifiedAndApprovedProfileIsDiscoverable(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	a.ali(t)
+	found := func() string { return a.query(t, "SELECT count(*)::text FROM discoverable_candidates") }
+
+	for _, identity := range []string{"not_submitted", "pending", "verified", "resubmission_required", "rejected", "expired"} {
+		for _, approval := range []string{"draft", "pending", "approved", "rejected"} {
+			a.exec(t, "UPDATE candidates SET verification_status = $1, approval_status = $2", identity, approval)
+			want := "0"
+			if identity == "verified" && approval == "approved" {
+				want = "1"
+			}
+			if got := found(); got != want {
+				t.Errorf("%s and %s: expected %s, got %s", identity, approval, want, got)
+			}
+		}
+	}
+
+	a.exec(t, "UPDATE candidates SET verification_status = 'verified', approval_status = 'approved'")
+	for _, c := range []struct{ change, undo string }{
+		{"UPDATE accounts SET deleted_at = now()", "UPDATE accounts SET deleted_at = NULL"},
+		{"UPDATE candidates SET deleted_at = now()", "UPDATE candidates SET deleted_at = NULL"},
+		{"UPDATE candidates SET account_id = NULL", ""}, // a draft without an owner
+	} {
+		a.exec(t, c.change)
+		if got := found(); got != "0" {
+			t.Errorf("still discoverable after: %s", c.change)
+		}
+		if c.undo != "" {
+			a.exec(t, c.undo)
+		}
+	}
 }

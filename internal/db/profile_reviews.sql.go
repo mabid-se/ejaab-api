@@ -25,6 +25,31 @@ func (q *Queries) CountProfileReviews(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const decideProfileReview = `-- name: DecideProfileReview :exec
+UPDATE profile_reviews
+SET status = $2, decided_by = $3, reject_reasons = $4, note = $5, decided_at = now()
+WHERE id = $1
+`
+
+type DecideProfileReviewParams struct {
+	ID            pgtype.UUID
+	Status        string
+	DecidedBy     pgtype.UUID
+	RejectReasons []string
+	Note          pgtype.Text
+}
+
+func (q *Queries) DecideProfileReview(ctx context.Context, arg DecideProfileReviewParams) error {
+	_, err := q.db.Exec(ctx, decideProfileReview,
+		arg.ID,
+		arg.Status,
+		arg.DecidedBy,
+		arg.RejectReasons,
+		arg.Note,
+	)
+	return err
+}
+
 const getProfileReview = `-- name: GetProfileReview :one
 SELECT reviews.kind, reviews.candidate_id, candidates.account_id, checks.selfie_file
 FROM profile_reviews AS reviews
@@ -104,4 +129,35 @@ func (q *Queries) ListProfileReviews(ctx context.Context, arg ListProfileReviews
 		return nil, err
 	}
 	return items, nil
+}
+
+const lockProfileReview = `-- name: LockProfileReview :one
+SELECT reviews.status FROM profile_reviews AS reviews
+JOIN candidates ON candidates.id = reviews.candidate_id AND candidates.deleted_at IS NULL
+JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
+WHERE reviews.id = $1
+FOR UPDATE OF reviews, candidates
+`
+
+// FOR UPDATE makes a second decision wait, and then see the first one. The candidate is
+// locked too, so the profile can't change in the middle.
+func (q *Queries) LockProfileReview(ctx context.Context, id pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, lockProfileReview, id)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}
+
+const setApprovalStatus = `-- name: SetApprovalStatus :exec
+UPDATE candidates SET approval_status = $2 WHERE id = $1
+`
+
+type SetApprovalStatusParams struct {
+	ID             pgtype.UUID
+	ApprovalStatus string
+}
+
+func (q *Queries) SetApprovalStatus(ctx context.Context, arg SetApprovalStatusParams) error {
+	_, err := q.db.Exec(ctx, setApprovalStatus, arg.ID, arg.ApprovalStatus)
+	return err
 }

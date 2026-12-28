@@ -227,6 +227,11 @@ func DeletePhoto(notifier notify.Service) func(w http.ResponseWriter, r *http.Re
 			if id.Scan(r.PathValue("id")) != nil { // not written like an ID
 				return Change{}, errNoSuchPhoto
 			}
+			if isLive(candidate) {
+				if err := checkNotMainPhoto(ctx, tx, candidate, id); err != nil {
+					return Change{}, err
+				}
+			}
 			removed, err := db.New(tx).RemovePhoto(ctx, db.RemovePhotoParams{ID: id, CandidateID: candidate.ID})
 			if err == nil && removed == 0 {
 				return Change{}, errNoSuchPhoto
@@ -234,6 +239,18 @@ func DeletePhoto(notifier notify.Service) func(w http.ResponseWriter, r *http.Re
 			return Change{Action: "photo_removed"}, err
 		})
 	}
+}
+
+// checkNotMainPhoto refuses the main photo, which a live profile can't be without.
+func checkNotMainPhoto(ctx context.Context, tx pgx.Tx, candidate db.Candidate, id pgtype.UUID) error {
+	photos, err := db.New(tx).ListPhotos(ctx, candidate.ID)
+	if err != nil || len(photos) == 0 || photos[0].ID != id {
+		return err
+	}
+	if len(photos) == 1 {
+		return conflict("Your profile needs at least one photo.")
+	}
+	return conflict("Please choose another main photo first.")
 }
 
 // SetPhotoVisibility answers PUT /api/v1/profile/photos/{id}/visibility.
