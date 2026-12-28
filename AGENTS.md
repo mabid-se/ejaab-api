@@ -28,7 +28,7 @@ Load the matching skill **before** starting that work, every time. Skipping one 
 
 ## Workflow
 
-The owner approves a whole milestone at once. One session drafts all its specs, then **each slice is built in its own new session**. A new session knows only what is in the repository, so write every decision into the specs. This replaces "one slice at a time", "one question at a time" and "do not commit" in the skills.
+The owner approves a whole milestone at once. One session drafts all its specs, then **each slice is built in its own new session**. A new session knows only what is in the repository, so write every decision into the specs.
 
 1. **Specs:** take the current milestone from `docs/PROGRESS.md`. On a branch such as `M1-Specs`, draft the specs of all its remaining slices (`write-spec`). Ask all questions together, each with a recommendation. Then stop until the owner approves. Write the answers into the specs, set them to `Status: approved`, and put the build order in `docs/PROGRESS.md`.
 2. **Contract:** add the approved endpoints to `openapi.yaml`, commit and push that branch, and tell the owner it is ready. This ends the specs session.
@@ -37,7 +37,7 @@ The owner approves a whole milestone at once. One session drafts all its specs, 
 5. **If blocked** or the spec is wrong, don't guess: push nothing, write the reason under "Waiting" in `docs/PROGRESS.md`, and tell the owner.
 6. **After the last slice,** give the owner one pull request title and description for the last branch, which holds the whole milestone, and a short list of what they must do.
 
-- Slices that draft UI mockups are never part of a run: do them one at a time with the owner.
+- Mockup slices are never part of a run: the owner does them separately in the app projects, one at a time.
 - When the owner must set something up (keys, accounts), write a guide in `docs/` as short, simple steps, not paragraphs.
 
 ## You own the API contract
@@ -71,7 +71,7 @@ The other apps are built from `openapi.yaml`, each slice after the same slice ha
 |---|---|
 | `docs/PROGRESS.md` | What is done and what is next. Read this first |
 | `docs/milestones/` | The plan: phases and milestones in `README.md`, slices in one file per milestone. Read only the current one |
-| `docs/prompts/README.md` | The owner's prompts: A writes a spec, B builds it, C fixes errors and findings |
+| `docs/prompts/README.md` | The owner's prompts: A writes a milestone's specs, B builds the next slice, C fixes errors and findings, D drafts a mockup |
 | `docs/STANDARDS.md` | Full engineering rules |
 | `docs/requirements/` | What the product must do. Read only the files a slice needs |
 | `docs/requirements/OPEN_QUESTIONS_AND_DECISIONS.md` | The meaning of every DEC-xxx. Search it for the number; don't read it all |

@@ -18,7 +18,7 @@ No approved spec, no work. Setup tasks in `docs/SETUP.md` are the only exception
    - **API contract:** method, path, request, response and errors.
    - **Authorization:** who may do this, and what everyone else sees.
    - **Test evidence:** a table of criterion, test level and where the test goes.
-5. Look up facts yourself. Ask the owner only for decisions: **one question at a time**, in plain words, with a real example and a recommendation.
+5. Look up facts yourself. Ask the owner only for decisions, in plain words, each with a real example and a recommendation. In a milestone run, ask **all questions together**. For a mockup or a single slice, ask one at a time.
 6. Stop with `Status: draft`. Only the owner approves. When they do, set `Status: approved`.
 
 ## Keep it simple
