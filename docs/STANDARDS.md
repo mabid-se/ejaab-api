@@ -65,7 +65,7 @@ API conventions: base path `/api/v1`; JSON with camelCase names; UUID ids; UTC I
 
 ## 6. Workflow
 
-The skills in `.claude/skills` are mandatory (DEC-192). `AGENTS.md` says when to load each one.
+The skills in `.claude/skills` are mandatory (DEC-192). `AGENTS.md` says when to load each one. Specs are written and approved per milestone, and mockups are done separately with the owner (DEC-198).
 
 1. **No spec, no work.** Each slice has `docs/specs/<slice-id>-<slug>.spec.md`, made from `SPEC_TEMPLATE.md` and set to `Status: approved` by the owner. Keep it to 60–120 lines: what, not how.
 2. **Test first:** write a failing test, see it fail for the right reason, write the minimum code, then tidy up. Each acceptance criterion has a test.
