@@ -251,7 +251,7 @@ func TestAgeGoesUpOnTheBirthday(t *testing.T) {
 	} {
 		today, _ := time.Parse("2006-01-02", c.today)
 		dateOfBirth, _ := time.Parse("2006-01-02", c.dateOfBirth)
-		if got := ageOn(today, dateOfBirth); got != c.want {
+		if got := AgeOn(today, dateOfBirth); got != c.want {
 			t.Errorf("born %s, on %s: expected %d, got %d", c.dateOfBirth, c.today, c.want, got)
 		}
 	}

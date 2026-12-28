@@ -1,6 +1,6 @@
 # M3-14: User lookup
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -63,5 +63,20 @@ The request log already leaves out the address, so a search never ends up in it.
 | --- | --- | --- |
 | AC-1 to AC-8 | HTTP with the local database, for every role | `internal/admin` |
 | Real use | Owner, from `ejaab-admin` | By hand |
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | `404`: the endpoints did not exist | pass |
+| AC-2, AC-3 | Only a part of the email was found | pass |
+| AC-4 | `404`: the endpoint did not exist | pass |
+| AC-5 | The user was shown without a record | pass |
+| AC-6 | The state was always `active` | pass |
+| AC-7 | Short searches were answered | pass |
+| AC-8 | `%` and `_` matched everything | pass |
+| Real use | Owner, from `ejaab-admin` | not yet run |
+
+A draft that no candidate has joined is not a user, so it is found through its representative.
 
 Decided by the owner on 2026-12-29: Support sees only what is listed above, and opening a user is logged.

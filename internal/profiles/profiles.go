@@ -262,9 +262,9 @@ func findOption(
 	return id, option.ParentName, nil
 }
 
-// ageOn returns someone's age on a day. A birthday on 29 February moves to 1
+// AgeOn returns someone's age on a day. A birthday on 29 February moves to 1
 // March in other years, as in the 18+ check at sign-up.
-func ageOn(today, dateOfBirth time.Time) int {
+func AgeOn(today, dateOfBirth time.Time) int {
 	age := today.Year() - dateOfBirth.Year()
 	if dateOfBirth.AddDate(age, 0, 0).After(today) { // no birthday yet this year
 		age--

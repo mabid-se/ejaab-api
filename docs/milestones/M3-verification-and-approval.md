@@ -36,7 +36,7 @@
 **5. Admin overview**
 
 - M3-13 ✅ Admin home page: Admin home page with queue counts; reports and appeals are added in M7. _(also in `ejaab-admin`)_ [F3.6: DEC-103]
-- M3-14 User lookup: User and representative lookup. _(also in `ejaab-admin`)_ [F3.6: DEC-103]
+- M3-14 ✅ User lookup: User and representative lookup. _(also in `ejaab-admin`)_ [F3.6: DEC-103]
 
 **6. Image model and edit checks**
 

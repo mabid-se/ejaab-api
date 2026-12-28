@@ -36,7 +36,7 @@ func readBasics(candidate db.Candidate, cityName pgtype.Text) map[string]any {
 	}
 	return map[string]any{
 		"firstName": candidate.FirstName, "lastName": candidate.LastName,
-		"gender": candidate.Gender, "age": ageOn(time.Now().UTC(), candidate.DateOfBirth.Time),
+		"gender": candidate.Gender, "age": AgeOn(time.Now().UTC(), candidate.DateOfBirth.Time),
 		"nationalities": candidate.Nationalities, "origin": candidate.Origin,
 		"country": candidate.Country, "city": city,
 	}
