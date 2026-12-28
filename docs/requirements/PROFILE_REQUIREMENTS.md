@@ -161,7 +161,7 @@ Per DEC-035, "Ahmadi" is not an available option. Report handling: DEC-071. Lega
 ## 4a. Edits After Approval (DEC-177)
 
 - **FR-PRF-080:** On an approved profile, new photos and free-text edits are checked automatically before going live: photos by the image model, text by rules for contact details and banned phrases.
-- **FR-PRF-081:** Clean edits go live at once. Suspicious edits wait for a moderator, and the previously approved version stays live. Name, date of birth and main-photo changes still follow re-verification (DEC-098, DEC-123).
+- **FR-PRF-081:** Clean edits go live at once. Suspicious edits wait for a moderator, and the previously approved version stays live. Name, gender and date of birth changes still follow re-verification, and a new main photo always waits for a moderator (DEC-098, DEC-123, DEC-194).
 - **AC-PRF-014:** Ali's approved profile gets a new photo that the image model flags. Then the photo is not shown to anyone until a moderator approves it, and the rest of his profile stays live.
 - **AC-PRF-015:** Ali fixes a typo in "About me" and the automatic checks find nothing. Then the edit goes live at once.
 - **AC-PRF-016:** A person living in a country that is not open tries to register. Then registration stops with a message that Ejaab is not available in their country yet.

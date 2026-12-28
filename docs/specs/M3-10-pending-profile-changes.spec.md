@@ -47,7 +47,7 @@ A changed name, gender, date of birth or main photo waits for a check. Until the
 
 ## Authorization behaviour
 
-The candidate, or `edit_profile` for a name and `upload_photos` for a main photo. Only the candidate can change gender and date of birth.
+The candidate, or `edit_profile` for a name and `upload_photos` for a main photo. Only the candidate can change gender and date of birth, or cancel a change that has one of them.
 
 ## Error behaviour
 
@@ -67,4 +67,4 @@ As in M3-02 and M3-05.
 | AC-1 to AC-10 | HTTP with the local database and a fake R2 server | `internal/profiles`, `internal/verification`, `internal/admin` |
 | Real use | Owner, with a phone and the dashboard | By hand |
 
-Decided by the owner on 2026-12-29: A moderator always looks at a new main photo of a live profile. A changed gender also needs an ID check, although DEC-098 names only the name and date of birth.
+Decided by the owner on 2026-12-29: A moderator always looks at a new main photo of a live profile. A changed gender also needs an ID check (DEC-194).

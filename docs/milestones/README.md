@@ -13,7 +13,7 @@ Launch the mobile apps in Pakistan with full trust, privacy and safety.
 
 | Milestone | Slices here | File |
 |---|---|---|
-| M1: Foundation and Access | 16 | [M1-foundation-and-access.md](M1-foundation-and-access.md) |
+| M1: Foundation and Access | 17 | [M1-foundation-and-access.md](M1-foundation-and-access.md) |
 | M2: Profiles and Representatives | 25 | [M2-profiles-and-representatives.md](M2-profiles-and-representatives.md) |
 | M3: Verification and Approval | 14 | [M3-verification-and-approval.md](M3-verification-and-approval.md) |
 | M4: Discovery and Matching | 14 | [M4-discovery-and-matching.md](M4-discovery-and-matching.md) |
@@ -63,7 +63,7 @@ Ideas that need legal review or proof first.
 |---|---|---|
 | M19: Future Ideas | 5 | [M19-future-ideas.md](M19-future-ideas.md) |
 
-Total here: 150 slices. Plans for P3 to P5 may change after launch.
+Total here: 151 slices. Plans for P3 to P5 may change after launch.
 
 ## How these files fit with the others
 

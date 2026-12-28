@@ -42,7 +42,7 @@ The owner approves a whole milestone at once. One session drafts all its specs, 
 
 ## You own the API contract
 
-The other apps are built in parallel from `openapi.yaml`, so:
+The other apps are built from `openapi.yaml`, each slice after the same slice has ✅ here, so:
 - Add a slice's endpoints to `openapi.yaml` **first**, right after the specs are approved, and tell the owner the contract is ready.
 - Don't change or remove a published endpoint without telling the owner which apps are affected.
 

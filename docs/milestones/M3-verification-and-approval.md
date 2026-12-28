@@ -48,13 +48,14 @@
 - Discoverable only when the account is `active`, verification `verified`, approval `approved` and visibility `discoverable` (DEC-011).
 - A representative's verification never replaces the candidate's.
 - Driving licences are accepted only from countries without a national ID card.
-- Only Super Admin, Admin and Verification Officer can view ID documents. Every view is logged.
+- Only Super Admin, Admin and Verification Officer can view ID documents. Moderators see the selfie, but never the ID (DEC-195). Every view is logged.
+- A moderator reviews a profile only after the identity is verified (DEC-195).
 - Clean edits go live at once. Suspicious ones wait for a moderator while the old version stays live.
 
 ## Acceptance criteria
 
-AC-ADM-001; AC-IDV-001 to 005; AC-PRF-010, 014, 015; AC-ROL-006; the ID-document part of AC-PRV-005.
+AC-ADM-001; AC-IDV-001, 004 and 005 (002 and 003 are done in M2-18); AC-PRF-010, 014, 015; AC-ROL-006; the ID-document part of AC-PRV-005.
 
 ## Open points
 
-- **M3-12** blocks invitations and messages that don't exist until M5 and M6. Suggestion: build one reusable check here and use it there.
+None. M3-12 builds one reusable check, and M5 and M6 use it (owner, 2026-12-29).

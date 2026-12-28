@@ -39,7 +39,7 @@ Web dashboard that manages both mobile apps (DEC-001). Decision references point
 | View audit log (`view_audit_log`) | ✓ | ✓ | — | — | — | — |
 | Manage admin users and roles | ✓ | — | — | — | — | — |
 
-The matrix is the approved starting configuration (DEC-133), based on DEC-103, DEC-104 and DEC-124; Super Admin can adjust permissions.
+The matrix is the approved starting configuration (DEC-133), based on DEC-103, DEC-104 and DEC-124; Super Admin can adjust permissions. "Approve/reject profiles" includes seeing the selfie (DEC-195).
 
 - **FR-ADM-001:** All admin users must use two-step login (DEC-105).
 - **FR-ADM-002:** No admin can log in as a user (DEC-105).
@@ -51,8 +51,9 @@ The matrix is the approved starting configuration (DEC-133), based on DEC-103, D
 - Queue counts: pending verifications, pending profile approvals, open reports, appeals.
 
 ### 3.2 Verification queue (DEC-096, DEC-097)
-- ID image, live selfie, entered name and DOB side by side.
-- Approve / reject with a reason from a standard list.
+- ID image, live selfie, main photo, entered name, gender and DOB side by side.
+- The officer types the document number (saved only as a fingerprint, DEC-080) and the expiry date (DEC-196).
+- Approve / reject with a reason from a standard list. Three reasons are final (DEC-197).
 - Re-verification requests marked separately (DEC-098).
 
 ### 3.3 Profile approval queue (DEC-011, DEC-073, DEC-120)
