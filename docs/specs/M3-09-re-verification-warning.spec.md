@@ -16,9 +16,10 @@ Before a change that must be checked again, the user is warned, and it is saved 
 - **AC-2:** Given he changes his name or gender, or chooses another main photo, then the same happens.
 - **AC-3 (AC-IDV-005):** Given he changes only his city, then there is no warning.
 - **AC-4:** Given he changes his name and city together without confirming, then neither is saved.
-- **AC-5:** Given he is not verified yet, then a change of name, gender or date of birth gives no warning. The main photo gives none until the profile is approved.
-- **AC-6:** Given Farhan is a verified representative, when he changes his own name, then he gets the warning too.
-- **AC-7:** Given Ali sends the name he already has, then there is no warning.
+- **AC-5:** Given he was never verified, then a change of name, gender or date of birth gives no warning. The main photo gives none until the profile is approved.
+- **AC-6:** Given his ID document has expired (M3-11), then the warnings are the same as for a verified person. (M3-11 is built later and tests this.)
+- **AC-7:** Given Farhan is a verified representative, when he changes his own name, then he gets the warning too.
+- **AC-8:** Given Ali sends the name he already has, then there is no warning.
 
 ## Affected modules
 
@@ -53,5 +54,5 @@ Nothing new.
 
 | Criterion | Test | Where |
 | --- | --- | --- |
-| AC-1 to AC-7 | HTTP with the local database | `internal/profiles`, `internal/accounts` |
+| AC-1 to AC-8 | HTTP with the local database | `internal/profiles`, `internal/accounts` |
 | Real use | Owner, from `ejaab-mobile` | By hand |

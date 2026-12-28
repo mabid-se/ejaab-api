@@ -84,7 +84,8 @@ Each slice adds its steps here.
 
 1. Before M3-06: install Docker with `docs/DOCKER_SETUP.md`.
 2. M3-02: add the secret `ID_FINGERPRINT_KEY` to `.env`. The slice adds it to `.env.example` with the steps. It must never change afterwards.
-3. Every slice: run `goose up` once, after the last slice.
+3. M3-06: add `IMAGE_MODEL_URL` to `.env`. The slice adds it to `.env.example`. Without it, new photos on live profiles wait for a moderator.
+4. Every slice: run `goose up` once, after the last slice.
 
 ## M2: built and merged
 

@@ -18,7 +18,7 @@ One check decides who may send invitations, messages and images, and see full pr
 - **AC-2:** Given Ali has any other status, also `pending` or `expired`, then he gets `403` and is told to verify.
 - **AC-3 (AC-ROL-008):** Given Ali is verified but Farhan is not, when Farhan acts for him, then Farhan gets `403` and is told to verify himself.
 - **AC-4:** Given Farhan is verified but Ali is not, then Farhan gets `403` and is told that Ali must verify first.
-- **AC-5:** Given Ali changes his name and it waits (M3-10), then he still passes.
+- **AC-5:** Given Ali changes his name and it waits (M3-10), then he still passes. (M3-10 is built later and tests this.)
 - **AC-6:** Given any of them opens their account, then the app sees who still has to verify.
 - **AC-7:** Given a status changes, then it counts from the next request.
 
@@ -55,6 +55,7 @@ Nothing new.
 
 | Criterion | Test | Where |
 | --- | --- | --- |
-| AC-1 to AC-5, AC-7 | The check in front of a small test endpoint, with every status | `internal/verification` |
+| AC-1 to AC-4, AC-7 | The check in front of a small test endpoint, with every status | `internal/verification` |
 | AC-6 | HTTP | `internal/accounts` |
+| AC-5 | HTTP, in M3-10 | `internal/verification` |
 | Real use | With the first invitation, in M5-01 | By hand |

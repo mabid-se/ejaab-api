@@ -31,7 +31,7 @@ On an approved profile, clean new photos and texts go live at once. Suspicious o
 
 - `GET /api/v1/profile` gets `textsInReview`: the waiting texts, such as `{ "aboutMe": "…" }`. It covers the three texts and `jobTitle`. The section itself shows what is live.
 - `Photo` gets `status`: `live` or `in_review`.
-- `GET /api/v1/profile/review` gets `rejectedEdits`: the last 10, as `{ "kind", "field", "reasons", "note", "decidedAt" }`.
+- `rejectedEdits` (M3-10) now also has photos and texts.
 - The queue of M3-04 gets the kinds `photo` and `text`. Such a review has the new photo or text, the selfie, and for a text also the live one. The decisions are the endpoints of M3-05.
 - Saving still answers `204`, so the apps read the section again to see if something waits.
 
@@ -39,6 +39,8 @@ On an approved profile, clean new photos and texts go live at once. Suspicious o
 
 - `profile_reviews` gets the photo ID, or the field and new text. `photos` gets a status, and existing photos are `live`.
 - The model is asked before the database transaction starts, so a slow model never blocks the profile.
+- The history has an edit when it is saved, not when it goes live, so the candidate hears at once what a representative changed (M2-21).
+- Edits are in the queue also when the identity has expired. Only a new profile waits for the identity check (AC-1 of M3-04).
 - M4 may only show photos with the status `live`.
 
 ## Authorization behaviour

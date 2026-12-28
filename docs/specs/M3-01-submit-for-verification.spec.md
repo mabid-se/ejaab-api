@@ -30,10 +30,11 @@ A finished profile is sent for review with one tap. That starts the identity che
 
 | Method and path | Request | Success |
 | --- | --- | --- |
-| `GET /api/v1/profile/review` | none | `200` `{ "identity": { "status" }, "profile": { "status" }, "canSubmit" }` |
+| `GET /api/v1/profile/review` | none | `200` `{ "identity": { "status", "inReview" }, "profile": { "status" }, "canSubmit" }` |
 | `POST /api/v1/profile/submit` | none | `204` |
 
 - Identity: `not_submitted`, `pending`, `verified`, `resubmission_required`, `rejected`, `expired`. Profile: `draft`, `pending`, `approved`, `rejected`.
+- `inReview` is true while an officer still has to decide. A verified person stays `verified` during a later check (M3-10, M3-11), so the app needs this to show it.
 - `canSubmit` is true when nothing is missing and there is something to send.
 - The history gets the action `profile_submitted`.
 

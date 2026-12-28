@@ -5025,10 +5025,15 @@ components:
       properties:
         identity:
           type: object
-          required: [status, reason, final, documentExpiresOn]
+          required: [status, inReview, reason, final, documentExpiresOn]
           properties:
             status:
               $ref: "#/components/schemas/IdentityStatus"
+            inReview:
+              description: >-
+                An officer still has to decide. A verified person stays verified during a
+                later check (M3-01)
+              type: boolean
             reason:
               description: Null unless the newest check was rejected
               nullable: true
@@ -5091,7 +5096,7 @@ components:
     RepresentativeIdentity:
       type: object
       required:
-        [document, hasFront, hasBack, hasSelfie, status, reason, final, canSubmit, documentExpiresOn, identityChange]
+        [document, hasFront, hasBack, hasSelfie, status, inReview, reason, final, canSubmit, documentExpiresOn, identityChange]
       properties:
         document:
           nullable: true
@@ -5105,6 +5110,9 @@ components:
           type: boolean
         status:
           $ref: "#/components/schemas/IdentityStatus"
+        inReview:
+          description: An officer still has to decide
+          type: boolean
         reason:
           description: Null unless the newest check was rejected
           nullable: true

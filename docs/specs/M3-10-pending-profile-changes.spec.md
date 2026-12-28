@@ -37,6 +37,8 @@ A changed name, gender, date of birth or main photo waits for a check. Until the
 - `GET /api/v1/profile/review` and `GET /api/v1/representative/identity` get `identityChange`: `null`, or `{ "status": "not_sent" or "in_review", "fields": ["lastName"], "firstName", "lastName" }`. It never holds the date of birth.
 - Submitting uses the endpoints of M3-01 and M3-08.
 - In the identity queue, a check gets `current` with the old name, gender and date of birth, or `null`.
+- `GET /api/v1/profile/review` gets `rejectedEdits`: the last 10, as `{ "kind", "field", "reasons", "note", "decidedAt" }`. Here only main photos (AC-8); M3-07 adds photos and texts.
+- Ali gets the notification `review_updated` after each decision.
 - `Photo` gets `waitingAsMain`. The profile queue gets the kind `main_photo`, with the new photo and the selfie.
 
 ## Data and transaction behaviour

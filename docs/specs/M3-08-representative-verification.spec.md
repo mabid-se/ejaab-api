@@ -32,7 +32,7 @@ A representative proves their own identity, which they need before invitations, 
 
 | Method and path | Request | Success |
 | --- | --- | --- |
-| `GET /api/v1/representative/identity` | none | `200` as `GET /api/v1/identity`, plus `status`, `reason`, `final`, `canSubmit` |
+| `GET /api/v1/representative/identity` | none | `200` as `GET /api/v1/identity`, plus `status`, `inReview`, `reason`, `final`, `canSubmit` |
 | `PUT /api/v1/representative/identity/document` | `{ "type", "country" }` | `204` |
 | `PUT /api/v1/representative/identity/images/{kind}` | The picture | `204` |
 | `POST /api/v1/representative/identity/submit` | none | `204` |
@@ -42,6 +42,7 @@ In the queue, `gender`, `dateOfBirth`, `candidateId` and `mainPhoto` are `null` 
 ## Data and transaction behaviour
 
 - `identity_files` and `identity_checks` can now belong to a candidate or a representative, always exactly one. `representatives` gets a `verification_status`.
+- In the audit log, the target is the representative's account ID.
 - The limit of 30 images a day counts for each person.
 
 ## Authorization behaviour
