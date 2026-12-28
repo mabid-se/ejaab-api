@@ -108,6 +108,7 @@ func TestEveryNotificationHasAFixedGeneralText(t *testing.T) {
 		"representative_waiting": {RepresentativeWaiting, "Someone is waiting for your confirmation."},
 		"access_changed":         {AccessChanged, "Your access to a profile has changed."},
 		"consent_reminder":       {ConsentReminder, "A profile you manage is still waiting for the candidate."},
+		"document_expiry":        {DocumentExpiry, "Please check your ID document in Ejaab."},
 	} {
 		Service{Pool: pool, ExpoURL: url}.Send(hafsa, c.notification)
 

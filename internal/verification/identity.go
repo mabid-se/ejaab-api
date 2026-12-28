@@ -48,15 +48,24 @@ type person struct {
 
 	// The changed name, gender or date of birth that is not live yet. It is nil without one.
 	change *db.GetIdentityChangeRow
+	// The ID document that was approved last. It is empty before the first approval.
+	document db.GetCurrentDocumentRow
 }
 
-// readPerson adds to a person whether a check is open, and the change that waits.
+// readPerson adds to a person whether a check is open, the approved document, and the
+// change that waits.
 func readPerson(ctx context.Context, queries *db.Queries, who person) (person, error) {
 	var err error
 	who.inReview, err = queries.HasPendingCheck(ctx, db.HasPendingCheckParams{
 		CandidateID: who.candidateID, RepresentativeID: who.representativeID,
 	})
 	if err != nil {
+		return who, err
+	}
+	who.document, err = queries.GetCurrentDocument(ctx, db.GetCurrentDocumentParams{
+		CandidateID: who.candidateID, RepresentativeID: who.representativeID,
+	})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return who, err
 	}
 	change, err := queries.GetIdentityChange(ctx, db.GetIdentityChangeParams{
@@ -297,12 +306,13 @@ func filesForNewImage(ctx context.Context, queries *db.Queries, who person, kind
 
 // checkNewID returns an error if someone can't send another document or image,
 // because an officer is checking them now, or has verified them or rejected them for good.
-// A verified person can send one with a changed name, gender or date of birth.
+// A verified person can send one with a changed name, gender or date of birth, or when the
+// approved document expires soon.
 func checkNewID(who person) error {
 	switch {
 	case who.inReview:
 		return profiles.ErrInReview
-	case who.status == "verified" && who.change == nil:
+	case who.status == "verified" && who.change == nil && !who.document.CanRenew:
 		return errAlreadyVerified
 	case who.status == "rejected":
 		return errRejectedForGood

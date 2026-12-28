@@ -165,8 +165,9 @@ func main() {
 	// The scheduled jobs run next to the server, in the same program.
 	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
 	go jobs.Runner{Pool: pool, Email: login.Email, Now: time.Now, Jobs: []jobs.Job{
-		// Every day at 05:00 UTC, which is 10:00 in Pakistan.
+		// Both every day at 05:00 UTC, which is 10:00 in Pakistan.
 		{Name: "consent_reminder", Every: 24 * time.Hour, At: 5 * time.Hour, Run: accounts.RemindRepresentatives(notifier)},
+		{Name: "document_expiry", Every: 24 * time.Hour, At: 5 * time.Hour, Run: verification.CheckDocumentExpiry(notifier)},
 	}}.Start(context.Background())
 
 	log.Printf("API running on http://localhost:%s", cfg.Port)

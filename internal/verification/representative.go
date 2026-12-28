@@ -44,6 +44,7 @@ func GetOwnIdentity(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Requ
 		answer["inReview"] = newest.Status == "pending"
 		answer["reason"] = newest.RejectReason
 		answer["final"] = RejectReasons[newest.RejectReason.String]
+		answer["documentExpiresOn"] = own.document.ExpiresOn
 		answer["identityChange"] = describeChange(own)
 		answer["canSubmit"] = checkOwnSubmission(own, hasName, files) == nil
 		httpx.WriteJSON(w, http.StatusOK, answer)
@@ -96,12 +97,12 @@ func checkOwnSubmission(own person, hasName bool, files db.IdentityFile) error {
 	switch {
 	case own.status == "rejected":
 		return errRejectedForGood
-	case !needsIdentityCheck(own):
+	case !needsIdentityCheck(own, files) && !waitsForNewDocument(own):
 		return errNothingToSubmit
 	case !hasName:
 		return accounts.ErrNoOwnName
 	}
-	if missing := missingFiles(files); len(missing) > 0 {
+	if missing := missingFiles(own, files); len(missing) > 0 {
 		return missing
 	}
 	return nil

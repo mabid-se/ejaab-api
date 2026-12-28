@@ -144,6 +144,21 @@ type Consent struct {
 	CreatedAt        pgtype.Timestamptz
 }
 
+type CurrentDocument struct {
+	CheckID            pgtype.UUID
+	CandidateID        pgtype.UUID
+	RepresentativeID   pgtype.UUID
+	AccountID          pgtype.UUID
+	VerificationStatus string
+	FrontFile          pgtype.UUID
+	ExpiresOn          pgtype.Date
+	ExpiryRemindedAt   pgtype.Timestamptz
+	ExpiryNotifiedAt   pgtype.Timestamptz
+	HasExpired         any
+	InReview           any
+	NewOneWaits        any
+}
+
 type DiscoverableCandidate struct {
 	ID pgtype.UUID
 }
@@ -185,6 +200,8 @@ type IdentityCheck struct {
 	ExpiresOn         pgtype.Date
 	NumberFingerprint []byte
 	RepresentativeID  pgtype.UUID
+	ExpiryRemindedAt  pgtype.Timestamptz
+	ExpiryNotifiedAt  pgtype.Timestamptz
 }
 
 type IdentityFile struct {

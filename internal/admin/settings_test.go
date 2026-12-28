@@ -52,9 +52,10 @@ func TestAnAdminSeesEachSettingWithItsLastChange(t *testing.T) {
 
 	expectJSON(t, a.call("GET", settingsURL, "Bearer "+token), http.StatusOK,
 		`{"data":[{"key":"consent_reminder_days","value":"14","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"document_reminder_days","value":"30","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_mandatory_preferences","value":"5","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_photos","value":"16","updatedAt":"2026-12-01T09:30:00Z"},`+
-			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":4,"total":4}}`)
+			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":5,"total":5}}`)
 }
 
 func TestACountryThatAnAdminOpensCanBeChosenAtOnce(t *testing.T) {
@@ -139,6 +140,11 @@ func TestAnAdminChangesThePhotoLimit(t *testing.T) {
 func TestAnAdminChangesTheDaysBeforeAConsentReminder(t *testing.T) {
 	t.Parallel()
 	expectAWholeNumber(t, "consent_reminder_days", "14", 90)
+}
+
+func TestAnAdminChangesTheDaysBeforeADocumentReminder(t *testing.T) {
+	t.Parallel()
+	expectAWholeNumber(t, "document_reminder_days", "30", 90)
 }
 
 // expectAWholeNumber checks a setting that holds a number from 1 to highest: what it is

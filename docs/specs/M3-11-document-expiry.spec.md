@@ -1,6 +1,6 @@
 # M3-11: Document expiry
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -64,3 +64,23 @@ Log how many documents expired and how many people were reminded. Never log who.
 | Real use | Owner approves a made-up ID that expires tomorrow | By hand |
 
 Decided by the owner on 2026-12-29: The profile is hidden when the ID expires, unless a new one already waits for an officer.
+
+Decided while building:
+
+- A new document means a new front image. A changed name that waits with the old document does not keep the person `verified`. After the reminder, a changed name needs a new front image too.
+- While an officer checks something, nobody is reminded, because they can't send anything. They are reminded after the decision.
+- A corrected profile can be sent without the new document, which may not be needed for weeks.
+- If the officer rejects the new document after the old one expired, the person is `expired` at once. The next run also sends them `document_expiry`, once, unless a new document waits again.
+- A changed name that comes with a new document has the kind `change`, so the officer sees the old name.
+- The job expires everyone first, and then sends for at most 3 minutes. The rest is sent the next day. A profile is hidden at the first run after the last day, so up to 5 hours into the next day (UTC).
+
+Results (2026-12-29):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-3, AC-7 to AC-9 | The job was empty, and the answers had no `documentExpiresOn` | pass |
+| AC-4 | The kind was `first` | pass |
+| AC-5 | The status stayed `verified` after the old document had expired | pass |
+| AC-6 | The answer had no `documentExpiresOn` | pass |
+| Migration | Up, down and up again on a local database | pass |
+| Real use | Owner, with a made-up ID that expires tomorrow | not yet run |

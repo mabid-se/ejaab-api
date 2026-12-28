@@ -78,7 +78,9 @@ func (q *Queries) GetApprovedFiles(ctx context.Context, arg GetApprovedFilesPara
 }
 
 const getIdentityCheck = `-- name: GetIdentityCheck :one
-SELECT checks.id, checks.candidate_id, checks.status, checks.first_name, checks.last_name, checks.gender, checks.date_of_birth, checks.document_type, checks.document_country, checks.front_file, checks.back_file, checks.selfie_file, checks.created_at, checks.reject_reason, checks.decided_by, checks.decided_at, checks.expires_on, checks.number_fingerprint, checks.representative_id, photos.id AS main_photo, (changes.id IS NOT NULL)::boolean AS is_change,
+SELECT checks.id, checks.candidate_id, checks.status, checks.first_name, checks.last_name, checks.gender, checks.date_of_birth, checks.document_type, checks.document_country, checks.front_file, checks.back_file, checks.selfie_file, checks.created_at, checks.reject_reason, checks.decided_by, checks.decided_at, checks.expires_on, checks.number_fingerprint, checks.representative_id, checks.expiry_reminded_at, checks.expiry_notified_at, photos.id AS main_photo, (changes.id IS NOT NULL)::boolean AS is_change,
+    EXISTS (SELECT 1 FROM identity_checks AS approved WHERE approved.status = 'approved' AND (
+        approved.candidate_id = checks.candidate_id OR approved.representative_id = checks.representative_id)) AS is_renewal,
     coalesce(candidates.first_name, representatives.first_name) AS live_first_name,
     coalesce(candidates.last_name, representatives.last_name) AS live_last_name,
     candidates.gender AS live_gender, candidates.date_of_birth AS live_date_of_birth
@@ -97,6 +99,7 @@ type GetIdentityCheckRow struct {
 	IdentityCheck   IdentityCheck
 	MainPhoto       pgtype.UUID
 	IsChange        bool
+	IsRenewal       bool
 	LiveFirstName   string
 	LiveLastName    pgtype.Text
 	LiveGender      pgtype.Text
@@ -128,8 +131,11 @@ func (q *Queries) GetIdentityCheck(ctx context.Context, id pgtype.UUID) (GetIden
 		&i.IdentityCheck.ExpiresOn,
 		&i.IdentityCheck.NumberFingerprint,
 		&i.IdentityCheck.RepresentativeID,
+		&i.IdentityCheck.ExpiryRemindedAt,
+		&i.IdentityCheck.ExpiryNotifiedAt,
 		&i.MainPhoto,
 		&i.IsChange,
+		&i.IsRenewal,
 		&i.LiveFirstName,
 		&i.LiveLastName,
 		&i.LiveGender,
@@ -139,14 +145,18 @@ func (q *Queries) GetIdentityCheck(ctx context.Context, id pgtype.UUID) (GetIden
 }
 
 const getIdentityStatus = `-- name: GetIdentityStatus :one
-SELECT coalesce(candidates.verification_status, representatives.verification_status)::text
+SELECT (CASE WHEN documents.has_expired AND documents.verification_status = 'verified' THEN 'expired'
+    ELSE coalesce(candidates.verification_status, representatives.verification_status) END)::text
 FROM identity_checks AS checks
 LEFT JOIN candidates ON candidates.id = checks.candidate_id
 LEFT JOIN representatives ON representatives.account_id = checks.representative_id
+LEFT JOIN current_documents AS documents
+    ON documents.candidate_id = checks.candidate_id OR documents.representative_id = checks.representative_id
 WHERE checks.id = $1
 `
 
-// The status of the person of a check, before the decision.
+// The status of the person of a check, before the decision. They stay verified while a new
+// document waits, also when the old one expires meanwhile, so that is corrected here.
 func (q *Queries) GetIdentityStatus(ctx context.Context, id pgtype.UUID) (string, error) {
 	row := q.db.QueryRow(ctx, getIdentityStatus, id)
 	var column_1 string
@@ -182,6 +192,8 @@ func (q *Queries) IsDocumentUsed(ctx context.Context, arg IsDocumentUsedParams) 
 const listIdentityChecks = `-- name: ListIdentityChecks :many
 SELECT checks.id, (checks.representative_id IS NOT NULL)::boolean AS is_representative,
     (changes.id IS NOT NULL)::boolean AS is_change,
+    EXISTS (SELECT 1 FROM identity_checks AS approved WHERE approved.status = 'approved' AND (
+        approved.candidate_id = checks.candidate_id OR approved.representative_id = checks.representative_id)) AS is_renewal,
     checks.first_name, checks.last_name, checks.created_at
 FROM identity_checks AS checks
 LEFT JOIN candidates ON candidates.id = checks.candidate_id
@@ -202,6 +214,7 @@ type ListIdentityChecksRow struct {
 	ID               pgtype.UUID
 	IsRepresentative bool
 	IsChange         bool
+	IsRenewal        bool
 	FirstName        string
 	LastName         pgtype.Text
 	CreatedAt        pgtype.Timestamptz
@@ -209,6 +222,7 @@ type ListIdentityChecksRow struct {
 
 // Whoever waits longest is first. Deleted people are left out, as in the count. A check
 // belongs to a candidate or a representative, and coalesce takes the ID that is there.
+// Without a change, someone who was approved before can only send a new document.
 func (q *Queries) ListIdentityChecks(ctx context.Context, arg ListIdentityChecksParams) ([]ListIdentityChecksRow, error) {
 	rows, err := q.db.Query(ctx, listIdentityChecks, arg.PageSize, arg.Skip)
 	if err != nil {
@@ -222,6 +236,7 @@ func (q *Queries) ListIdentityChecks(ctx context.Context, arg ListIdentityChecks
 			&i.ID,
 			&i.IsRepresentative,
 			&i.IsChange,
+			&i.IsRenewal,
 			&i.FirstName,
 			&i.LastName,
 			&i.CreatedAt,
@@ -248,7 +263,7 @@ func (q *Queries) LockFingerprint(ctx context.Context, numberFingerprint []byte)
 }
 
 const lockIdentityCheck = `-- name: LockIdentityCheck :one
-SELECT checks.id, checks.candidate_id, checks.status, checks.first_name, checks.last_name, checks.gender, checks.date_of_birth, checks.document_type, checks.document_country, checks.front_file, checks.back_file, checks.selfie_file, checks.created_at, checks.reject_reason, checks.decided_by, checks.decided_at, checks.expires_on, checks.number_fingerprint, checks.representative_id FROM identity_checks AS checks
+SELECT checks.id, checks.candidate_id, checks.status, checks.first_name, checks.last_name, checks.gender, checks.date_of_birth, checks.document_type, checks.document_country, checks.front_file, checks.back_file, checks.selfie_file, checks.created_at, checks.reject_reason, checks.decided_by, checks.decided_at, checks.expires_on, checks.number_fingerprint, checks.representative_id, checks.expiry_reminded_at, checks.expiry_notified_at FROM identity_checks AS checks
 LEFT JOIN candidates ON candidates.id = checks.candidate_id
 JOIN accounts ON accounts.id = coalesce(candidates.account_id, checks.representative_id) AND accounts.deleted_at IS NULL
 WHERE checks.id = $1 AND candidates.deleted_at IS NULL
@@ -280,6 +295,8 @@ func (q *Queries) LockIdentityCheck(ctx context.Context, id pgtype.UUID) (Identi
 		&i.ExpiresOn,
 		&i.NumberFingerprint,
 		&i.RepresentativeID,
+		&i.ExpiryRemindedAt,
+		&i.ExpiryNotifiedAt,
 	)
 	return i, err
 }

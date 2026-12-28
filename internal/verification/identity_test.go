@@ -15,6 +15,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/accounts"
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
@@ -43,10 +44,11 @@ const (
 
 // app is this part of the API with its own database and file storage.
 type app struct {
-	handler http.Handler
-	pool    *pgxpool.Pool
-	r2      *testr2.Fake
-	notices testnotify.Fake
+	handler  http.Handler
+	pool     *pgxpool.Pool
+	r2       *testr2.Fake
+	notifier notify.Service
+	notices  testnotify.Fake
 }
 
 func newApp(t *testing.T) *app {
@@ -77,7 +79,7 @@ func newAppWith(t *testing.T, r2 *testr2.Fake, bucket storage.Bucket) *app {
 	mux.HandleFunc("DELETE /api/v1/profile/identity-change", login.ForUser(CancelChange(notifier)))
 	mux.HandleFunc("DELETE /api/v1/representative/identity-change", login.ForUser(CancelOwnChange(pool)))
 	mux.HandleFunc("GET "+verifiedOnlyURL, login.ForUser(Required(pool, verifiedOnly)))
-	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2, notices: notices}
+	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2, notifier: notifier, notices: notices}
 }
 
 // query runs SQL that returns one text.

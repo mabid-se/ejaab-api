@@ -55,7 +55,7 @@ func (s service) listIdentityChecks(w http.ResponseWriter, r *http.Request, _ db
 	list := []map[string]any{}
 	for _, row := range rows {
 		list = append(list, map[string]any{
-			"id": row.ID, "kind": checkKind(row.IsRepresentative, row.IsChange), "submittedAt": row.CreatedAt.Time.UTC(),
+			"id": row.ID, "kind": checkKind(row.IsRepresentative, row.IsChange, row.IsRenewal), "submittedAt": row.CreatedAt.Time.UTC(),
 			"name": strings.TrimSpace(row.FirstName + " " + row.LastName.String),
 		})
 	}
@@ -65,9 +65,12 @@ func (s service) listIdentityChecks(w http.ResponseWriter, r *http.Request, _ db
 }
 
 // checkKind says whose check it is, as in openapi.yaml.
-func checkKind(isRepresentative, isChange bool) string {
+func checkKind(isRepresentative, isChange, isRenewal bool) string {
 	if isChange {
 		return "change"
+	}
+	if isRenewal {
+		return "expiry"
 	}
 	if isRepresentative {
 		return "representative"
@@ -138,7 +141,7 @@ func (s service) getIdentityCheck(w http.ResponseWriter, r *http.Request, caller
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
-		"id": check.ID, "kind": checkKind(check.RepresentativeID.Valid, row.IsChange), "submittedAt": check.CreatedAt.Time.UTC(),
+		"id": check.ID, "kind": checkKind(check.RepresentativeID.Valid, row.IsChange, row.IsRenewal), "submittedAt": check.CreatedAt.Time.UTC(),
 		"candidateId": check.CandidateID, "representativeId": check.RepresentativeID,
 		"document": map[string]any{"type": check.DocumentType, "country": check.DocumentCountry},
 		"images":   images, "firstName": check.FirstName, "lastName": check.LastName,

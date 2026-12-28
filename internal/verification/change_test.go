@@ -48,7 +48,7 @@ func (a *app) basicsWith(t *testing.T, last string) string {
 func (a *app) expectChange(t *testing.T, token, canSubmit, inReview, reason, change string) {
 	t.Helper()
 	expect(t, a.send("GET", reviewURL, token, ""), http.StatusOK, `{"canSubmit":`+canSubmit+
-		`,"discoverable":true,"identity":{"final":false,"inReview":`+inReview+`,"reason":`+reason+
+		`,"discoverable":true,"identity":{"documentExpiresOn":null,"final":false,"inReview":`+inReview+`,"reason":`+reason+
 		`,"status":"verified"},"identityChange":`+change+`,`+approvedProfile)
 }
 
@@ -225,6 +225,6 @@ func TestTheLastTenRejectedMainPhotosAreShown(t *testing.T) {
 		want += `,{"decidedAt":"2026-12-` + day + `T10:00:00Z","field":null,"kind":"main_photo","note":"` + n + `","reasons":["photo_not_you"]}`
 	}
 	expect(t, a.send("GET", reviewURL, ali, ""), http.StatusOK,
-		`{"canSubmit":false,"discoverable":true,"identity":{"final":false,"inReview":false,"reason":null,"status":"verified"},`+
+		`{"canSubmit":false,"discoverable":true,"identity":{"documentExpiresOn":null,"final":false,"inReview":false,"reason":null,"status":"verified"},`+
 			`"identityChange":null,"profile":{"note":null,"reasons":[],"status":"approved"},"rejectedEdits":[`+want[1:]+`]}`)
 }

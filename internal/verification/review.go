@@ -80,6 +80,7 @@ func GetReview(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, 
 			"identity": map[string]any{
 				"status": profile.Candidate.VerificationStatus, "inReview": who.inReview,
 				"reason": newest.RejectReason, "final": RejectReasons[newest.RejectReason.String],
+				"documentExpiresOn": who.document.ExpiresOn,
 			},
 			"profile": map[string]any{
 				"status": profile.Candidate.ApprovalStatus, "reasons": review.RejectReasons, "note": review.Note,
@@ -114,7 +115,7 @@ func Submit(notifier notify.Service) func(w http.ResponseWriter, r *http.Request
 			if err := checkSubmission(profile, who, files); err != nil {
 				return profiles.Change{}, err
 			}
-			return profiles.Change{Action: "profile_submitted"}, startReviews(ctx, queries, candidate, who)
+			return profiles.Change{Action: "profile_submitted"}, startReviews(ctx, queries, candidate, who, files)
 		})
 		writeSubmitted(w, r, notifier.Pool, accountID, err)
 	}
@@ -151,8 +152,18 @@ func readRejectedEdits(ctx context.Context, queries *db.Queries, candidateID pgt
 }
 
 // needsIdentityCheck says whether submitting sends the identity to an officer.
-func needsIdentityCheck(who person) bool {
-	return who.status == "not_submitted" || who.status == "resubmission_required" || who.change != nil && !who.inReview
+func needsIdentityCheck(who person, files db.IdentityFile) bool {
+	return who.status == "not_submitted" || who.status == "resubmission_required" || who.change != nil && !who.inReview ||
+		waitsForNewDocument(who) && hasNewFront(who, files)
+}
+
+// waitsForNewDocument says whether the approved document has expired, or expires so soon
+// that a new one can be sent.
+func waitsForNewDocument(who person) bool { return who.document.CanRenew && !who.inReview }
+
+// hasNewFront says whether the front is another image than the one of the approved document.
+func hasNewFront(who person, files db.IdentityFile) bool {
+	return files.FrontFile.Valid && files.FrontFile != who.document.FrontFile
 }
 
 // needsProfileReview says whether submitting sends the profile to a moderator.
@@ -162,8 +173,8 @@ func needsProfileReview(candidate db.Candidate) bool {
 
 // startReviews starts only the reviews that are needed, so a profile that already waits
 // for a moderator keeps its place when the identity is sent again.
-func startReviews(ctx context.Context, queries *db.Queries, candidate db.Candidate, who person) error {
-	if needsIdentityCheck(who) {
+func startReviews(ctx context.Context, queries *db.Queries, candidate db.Candidate, who person, files db.IdentityFile) error {
+	if needsIdentityCheck(who, files) {
 		if err := queries.AddIdentityCheck(ctx, candidate.ID); err != nil {
 			return err
 		}
@@ -188,10 +199,15 @@ func checkSubmission(profile db.GetProfileRow, who person, files db.IdentityFile
 	if candidate.VerificationStatus == "rejected" {
 		return errRejectedForGood
 	}
-	if !needsIdentityCheck(who) && !needsProfileReview(candidate) {
+	identity, review := needsIdentityCheck(who, files), needsProfileReview(candidate)
+	if !identity && !review && !waitsForNewDocument(who) {
 		return errNothingToSubmit
 	}
-	missing := append(missingThings(profiles.Missing(profile)), missingFiles(files)...)
+	missing := missingThings(profiles.Missing(profile))
+	// A profile alone can be sent without a new document, which may not be needed for weeks.
+	if identity || !review {
+		missing = append(missing, missingFiles(who, files)...)
+	}
 	if !candidate.AccountID.Valid { // a draft: the candidate has not agreed to it
 		missing = append(missing, "consent")
 	}
@@ -201,13 +217,14 @@ func checkSubmission(profile db.GetProfileRow, who person, files db.IdentityFile
 	return nil
 }
 
-// missingFiles names what is still needed of the ID and the selfie.
-func missingFiles(files db.IdentityFile) missingThings {
+// missingFiles names what is still needed of the ID and the selfie. When the approved
+// document expires, its front is not enough.
+func missingFiles(who person, files db.IdentityFile) missingThings {
 	var missing missingThings
 	if !files.DocumentType.Valid {
 		missing = append(missing, "document")
 	}
-	if !files.FrontFile.Valid {
+	if !files.FrontFile.Valid || who.document.CanRenew && !hasNewFront(who, files) {
 		missing = append(missing, "front")
 	}
 	// Only a passport has no back. Without a document we don't know yet.
