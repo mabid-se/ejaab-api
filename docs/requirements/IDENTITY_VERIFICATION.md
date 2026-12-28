@@ -32,12 +32,14 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 
 - **FR-IDV-020:** The document must be valid (not expired) and show a clear face photo and date of birth.
 
-## 4. Re-verification (DEC-098)
+## 4. Re-verification (DEC-098, DEC-194, DEC-196)
 
-- **FR-IDV-030:** Re-verification is required only when: the name or date of birth changes; the main photo appears to be a different person; or the ID document expires.
+- **FR-IDV-030:** Re-verification is required only when: the name, gender or date of birth changes; the main photo appears to be a different person; or the ID document expires.
 - **FR-IDV-031:** There is no periodic re-verification.
 - **FR-IDV-032:** Before saving a change that triggers re-verification, the app warns the user that verification will be required again and asks for confirmation.
 - **FR-IDV-033 (DEC-123):** The change is saved as pending; the profile stays live with the previously verified information until the change is approved.
+- **FR-IDV-034 (DEC-196):** The user is reminded 30 days before the ID document expires (admin-configurable). On expiry the profile is hidden until a new document is verified, unless one already waits for an officer.
+- **FR-IDV-035 (DEC-197):** Under 18, a fake document and an ID already used by another candidate profile are final rejections. After any other rejection the user can send again.
 
 ## 5. Representatives (DEC-049, DEC-099)
 

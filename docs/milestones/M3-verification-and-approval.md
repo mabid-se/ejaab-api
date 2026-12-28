@@ -21,8 +21,6 @@
 
 - M3-04 Profile approval queue: photo-face check, free-text rules, policy checks. _(also in `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120]
 - M3-05 Approve or reject profile: Approve / reject with reason; profile becomes discoverable only when both verification and approval pass. _(also in `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120]
-- M3-06 Image model container: Image-model container and API call, moved from M6 (DEC-155, DEC-163). [F3.2: DEC-011, DEC-073, DEC-120]
-- M3-07 Automatic edit checks: Automatic checks on photo and free-text edits after approval; suspicious edits wait for a moderator (DEC-177). _(also in `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120] **Needs M3-06.**
 
 **3. Limits**
 
@@ -31,14 +29,19 @@
 
 **4. Re-verification**
 
-- M3-09 Re-verification warning: Warning before saving name, DOB or main-photo changes. _(also in `ejaab-mobile`)_ [F3.4: DEC-098, DEC-123]
 - M3-10 Pending profile changes: Pending-change handling; old verified data stays live. _(also in `ejaab-mobile`, `ejaab-admin`)_ [F3.4: DEC-098, DEC-123]
-- M3-11 Document expiry: Document expiry trigger. [F3.4: DEC-098, DEC-123]
+- M3-09 Re-verification warning: Warning before saving name, gender, DOB or main-photo changes (DEC-194). **Built in the same session as M3-10.** _(also in `ejaab-mobile`)_ [F3.4: DEC-098, DEC-123]
+- M3-11 Document expiry: Reminder before the ID document expires, and a new check when it does (DEC-196). _(also in `ejaab-mobile`)_ [F3.4: DEC-098, DEC-123]
 
 **5. Admin overview**
 
 - M3-13 Admin home page: Admin home page with queue counts; reports and appeals are added in M7. _(also in `ejaab-admin`)_ [F3.6: DEC-103]
 - M3-14 User lookup: User and representative lookup. _(also in `ejaab-admin`)_ [F3.6: DEC-103]
+
+**6. Image model and edit checks**
+
+- M3-06 Image model container: Image-model container and API call, moved from M6 (DEC-155, DEC-163). **Needs Docker.** [F3.2: DEC-011, DEC-073, DEC-120]
+- M3-07 Automatic edit checks: Automatic checks on photo and free-text edits after approval; suspicious edits wait for a moderator (DEC-177). _(also in `ejaab-mobile`, `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120] **Needs M3-06.**
 
 ## Main rules
 

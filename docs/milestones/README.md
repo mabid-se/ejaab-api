@@ -77,4 +77,4 @@ Total here: 150 slices. Plans for P3 to P5 may change after launch.
 
 ## Which repository goes first
 
-The API leads, one slice at a time: approve the spec, publish the endpoints in `openapi.yaml`, tell the owner, then build. The apps can start as soon as the contract is published.
+The API leads, one slice at a time: approve the spec, publish the endpoints in `openapi.yaml`, tell the owner, then build. The apps start a slice when the same slice has ✅ here (owner, 2026-12-29).

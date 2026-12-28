@@ -56,7 +56,9 @@ The matrix is the approved starting configuration (DEC-133), based on DEC-103, D
 - Re-verification requests marked separately (DEC-098).
 
 ### 3.3 Profile approval queue (DEC-011, DEC-073, DEC-120)
-- Photo-face check against the selfie.
+- Only profiles whose identity is verified (DEC-195).
+- Photo-face check against the selfie. Moderators never see the ID, and every view is logged (DEC-195).
+- New main photos of approved profiles, marked separately (DEC-194).
 - Free-text review: contact details, caste/complexion demands.
 - Edits held by automatic checks after approval, marked separately (DEC-177).
 - Approve / reject with reason.
@@ -80,6 +82,7 @@ The matrix is the approved starting configuration (DEC-133), based on DEC-103, D
 - Daily invitation limits (free / premium) (DEC-055).
 - Invitation expiry and reminder periods (DEC-056, DEC-066).
 - Consent reminder period (DEC-048).
+- Days before an ID document expires when the user is reminded (DEC-196).
 - Open markets: countries whose residents can register (DEC-174).
 - Restriction and suspension lengths (DEC-079).
 - Recommendation count and minimum score (DEC-100, DEC-121).

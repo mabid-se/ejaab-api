@@ -68,6 +68,16 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 12. M3-06 Image model container (**needs Docker on the owner's computer**)
 13. M3-07 Automatic edit checks
 
+No slice here waits for another project. The apps wait for these slices:
+
+| Slice here | `ejaab-mobile` | `ejaab-admin` |
+| --- | --- | --- |
+| M3-01, M3-03, M3-12 | the same slice | |
+| M3-02, M3-04, M3-05, M3-13, M3-14 | | the same slice |
+| M3-08, M3-10, M3-07 | the same slice | the same slice |
+| M3-09, M3-11 | the same slice | |
+| M3-06 | | |
+
 ## Owner steps before merging M3
 
 Each slice adds its steps here.
@@ -75,7 +85,6 @@ Each slice adds its steps here.
 1. Before M3-06: install Docker with `docs/DOCKER_SETUP.md`.
 2. M3-02: add the secret `ID_FINGERPRINT_KEY` to `.env`. The slice adds it to `.env.example` with the steps. It must never change afterwards.
 3. Every slice: run `goose up` once, after the last slice.
-4. In `ejaab-requirements`, add to the masters: a changed gender also needs an ID check (DEC-098), moderators may see the selfie (DEC-104), and the new setting `document_reminder_days` (`ADMIN_DASHBOARD.md` §3.7).
 
 ## M2: built and merged
 
