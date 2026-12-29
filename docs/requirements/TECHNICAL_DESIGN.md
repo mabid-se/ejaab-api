@@ -116,9 +116,10 @@ Plain-language list of the main tables. Exact columns are written as SQL migrati
 | `preferences` | Partner preferences with level: mandatory / preferred / none | DEC-006 |
 | `option_lists` | Admin-editable lists (education, profession…) | DEC-122 |
 | `photos` | Profile photos, album/photo privacy, blur setting, R2 key | DEC-013, DEC-086 |
-| `verifications` | ID document + selfie submissions, status, reviewer | DEC-096 |
-| `profile_approvals` | Approval reviews, status, reasons | DEC-011 |
-| `pending_changes` | Identity changes awaiting re-verification | DEC-123 |
+| `identity_files` | The ID and selfie images a person has sent, by file name in R2 | DEC-096 |
+| `identity_checks` | Submissions to the Verification Officer, for candidates and representatives: what was sent, status, reviewer | DEC-096 |
+| `profile_reviews` | What a moderator must look at: new profiles, and edits after approval; status, reasons | DEC-011, DEC-177 |
+| `identity_changes` | A new name, gender or date of birth awaiting re-verification | DEC-123, DEC-194 |
 | `invitations` | Sender, receiver, note, status, dates | DEC-056 to DEC-058 |
 | `relationship_events` | Blocks, hides, rejections, ended connections, Not interested | DEC-065 |
 | `conversations` / `messages` | Chats and messages, edit history, archive flags | DEC-074, DEC-075 |

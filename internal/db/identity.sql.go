@@ -12,11 +12,19 @@ import (
 )
 
 const getIdentityFiles = `-- name: GetIdentityFiles :one
-SELECT candidate_id, document_type, document_country, front_file, back_file, selfie_file, sent_at, created_at FROM identity_files WHERE candidate_id = $1
+
+SELECT candidate_id, document_type, document_country, front_file, back_file, selfie_file, sent_at, created_at, id, representative_id FROM identity_files WHERE candidate_id = $1 OR representative_id = $2
 `
 
-func (q *Queries) GetIdentityFiles(ctx context.Context, candidateID pgtype.UUID) (IdentityFile, error) {
-	row := q.db.QueryRow(ctx, getIdentityFiles, candidateID)
+type GetIdentityFilesParams struct {
+	CandidateID      pgtype.UUID
+	RepresentativeID pgtype.UUID
+}
+
+// The queries about files and checks work for a candidate or a representative. The ID of
+// the other one is then empty, and comparing with an empty value never matches.
+func (q *Queries) GetIdentityFiles(ctx context.Context, arg GetIdentityFilesParams) (IdentityFile, error) {
+	row := q.db.QueryRow(ctx, getIdentityFiles, arg.CandidateID, arg.RepresentativeID)
 	var i IdentityFile
 	err := row.Scan(
 		&i.CandidateID,
@@ -27,33 +35,58 @@ func (q *Queries) GetIdentityFiles(ctx context.Context, candidateID pgtype.UUID)
 		&i.SelfieFile,
 		&i.SentAt,
 		&i.CreatedAt,
+		&i.ID,
+		&i.RepresentativeID,
 	)
+	return i, err
+}
+
+const getOwnVerification = `-- name: GetOwnVerification :one
+SELECT accounts.type, (representatives.account_id IS NOT NULL)::boolean AS has_name,
+    coalesce(representatives.verification_status, 'not_submitted')::text AS verification_status
+FROM accounts LEFT JOIN representatives ON representatives.account_id = accounts.id
+WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
+`
+
+type GetOwnVerificationRow struct {
+	Type               pgtype.Text
+	HasName            bool
+	VerificationStatus string
+}
+
+// The state of a representative. Without a saved name there is no row in representatives.
+func (q *Queries) GetOwnVerification(ctx context.Context, id pgtype.UUID) (GetOwnVerificationRow, error) {
+	row := q.db.QueryRow(ctx, getOwnVerification, id)
+	var i GetOwnVerificationRow
+	err := row.Scan(&i.Type, &i.HasName, &i.VerificationStatus)
 	return i, err
 }
 
 const saveIdentityFiles = `-- name: SaveIdentityFiles :exec
 INSERT INTO identity_files (
-    candidate_id, document_type, document_country, front_file, back_file, selfie_file, sent_at
-) VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT (candidate_id) DO UPDATE
+    candidate_id, representative_id, document_type, document_country, front_file, back_file, selfie_file, sent_at
+) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (candidate_id, representative_id) DO UPDATE
 SET document_type = excluded.document_type, document_country = excluded.document_country,
     front_file = excluded.front_file, back_file = excluded.back_file, selfie_file = excluded.selfie_file,
     sent_at = excluded.sent_at
 `
 
 type SaveIdentityFilesParams struct {
-	CandidateID     pgtype.UUID
-	DocumentType    pgtype.Text
-	DocumentCountry pgtype.Text
-	FrontFile       pgtype.UUID
-	BackFile        pgtype.UUID
-	SelfieFile      pgtype.UUID
-	SentAt          []pgtype.Timestamptz
+	CandidateID      pgtype.UUID
+	RepresentativeID pgtype.UUID
+	DocumentType     pgtype.Text
+	DocumentCountry  pgtype.Text
+	FrontFile        pgtype.UUID
+	BackFile         pgtype.UUID
+	SelfieFile       pgtype.UUID
+	SentAt           []pgtype.Timestamptz
 }
 
 func (q *Queries) SaveIdentityFiles(ctx context.Context, arg SaveIdentityFilesParams) error {
 	_, err := q.db.Exec(ctx, saveIdentityFiles,
 		arg.CandidateID,
+		arg.RepresentativeID,
 		arg.DocumentType,
 		arg.DocumentCountry,
 		arg.FrontFile,

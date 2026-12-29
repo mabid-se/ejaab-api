@@ -29,7 +29,7 @@ func Problem(key, value string) string {
 	if (key == "max_mandatory_preferences" || key == "max_photos") && !oneToTwenty.MatchString(value) {
 		return "Please enter a whole number from 1 to 20."
 	}
-	if key == "consent_reminder_days" && !oneToNinety.MatchString(value) {
+	if (key == "consent_reminder_days" || key == "document_reminder_days") && !oneToNinety.MatchString(value) {
 		return "Please enter a whole number from 1 to 90."
 	}
 	return ""
@@ -70,6 +70,12 @@ func MaxPhotos(ctx context.Context, database db.DBTX) (int, error) {
 // candidate has not finished the consent step (DEC-048).
 func ConsentReminderDays(ctx context.Context, database db.DBTX) (int, error) {
 	return readNumber(ctx, database, "consent_reminder_days", oneToNinety)
+}
+
+// DocumentReminderDays returns how many days before their ID document expires a person is
+// reminded (DEC-196).
+func DocumentReminderDays(ctx context.Context, database db.DBTX) (int, error) {
+	return readNumber(ctx, database, "document_reminder_days", oneToNinety)
 }
 
 // readNumber reads a setting that holds a whole number. allowed says which ones.

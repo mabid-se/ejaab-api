@@ -21,9 +21,20 @@ const (
 	settingChanged   = "setting_changed"
 	optionAdded      = "option_added"
 	optionChanged    = "option_changed"
+	identityViewed   = "identity_viewed"
+	identityApproved = "identity_approved"
+	identityRejected = "identity_rejected"
+	selfieViewed     = "selfie_viewed"
+	profileApproved  = "profile_approved"
+	profileRejected  = "profile_rejected"
+	userViewed       = "user_viewed"
 )
 
-var allActions = []string{loggedIn, adminAdded, adminRoleChanged, adminRemoved, settingChanged, optionAdded, optionChanged}
+var allActions = []string{
+	loggedIn, adminAdded, adminRoleChanged, adminRemoved, settingChanged, optionAdded, optionChanged,
+	identityViewed, identityApproved, identityRejected, selfieViewed, profileApproved, profileRejected,
+	userViewed,
+}
 
 const auditPageSize = 50
 

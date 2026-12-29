@@ -52,7 +52,7 @@ func SetTexts(notifier notify.Service) func(w http.ResponseWriter, r *http.Reque
 
 // checkText cleans one text and checks it. An empty text is saved as NULL.
 func checkText(field, text string) (pgtype.Text, error) {
-	text = cleanText(text)
+	text = CleanText(text)
 	if utf8.RuneCountInString(text) > 1000 { // the database has the same limit
 		return pgtype.Text{}, wrongAnswer{field, "Please use up to 1,000 characters."}
 	}
@@ -62,9 +62,9 @@ func checkText(field, text string) (pgtype.Text, error) {
 	return pgtype.Text{String: text, Valid: text != ""}, nil
 }
 
-// cleanText removes the spaces around a text and keeps its line breaks. Other
+// CleanText removes the spaces around a text and keeps its line breaks. Other
 // control characters become spaces, as in cleanLine.
-func cleanText(text string) string {
+func CleanText(text string) string {
 	text = strings.ReplaceAll(text, "\r\n", "\n") // how Windows writes a line break
 	return strings.TrimSpace(strings.Map(func(char rune) rune {
 		if unicode.IsControl(char) && char != '\n' {

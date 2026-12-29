@@ -5,7 +5,8 @@ ON CONFLICT (account_id) DO UPDATE SET first_name = excluded.first_name, last_na
 -- name: GetRepresentative :one
 -- The name of a representative and the profile they manage or wait for. LEFT JOIN also
 -- returns a representative without a profile, and then its columns are empty.
-SELECT representatives.first_name, representatives.last_name, candidates.first_name AS candidate_first_name,
+SELECT representatives.first_name, representatives.last_name, representatives.verification_status,
+    candidates.first_name AS candidate_first_name,
     representative_links.relationship, representative_links.role, representative_links.permissions,
     representative_links.status,
     (candidates.account_id IS NOT NULL)::boolean AS joined,

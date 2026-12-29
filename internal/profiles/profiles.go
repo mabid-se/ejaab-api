@@ -21,7 +21,8 @@ import (
 // Get answers GET /api/v1/profile.
 func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		profile, err := db.New(pool).GetProfile(r.Context(), accountID)
+		queries := db.New(pool)
+		profile, err := queries.GetProfile(r.Context(), accountID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			WriteNoProfile(w, r, pool, accountID)
 			return
@@ -30,31 +31,40 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 			httpx.WriteServerError(w, "profile not read", err)
 			return
 		}
-		candidate := profile.Candidate
-		candidate.Country = residence(candidate, profile.SignUpCountry)
-		educationAndWork, err := readEducationAndWork(r.Context(), pool, candidate)
+		sections, err := Read(r.Context(), queries, profile)
 		if err != nil {
-			httpx.WriteServerError(w, "chosen options not read", err)
+			httpx.WriteServerError(w, "profile not read", err)
 			return
 		}
-		languagesAndHeight, err := readLanguagesAndHeight(r.Context(), pool, candidate)
-		if err != nil {
-			httpx.WriteServerError(w, "languages not read", err)
-			return
-		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"basics":                   readBasics(candidate, profile.CityName),
-			"educationAndWork":         educationAndWork,
-			"languagesAndHeight":       languagesAndHeight,
-			"texts":                    readTexts(candidate),
-			"religion":                 readReligion(candidate),
-			"maritalStatusAndChildren": readMaritalStatusAndChildren(candidate),
-			"familyAndRelocation":      readFamilyAndRelocation(candidate),
-			"careerAndLifestyle":       readCareerAndLifestyle(candidate),
-			"consentStatus":            ConsentStatus(candidate.AccountID.Valid, profile.Agreed, profile.HasSelfie),
-			"missing":                  missing(candidate, profile.HasPhoto),
-		})
+		httpx.WriteJSON(w, http.StatusOK, sections)
 	}
+}
+
+// Read returns a profile as its owner sees it, with every section. Moderators see the
+// same (M3-04). It has the age, never the date of birth, and no phone number.
+func Read(ctx context.Context, queries *db.Queries, profile db.GetProfileRow) (map[string]any, error) {
+	candidate := profile.Candidate
+	candidate.Country = residence(candidate, profile.SignUpCountry)
+	educationAndWork, err := readEducationAndWork(ctx, queries, candidate)
+	if err != nil {
+		return nil, err
+	}
+	languagesAndHeight, err := readLanguagesAndHeight(ctx, queries, candidate)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{
+		"basics":                   readBasics(candidate, profile.CityName),
+		"educationAndWork":         educationAndWork,
+		"languagesAndHeight":       languagesAndHeight,
+		"texts":                    readTexts(candidate),
+		"religion":                 readReligion(candidate),
+		"maritalStatusAndChildren": readMaritalStatusAndChildren(candidate),
+		"familyAndRelocation":      readFamilyAndRelocation(candidate),
+		"careerAndLifestyle":       readCareerAndLifestyle(candidate),
+		"consentStatus":            ConsentStatus(candidate.AccountID.Valid, profile.Agreed, profile.HasSelfie),
+		"missing":                  Missing(profile),
+	}, nil
 }
 
 // ConsentStatus says whether the candidate still has to agree to a profile that a
@@ -85,8 +95,9 @@ func WriteNoProfile(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, 
 	httpx.WriteError(w, http.StatusConflict, "There is no profile yet.")
 }
 
-// missing lists the answers that are still needed before a profile can go live.
-func missing(candidate db.Candidate, hasPhoto bool) []string {
+// Missing lists the answers that are still needed before a profile can go live.
+func Missing(profile db.GetProfileRow) []string {
+	candidate := profile.Candidate
 	fields := []string{} // not nil, so the apps never receive null
 	if !candidate.FirstName.Valid {
 		fields = append(fields, "firstName")
@@ -94,7 +105,7 @@ func missing(candidate db.Candidate, hasPhoto bool) []string {
 	if len(candidate.Nationalities) == 0 {
 		fields = append(fields, "nationalities")
 	}
-	if !candidate.Country.Valid {
+	if !residence(candidate, profile.SignUpCountry).Valid {
 		fields = append(fields, "country")
 	}
 	if !candidate.CityID.Valid {
@@ -106,7 +117,7 @@ func missing(candidate db.Candidate, hasPhoto bool) []string {
 	if !candidate.Sect.Valid {
 		fields = append(fields, "sect")
 	}
-	if !hasPhoto {
+	if !profile.HasPhoto {
 		fields = append(fields, "photo")
 	}
 	return fields
@@ -124,6 +135,21 @@ func (e wrongAnswer) Error() string { return "wrong answer in " + e.field }
 type conflict string
 
 func (e conflict) Error() string { return string(e) }
+
+// ErrInReview says that an officer is checking what someone wants to change.
+const ErrInReview = conflict("We are checking your identity. You can change this afterwards.")
+
+// checkStillAnswered refuses to empty an answer that a live profile needs. The other
+// needed answers, such as the city, can never be emptied.
+func checkStillAnswered(candidate db.Candidate, field string, answer pgtype.Text) error {
+	if isLive(candidate) && !answer.Valid {
+		return wrongAnswer{field, "This is needed while your profile is live."}
+	}
+	return nil
+}
+
+// isLive says whether a moderator approved the profile, so it must stay complete.
+func isLive(candidate db.Candidate) bool { return candidate.ApprovalStatus == "approved" }
 
 // optionProblem is the message for an answer that is not in its list.
 const optionProblem = "Please choose one of the options."
@@ -171,11 +197,14 @@ func WriteChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 	// Go idea: errors.As looks for an error of this type, and copies it into wrong.
 	var wrong wrongAnswer
 	var notNow conflict
+	var question NotConfirmed
 	switch {
 	case errors.As(err, &wrong):
 		httpx.WriteFieldError(w, wrong.field, wrong.message)
 	case errors.As(err, &notNow):
 		httpx.WriteError(w, http.StatusConflict, string(notNow))
+	case errors.As(err, &question):
+		question.Write(w)
 	case errors.Is(err, errNoSuchPhoto):
 		httpx.WriteError(w, http.StatusNotFound, "Photo not found.")
 	case errors.Is(err, errTooManyNewPhotos):
@@ -233,9 +262,9 @@ func findOption(
 	return id, option.ParentName, nil
 }
 
-// ageOn returns someone's age on a day. A birthday on 29 February moves to 1
+// AgeOn returns someone's age on a day. A birthday on 29 February moves to 1
 // March in other years, as in the 18+ check at sign-up.
-func ageOn(today, dateOfBirth time.Time) int {
+func AgeOn(today, dateOfBirth time.Time) int {
 	age := today.Year() - dateOfBirth.Year()
 	if dateOfBirth.AddDate(age, 0, 0).After(today) { // no birthday yet this year
 		age--

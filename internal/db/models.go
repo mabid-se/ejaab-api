@@ -124,6 +124,8 @@ type Candidate struct {
 	PhoneVerifiedAt           pgtype.Timestamptz
 	DeletedAt                 pgtype.Timestamptz
 	ChangesNotifiedAt         pgtype.Timestamptz
+	VerificationStatus        string
+	ApprovalStatus            string
 }
 
 type CandidateLanguage struct {
@@ -142,21 +144,77 @@ type Consent struct {
 	CreatedAt        pgtype.Timestamptz
 }
 
+type CurrentDocument struct {
+	CheckID            pgtype.UUID
+	CandidateID        pgtype.UUID
+	RepresentativeID   pgtype.UUID
+	AccountID          pgtype.UUID
+	VerificationStatus string
+	FrontFile          pgtype.UUID
+	ExpiresOn          pgtype.Date
+	ExpiryRemindedAt   pgtype.Timestamptz
+	ExpiryNotifiedAt   pgtype.Timestamptz
+	HasExpired         any
+	InReview           any
+	NewOneWaits        any
+}
+
+type DiscoverableCandidate struct {
+	ID pgtype.UUID
+}
+
 type FieldVisibility struct {
 	CandidateID pgtype.UUID
 	Field       string
 	Level       string
 }
 
+type IdentityChange struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	RepresentativeID pgtype.UUID
+	FirstName        string
+	LastName         pgtype.Text
+	Gender           pgtype.Text
+	DateOfBirth      pgtype.Date
+	CreatedAt        pgtype.Timestamptz
+}
+
+type IdentityCheck struct {
+	ID                pgtype.UUID
+	CandidateID       pgtype.UUID
+	Status            string
+	FirstName         string
+	LastName          pgtype.Text
+	Gender            pgtype.Text
+	DateOfBirth       pgtype.Date
+	DocumentType      string
+	DocumentCountry   string
+	FrontFile         pgtype.UUID
+	BackFile          pgtype.UUID
+	SelfieFile        pgtype.UUID
+	CreatedAt         pgtype.Timestamptz
+	RejectReason      pgtype.Text
+	DecidedBy         pgtype.UUID
+	DecidedAt         pgtype.Timestamptz
+	ExpiresOn         pgtype.Date
+	NumberFingerprint []byte
+	RepresentativeID  pgtype.UUID
+	ExpiryRemindedAt  pgtype.Timestamptz
+	ExpiryNotifiedAt  pgtype.Timestamptz
+}
+
 type IdentityFile struct {
-	CandidateID     pgtype.UUID
-	DocumentType    pgtype.Text
-	DocumentCountry pgtype.Text
-	FrontFile       pgtype.UUID
-	BackFile        pgtype.UUID
-	SelfieFile      pgtype.UUID
-	SentAt          []pgtype.Timestamptz
-	CreatedAt       pgtype.Timestamptz
+	CandidateID      pgtype.UUID
+	DocumentType     pgtype.Text
+	DocumentCountry  pgtype.Text
+	FrontFile        pgtype.UUID
+	BackFile         pgtype.UUID
+	SelfieFile       pgtype.UUID
+	SentAt           []pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	ID               pgtype.UUID
+	RepresentativeID pgtype.UUID
 }
 
 type Job struct {
@@ -235,6 +293,19 @@ type ProfileHistory struct {
 	CreatedAt   pgtype.Timestamptz
 }
 
+type ProfileReview struct {
+	ID            pgtype.UUID
+	CandidateID   pgtype.UUID
+	Kind          string
+	Status        string
+	CreatedAt     pgtype.Timestamptz
+	RejectReasons []string
+	Note          pgtype.Text
+	DecidedBy     pgtype.UUID
+	DecidedAt     pgtype.Timestamptz
+	PhotoID       pgtype.UUID
+}
+
 type PushToken struct {
 	Token     string
 	SessionID pgtype.UUID
@@ -242,10 +313,11 @@ type PushToken struct {
 }
 
 type Representative struct {
-	AccountID pgtype.UUID
-	FirstName string
-	LastName  pgtype.Text
-	CreatedAt pgtype.Timestamptz
+	AccountID          pgtype.UUID
+	FirstName          string
+	LastName           pgtype.Text
+	CreatedAt          pgtype.Timestamptz
+	VerificationStatus string
 }
 
 type RepresentativeLink struct {

@@ -30,4 +30,4 @@ Read the whole `git diff` and any new files. Don't start extra agents for this.
 
 1. Set the spec to `Status: implemented` and update `docs/PROGRESS.md`.
 2. Tell the owner in about 5 lines: what works now, how to try it, what you assumed, anything not tested.
-3. Give a Conventional Commits message to copy. **Do not commit or push**, and don't ask to.
+3. In a milestone run, commit with a Conventional Commits message and push the slice's branch, as the Workflow in `AGENTS.md` says. Otherwise **do not commit or push**: give the message to copy.

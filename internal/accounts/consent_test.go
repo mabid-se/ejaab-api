@@ -117,7 +117,7 @@ func (a *app) expectClosed(t *testing.T, link, user string) {
 func (a *app) expectJoined(t *testing.T, token, dateOfBirth string) {
 	t.Helper()
 	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK,
-		`{"analyticsConsent":null,"candidate":{"dateOfBirth":"`+dateOfBirth+`","gender":"male"},"country":"PK","representative":null,"type":"candidate"}`)
+		`{"analyticsConsent":null,"candidate":{"dateOfBirth":"`+dateOfBirth+`","gender":"male"},"country":"PK","representative":null,"type":"candidate","verificationNeeded":["candidate"]}`)
 }
 
 func TestARepresentativeGetsALinkToShare(t *testing.T) {

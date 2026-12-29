@@ -80,7 +80,8 @@ func (q *Queries) EndLinks(ctx context.Context, candidateID pgtype.UUID) error {
 }
 
 const getRepresentative = `-- name: GetRepresentative :one
-SELECT representatives.first_name, representatives.last_name, candidates.first_name AS candidate_first_name,
+SELECT representatives.first_name, representatives.last_name, representatives.verification_status,
+    candidates.first_name AS candidate_first_name,
     representative_links.relationship, representative_links.role, representative_links.permissions,
     representative_links.status,
     (candidates.account_id IS NOT NULL)::boolean AS joined,
@@ -96,6 +97,7 @@ WHERE representatives.account_id = $1
 type GetRepresentativeRow struct {
 	FirstName          string
 	LastName           pgtype.Text
+	VerificationStatus string
 	CandidateFirstName pgtype.Text
 	Relationship       pgtype.Text
 	Role               pgtype.Text
@@ -114,6 +116,7 @@ func (q *Queries) GetRepresentative(ctx context.Context, accountID pgtype.UUID) 
 	err := row.Scan(
 		&i.FirstName,
 		&i.LastName,
+		&i.VerificationStatus,
 		&i.CandidateFirstName,
 		&i.Relationship,
 		&i.Role,

@@ -2,38 +2,40 @@
 
 # Prompts for the Agent
 
-Three prompts for every slice: **A** writes the spec, **B** builds it, **C** fixes errors and findings.
+Four prompts: **A** writes the specs of a milestone, **B** builds the next slice, **C** fixes errors and findings, **D** drafts a mockup.
 Copy one into a **fresh chat** opened in this project and fill in the `<...>` parts. One prompt, one task, one chat.
 
 | Step | You do |
 |---|---|
-| 1 | Pick the next slice from `docs/PROGRESS.md` and run **Prompt A** |
-| 2 | Read the draft and answer the questions. When you are happy, say "approved" |
-| 3 | Start a fresh chat and run **Prompt B** |
-| 4 | Try the result yourself. For each error or finding, run **Prompt C** |
-| 5 | Commit with the message the agent gives you |
+| 1 | Run **Prompt A** for the milestone in `docs/PROGRESS.md` |
+| 2 | Read the drafts and answer the questions. When you are happy, say "approved" |
+| 3 | If a screen needs a mockup first, run **Prompt D** for it. One screen at a time |
+| 4 | For each slice, start a fresh chat and run **Prompt B**. The agent pushes its branch |
+| 5 | Try the result yourself. For each error or finding, run **Prompt C** |
+| 6 | After the last slice, do your steps and open one pull request for the whole milestone |
 
-## Prompt A: write the spec
+## Prompt A: write the specs of a milestone
 
 ```
 Read docs/PROGRESS.md and docs/milestones/<milestone file>.
-Use the write-spec skill to draft the spec for slice <slice id>.
-Take the rules and acceptance criteria from the milestone file and the requirement files it names. Check its "Open points" for anything that affects this slice.
-Look up facts yourself. Ask me only for decisions, one at a time, each with your recommendation.
-Do not write tests or code. Leave the spec at Status: draft.
-Finish with 5 lines in plain words: what this slice will do, what it will not do, and what it needs from me or from another project.
+Follow step 1 of the Workflow in AGENTS.md: use the write-spec skill to draft the specs of all remaining slices of this milestone.
+Take the rules and acceptance criteria from the milestone file and the requirement files it names. Check its "Open points".
+Look up facts yourself. Ask me all decisions together, each with your recommendation.
+List the screens that need a mockup before they can be built.
+Do not write tests or code. Leave the specs at Status: draft until I approve them.
+Finish with 5 lines in plain words: what the milestone will do, what it will not do, and what it needs from me or from another project.
 ```
 
-## Prompt B: build it (only after the spec is approved)
+## Prompt B: build the next slice (only after the specs are approved)
 
 ```
-Read docs/specs/<spec file>. If its Status is not approved, stop and tell me.
+Follow the build step of the Workflow in AGENTS.md for the first unfinished slice in docs/PROGRESS.md.
+If its spec is not approved, or another project must finish something first, stop and tell me.
 If you need openapi.yaml, search it and read only the parts this slice uses, not the whole file.
 Use the tdd skill, one acceptance criterion at a time: failing test, minimum code, then tidy up. Load every other skill that AGENTS.md requires for this work.
 Build only what the spec says, in the simplest way. Add no dependency that the spec does not name.
 If the spec is wrong or an API endpoint is missing, stop and tell me instead of guessing.
-When every criterion passes, use the finish-slice skill to check the work and hand it over.
-Do not commit or push.
+When every criterion passes, use the finish-slice skill to check the work, push the branch and hand it over.
 ```
 
 ## Prompt C: fix an error or finding
@@ -49,7 +51,20 @@ First decide which of these it is, and tell me:
 1. A bug: the code does not do what the spec says. Use the diagnosing-bugs skill: repeat the problem, find the real cause, write a failing test, then make the smallest fix.
 2. A change: the spec itself needs to change. Update the spec, set it back to Status: draft and stop until I approve it.
 Fix only this. If you notice other problems, list them but do not fix them.
-When it is fixed, use the finish-slice skill. Do not commit or push.
+When it is fixed, use the finish-slice skill. Do not commit or push until I ask.
+```
+
+## Prompt D: draft a mockup (only for the apps)
+
+Mockups need your feedback, so they are never part of a milestone run.
+
+```
+Draft a mockup for <screen or slice id>. Do only this one.
+Read its milestone file and the requirement files it names. Use the design tokens and components that we already have.
+Show me 2 or 3 options and say which one you recommend and why. Use fake data only.
+Then change it with me, step by step, until I say "agreed".
+Write what we agreed into the slice's spec, or into docs/PROGRESS.md if there is no spec yet.
+Do not build the real screen. Do not commit or push until I ask.
 ```
 
 ## When it goes wrong

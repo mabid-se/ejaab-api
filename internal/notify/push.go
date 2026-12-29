@@ -31,7 +31,9 @@ var (
 	ProfileChanged        = Notification{"profile_changed", "There is an update to your profile."}
 	RepresentativeWaiting = Notification{"representative_waiting", "Someone is waiting for your confirmation."}
 	AccessChanged         = Notification{"access_changed", "Your access to a profile has changed."}
+	ReviewUpdated         = Notification{"review_updated", "There is news about your Ejaab review."}
 	ConsentReminder       = Notification{"consent_reminder", "A profile you manage is still waiting for the candidate."}
+	DocumentExpiry        = Notification{"document_expiry", "Please check your ID document in Ejaab."}
 )
 
 // Service sends notifications to users.

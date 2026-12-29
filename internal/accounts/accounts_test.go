@@ -104,7 +104,11 @@ func expect(t *testing.T, res *httptest.ResponseRecorder, status int, body strin
 // details and its type, both written as JSON.
 func (a *app) expectAccount(t *testing.T, token, candidate, accountType string) {
 	t.Helper()
-	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":`+candidate+`,"country":null,"representative":null,"type":`+accountType+`}`)
+	needed := "candidate"
+	if accountType == `"representative"` {
+		needed = "representative"
+	}
+	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":`+candidate+`,"country":null,"representative":null,"type":`+accountType+`,"verificationNeeded":["`+needed+`"]}`)
 }
 
 // expectType checks the type of an account without candidate details.
@@ -466,7 +470,7 @@ func (a *app) saveCountry(t *testing.T, token, country string) {
 // written as JSON.
 func (a *app) expectCountry(t *testing.T, token, want string) {
 	t.Helper()
-	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":null,"country":`+want+`,"representative":null,"type":null}`)
+	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":null,"country":`+want+`,"representative":null,"type":null,"verificationNeeded":["candidate"]}`)
 }
 
 func TestSomeoneInAnOpenCountryCanSaveIt(t *testing.T) {
@@ -573,7 +577,7 @@ func TestTheSameCheckAppliesToARepresentative(t *testing.T) {
 	a.expectAccount(t, farhan, "null", `"representative"`)
 
 	a.saveCountry(t, farhan, "PK")
-	expect(t, a.send("GET", "/api/v1/account", farhan, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":null,"country":"PK","representative":null,"type":"representative"}`)
+	expect(t, a.send("GET", "/api/v1/account", farhan, ""), http.StatusOK, `{"analyticsConsent":null,"candidate":null,"country":"PK","representative":null,"type":"representative","verificationNeeded":["representative"]}`)
 }
 
 func TestACountryIsOnlyYourOwn(t *testing.T) {
@@ -606,7 +610,7 @@ func (a *app) saveConsent(t *testing.T, token, allowed string) {
 // analytics answer, written as JSON.
 func (a *app) expectConsent(t *testing.T, token, want string) {
 	t.Helper()
-	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":`+want+`,"candidate":null,"country":null,"representative":null,"type":null}`)
+	expect(t, a.send("GET", "/api/v1/account", token, ""), http.StatusOK, `{"analyticsConsent":`+want+`,"candidate":null,"country":null,"representative":null,"type":null,"verificationNeeded":["candidate"]}`)
 }
 
 func TestAUserCanAllowOrRefuseAnalytics(t *testing.T) {
@@ -660,7 +664,7 @@ func TestRefusingAnalyticsBlocksNothingElse(t *testing.T) {
 	a.saveDetails(t, hafsa, "female", "2000-05-31")
 	a.saveCountry(t, hafsa, "PK")
 	expect(t, a.send("GET", "/api/v1/account", hafsa, ""), http.StatusOK,
-		`{"analyticsConsent":false,"candidate":{"dateOfBirth":"2000-05-31","gender":"female"},"country":"PK","representative":null,"type":"candidate"}`)
+		`{"analyticsConsent":false,"candidate":{"dateOfBirth":"2000-05-31","gender":"female"},"country":"PK","representative":null,"type":"candidate","verificationNeeded":["candidate"]}`)
 }
 
 func TestAnUnclearAnalyticsAnswerIsRefused(t *testing.T) {

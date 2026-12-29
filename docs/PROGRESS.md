@@ -47,12 +47,65 @@ Update this file at the end of every slice.
 - **M2-21:** Manage representatives. A candidate invites up to 3 representatives with a one-time link, confirms each one with one tap, and removes them at once. The candidate and their representatives see who changed what, and the candidate is notified of a representative's changes, at most once an hour. Not yet tried on `ejaab-dev`.
 - **M2-24:** Job runner. The server can run jobs at set times. A failed job is tried again after 5 and 15 minutes, and after the third failure the Super Admins get an email, at most once a day. Two servers never run the same job together. M2-22 adds the first job.
 - **M2-22:** Consent reminder. Every day at 10:00 in Pakistan, a representative is reminded once if the candidate has not agreed, or has not taken the selfie, 14 days after the link was made. Admins can change the 14 to any number from 1 to 90. Not yet tried on `ejaab-dev`.
+- **M3-01:** Submit for verification. A finished profile is sent with one tap, which starts the identity check and the profile review. Everything that is missing is named. While the identity is checked, the name, gender, date of birth, document and images can't change. The app can read both statuses. Not yet tried on `ejaab-dev`.
+- **M3-02:** Verification queue. A Verification Officer, Admin or Super Admin sees who waits, the longest first, opens the ID, selfie and details, and approves or rejects with a reason. After three of the reasons the person can't send it again. The same ID can't be used by two candidates, and its number is saved only as a fingerprint. Every view and decision is in the audit log. Not yet tried on `ejaab-dev`.
+- **M3-03:** Verification status. The app shows whether the identity was rejected and why, and the candidate can correct it and send it again, except after a final reason. The candidate is notified that there is news, but not what was decided. Not yet tried on `ejaab-dev`.
+- **M3-04:** Profile approval queue. A Moderator, Senior Moderator, Admin or Super Admin sees which profiles wait, the oldest first, and only after the identity is verified. They open the photos, the selfie and every answer, but never the ID, date of birth or phone number. Demands about caste or complexion are pointed out, also in Urdu. Every view is in the audit log. Not yet tried on `ejaab-dev`.
+- **M3-05:** Approve or reject a profile. A moderator approves a profile, or rejects it with reasons and a note that the candidate sees, corrects and sends again. A profile is discoverable only when the identity is verified and the profile approved. An approved profile can't lose its main photo, marital status or sect. Every decision is in the audit log. Not yet tried on `ejaab-dev`.
+- **M3-08:** Representative ID verification. A representative sends their own ID and selfie, apart from the candidate's, and sees the status and the reason. The check is in the same queue, marked as `representative`, and shows nothing of the candidate. One person can use the same ID as a representative and as a candidate, but two representatives can't share one. Not yet tried on `ejaab-dev`.
+- **M3-12:** Unverified user limits. One check lets only verified users through, and for a representative the candidate must be verified too. M5 and M6 put it in front of invitations, messages and images. The app sees in the account who still has to verify. Not yet tried on `ejaab-dev`.
+- **M3-10 and M3-09:** Pending changes, with a warning first. A verified person who changes their name, gender or date of birth is asked to confirm it. The old one stays live until an officer approves the new one, who sees both. The person can correct or cancel the change until it is sent. A new main photo of a live profile waits for a moderator, who compares it with the selfie. Not yet tried on `ejaab-dev`.
+- **M3-11:** Document expiry. A person is reminded once, 30 days before their ID document expires (a setting), and can then send a new one. When it expires, their status becomes `expired` and the profile is hidden, unless a new document already waits for an officer. After the approval the profile is back without a new review. The same counts for representatives. Not yet tried on `ejaab-dev`.
+- **M3-13:** Admin home page. An admin sees how many identity checks, new profiles and edits of live profiles wait, but only for the queues that their role may open. The numbers are the same as in the queues. Not yet tried on `ejaab-dev`.
+- **M3-14:** User lookup. Every admin finds users by part of a name or email, or by a whole ID, and opens their basic information: statuses, age, city, and who manages the profile. There is no ID, photo, text, phone number or date of birth. Deleted accounts are found too. Every opened user is in the audit log, a search is not. Not yet tried on `ejaab-dev`.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M2 is built.** Every slice is done, and the branch `M2-22-ConsentReminder` holds the whole milestone. The owner opens one pull request from it, and merges it after the steps below. Then the next milestone starts with its specs session.
+**Now: M3.** The owner approved all 14 specs on 2026-12-29, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M3-Specs`.
+
+1. M3-01 ✅ Submit for verification
+2. M3-02 ✅ Verification queue
+3. M3-03 ✅ Verification status
+4. M3-04 ✅ Profile approval queue
+5. M3-05 ✅ Approve or reject profile
+6. M3-08 ✅ Representative ID verification
+7. M3-12 ✅ Unverified user limits
+8. M3-10 ✅ Pending profile changes, with M3-09 Re-verification warning
+9. M3-11 ✅ Document expiry
+10. M3-13 ✅ Admin home page
+11. M3-14 ✅ User lookup
+12. M3-06 Image model container (**needs Docker on the owner's computer**)
+13. M3-07 Automatic edit checks
+
+The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. So **M3-06 starts from the updated `main`**, not from the branch of M3-14, after the owner has merged and installed Docker.
+
+No slice here waits for another project. The apps wait for these slices:
+
+| Slice here | `ejaab-mobile` | `ejaab-admin` |
+| --- | --- | --- |
+| M3-01, M3-03, M3-12 | the same slice | |
+| M3-02, M3-04, M3-05, M3-13, M3-14 | | the same slice |
+| M3-08, M3-10, M3-07 | the same slice | the same slice |
+| M3-09, M3-11 | the same slice | |
+| M3-06 | | |
+
+## Owner steps before merging M3
+
+Each slice adds its steps here.
+
+1. Before M3-06: install Docker with `docs/DOCKER_SETUP.md`.
+2. M3-02: add the secret `ID_FINGERPRINT_KEY` to `.env`. Until then nobody can be approved, and everything else works.
+   - Run `openssl rand -hex 32`.
+   - Add the line `ID_FINGERPRINT_KEY=` with the result to `.env`.
+   - Save a copy in your password manager. It must never change afterwards.
+3. M3-06: add `IMAGE_MODEL_URL` to `.env`. The slice adds it to `.env.example`. Without it, new photos on live profiles wait for a moderator.
+4. Every slice: run `goose up` once, after the last slice. M3-01 only adds two new tables and two new columns with a start value, M3-02 only new, empty columns, M3-03, M3-04, M3-12, M3-13 and M3-14 nothing, M3-05 only new, empty columns and a view (a saved query), M3-08 only new columns and wider rules for two tables, M3-10 only a new table, a new, empty column and a wider rule, and M3-11 only a setting, two new, empty columns and a view, so no data can be lost.
+
+## M2: built and merged
+
+Its slices, in build order:
 
 1. M2-16 ✅ Option lists
 2. M2-01 ✅ Basic profile fields
@@ -79,7 +132,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 23. M2-24 ✅ Job runner
 24. M2-22 ✅ Consent reminder
 
-## Owner steps before merging M2
+## Owner steps of M2
 
 Each slice adds its steps here. None of them stops the building.
 
@@ -103,6 +156,13 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 6. M2-12: change the Mandatory limit from 5 to 7 and back to 5. Then try 21: it must be refused.
 7. M2-13: do the same with the photo limit (16 at first).
 8. M2-22: change the days before a consent reminder from 14 to 7 and back to 14. Then try 91: it must be refused.
+9. M3-02: with made-up pictures, open a submitted check as a Verification Officer: the images, main photo and details must show. Approve it with a made-up number. Then approve another candidate with the same number and document type: it must be refused. Reject that one with "already used". Both decisions must be in the audit log, without a name. Log in as a Moderator: the queue must be refused.
+10. M3-04: as a Moderator, open the profile of a candidate who was approved in step 9: the photos, the selfie and all answers must show, but no ID, date of birth or phone number. A profile whose identity still waits must not be in the queue. Let a candidate write "Looking for a fair girl, Rajput family only" first: "fair girl" and "Rajput" must be pointed out. The view must be in the audit log. Log in as a Verification Officer: this queue must be refused.
+11. M3-05: as a Moderator, open the profile from step 10 and let the candidate change a photo meanwhile. Approve: it must say that the profile has changed. Open it again and reject it with "caste or complexion" and a note. Then let the candidate correct it and submit, and approve it. Both decisions must be in the audit log.
+12. M3-08: open the check of a representative: it must be marked as representative and show their name, ID and selfie, but no gender, date of birth or main photo. Approve it with a made-up number. Then approve a candidate with the same number and document type: it must work. Approve another representative with it: it must be refused.
+13. M3-10: after the change of step 33 on the phone, open the check: it must be marked as a change and show the old and new surname. Reject it with "details mismatch": the profile must keep the old name and stay live. After Ali sends it again, approve it with the same made-up number: the new name must show. Then open the review of the new main photo: only that photo and the selfie must show. Reject it with "photo not you": it must stay in the album, but not first.
+14. M3-13: open the home page as a Super Admin: the three numbers must be the same as in the queues. Decide one check and open it again: that number must be one lower. Log in as a Verification Officer: only the identity number must show. As a Moderator: only the profile and edit numbers. As Support: no numbers and no error.
+15. M3-14: as Support, search for part of a surname, then for an email: the right people must show, the newest first. Search for "ab": it must be refused. Open a candidate: the statuses, age, city and representatives must show, but no ID, photo, phone number or date of birth. Open the representative: the profile he manages must show. Copy a candidate's ID from the audit log and search for it: only that candidate must show. Both opened users must be in the audit log, as `user_viewed`.
 
 **When `ejaab-mobile` has the screens:**
 
@@ -133,6 +193,13 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 25. M2-23: on a real phone, log in as the candidate and allow notifications. Let your representative change an answer: the phone must show "There is an update to your profile.", without a name. Log out and let them change another answer an hour later: the phone must stay silent, and an email must arrive.
 26. M2-21: as the candidate, add an Assistant and send the link to a second phone. Log in there with a new representative account, save a name and accept as "mother": the profile must not open yet, and the candidate must get a notification. Confirm: the profile must open. Open the history: both steps must be there. Add people until there are 3: a fourth must be refused. Remove the Assistant: their next tap must fail, and they must be notified.
 27. M2-22: set `consent_reminder_days` to 1. As a representative with a draft, make a link and don't open it. Keep the server running, or start it again later. At the first 10:00 (Pakistan time) that is more than 24 hours later, "A profile you manage is still waiting for the candidate." must arrive, and not again the next day. Then set it back to 14.
+28. M3-01: submit a profile without a selfie: the app must say what is missing. Take the selfie and submit: both statuses must be "pending". Then try to change your name: it must be refused. Change your city: it must work.
+29. M3-03: reject a made-up check with "selfie unclear" in the dashboard. The phone must show "There is news about your Ejaab review.", and the app the reason. Take a new selfie and submit: the queue must have a new check with the new selfie. Then reject it with "fake document": submitting and sending images must be refused.
+30. M3-05: after a moderator rejected your profile, the phone must show "There is news about your Ejaab review.", and the app the reasons and the note. Correct the profile and submit: only the profile must be "pending", and the identity must stay "verified". After the approval, the app must say that others can find you. Then try to remove your main photo, and to empty your sect: both must be refused.
+31. M3-08: as a representative, send your own made-up ID and selfie and submit. Then try to change your name: it must be refused. The ID that you sent for your son must still be there, unchanged. After an officer decides, your phone must show "There is news about your Ejaab review.", and your son's status must be the same as before.
+32. M3-12: open the app as a representative while neither you nor your son is verified: it must say that both must verify. After an officer approves you, only your son must be left, and after his approval nobody.
+33. M3-09 and M3-10: with a verified and approved profile, change your surname and city together: the app must ask first. Say no: neither may change. Say yes: the city must change, and the old surname must stay until an officer approves the new one. Submit it: you can't change or cancel it now. Then choose another main photo: the app must ask, and the current one must stay first until a moderator approves the new one.
+34. M3-11: with a verified and approved profile, let an officer approve a made-up ID that expires tomorrow (in UTC). Keep the server running: at the next 10:00 (Pakistan time) "Please check your ID document in Ejaab." must arrive, and the app must let you send a new front image. Send nothing: at 10:00 on the day after the last day the same text must arrive once more, the status must be "expired" and the profile hidden. Then send a new front and submit it. In the dashboard it must be marked as `expiry`. After the approval others must find you again, without a new profile review.
 
 **Before the API goes live:**
 
@@ -141,6 +208,8 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
+- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes
+- M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
 - M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has

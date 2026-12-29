@@ -37,11 +37,25 @@ WHERE candidates.id = preferences.candidate_id AND candidates.id = $1
 SELECT type FROM accounts WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE;
 
 -- name: HasDetails :one
--- Whether the user saved details as a candidate, or their name as a representative.
+-- Whether the user saved details as a candidate, or their name or ID as a representative.
 SELECT (EXISTS (SELECT 1 FROM candidates WHERE candidates.account_id = $1)
-    OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1))::boolean;
+    OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1)
+    OR EXISTS (SELECT 1 FROM identity_files WHERE identity_files.representative_id = $1))::boolean;
 
 -- name: SetAnalyticsConsent :execrows
 -- Only the latest answer is kept, with the time it was given.
 UPDATE accounts SET analytics_consent = $2, analytics_consent_at = now()
 WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: GetVerification :one
+-- Who has verified their identity: the user, and the candidate whose profile they may open
+-- now. Without a row in candidates, there is no candidate yet.
+SELECT accounts.type, (candidates.id IS NOT NULL)::boolean AS has_candidate,
+    coalesce(candidates.verification_status = 'verified', false)::boolean AS candidate_verified,
+    coalesce(representatives.verification_status = 'verified', false)::boolean AS representative_verified
+FROM accounts
+LEFT JOIN representatives ON representatives.account_id = accounts.id
+LEFT JOIN representative_links AS links ON links.account_id = accounts.id AND links.status = 'active'
+LEFT JOIN candidates ON (candidates.account_id = accounts.id OR candidates.id = links.candidate_id)
+    AND candidates.deleted_at IS NULL
+WHERE accounts.id = $1 AND accounts.deleted_at IS NULL;

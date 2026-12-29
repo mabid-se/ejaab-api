@@ -8,7 +8,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
@@ -16,8 +15,8 @@ import (
 )
 
 // readLanguagesAndHeight is the languages and height section as the apps see it.
-func readLanguagesAndHeight(ctx context.Context, pool *pgxpool.Pool, candidate db.Candidate) (map[string]any, error) {
-	rows, err := db.New(pool).ListCandidateLanguages(ctx, candidate.ID)
+func readLanguagesAndHeight(ctx context.Context, queries *db.Queries, candidate db.Candidate) (map[string]any, error) {
+	rows, err := queries.ListCandidateLanguages(ctx, candidate.ID)
 	if err != nil {
 		return nil, err
 	}

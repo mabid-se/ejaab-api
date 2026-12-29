@@ -19,6 +19,8 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
+	"github.com/mabid-se/ejaab-api/internal/storage"
 )
 
 var (
@@ -27,20 +29,24 @@ var (
 )
 
 // service holds what the admin endpoints need: the emailed-code login, its
-// database and its secret key.
+// database and its secret key, and what the identity checks and profile reviews use.
 type service struct {
 	auth.Service
+	photos, idImages storage.Bucket
+	fingerprintKey   []byte // empty: nobody can be approved
+	notifier         notify.Service
 }
 
 // AddRoutes connects the admin endpoints to their handlers.
-func AddRoutes(mux *http.ServeMux, login auth.Service) {
+func AddRoutes(mux *http.ServeMux, login auth.Service, photos, idImages storage.Bucket, fingerprintKey []byte, notifier notify.Service) {
 	login.ForAdmin = true // login is a copy, so the app login doesn't change
-	s := service{login}
+	s := service{login, photos, idImages, fingerprintKey, notifier}
 	mux.HandleFunc("POST /api/v1/admin/auth/email-code", s.RequestCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/email-code/verify", s.verifyEmailCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/authenticator/verify", s.verifyAppCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/logout", s.logout)
 	mux.HandleFunc("GET /api/v1/admin/me", s.forAdmin(me))
+	mux.HandleFunc("GET /api/v1/admin/home", s.forAdmin(s.home))
 	mux.HandleFunc("GET /api/v1/admin/admins", s.requires(manageAdmins, s.listAdmins))
 	mux.HandleFunc("POST /api/v1/admin/admins", s.requires(manageAdmins, s.addAdmin))
 	mux.HandleFunc("PATCH /api/v1/admin/admins/{id}", s.requires(manageAdmins, s.changeRole))
@@ -51,6 +57,16 @@ func AddRoutes(mux *http.ServeMux, login auth.Service) {
 	mux.HandleFunc("GET /api/v1/admin/option-lists/{list}", s.requires(manageOptionLists, s.getOptionList))
 	mux.HandleFunc("POST /api/v1/admin/option-lists/{list}/options", s.requires(manageOptionLists, s.addOption))
 	mux.HandleFunc("PATCH /api/v1/admin/options/{id}", s.requires(manageOptionLists, s.changeOption))
+	mux.HandleFunc("GET /api/v1/admin/identity-checks", s.requires(reviewIdentity, s.listIdentityChecks))
+	mux.HandleFunc("GET /api/v1/admin/identity-checks/{id}", s.requires(viewIDDocuments, s.getIdentityCheck))
+	mux.HandleFunc("POST /api/v1/admin/identity-checks/{id}/approve", s.requires(reviewIdentity, s.approveIdentityCheck))
+	mux.HandleFunc("POST /api/v1/admin/identity-checks/{id}/reject", s.requires(reviewIdentity, s.rejectIdentityCheck))
+	mux.HandleFunc("GET /api/v1/admin/profile-reviews", s.requires(reviewProfiles, s.listProfileReviews))
+	mux.HandleFunc("GET /api/v1/admin/profile-reviews/{id}", s.requires(reviewProfiles, s.getProfileReview))
+	mux.HandleFunc("POST /api/v1/admin/profile-reviews/{id}/approve", s.requires(reviewProfiles, s.approveProfileReview))
+	mux.HandleFunc("POST /api/v1/admin/profile-reviews/{id}/reject", s.requires(reviewProfiles, s.rejectProfileReview))
+	mux.HandleFunc("GET /api/v1/admin/users", s.requires(viewUsers, s.searchUsers))
+	mux.HandleFunc("GET /api/v1/admin/users/{id}", s.requires(viewUsers, s.getUser))
 }
 
 // setup is what an admin needs to add Ejaab to an authenticator app.

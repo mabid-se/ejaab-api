@@ -48,7 +48,7 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 //
 // Go idea: this router is called a "mux". The HTTP method is part of the
 // pattern, so "GET /health" does not answer POST requests.
-func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.Bucket, wa whatsapp.Service, showDocs bool) http.Handler {
+func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.Bucket, fingerprintKey []byte, wa whatsapp.Service, showDocs bool) http.Handler {
 	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
@@ -105,13 +105,21 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(accounts.RemoveRepresentative(notifier)))
 	mux.HandleFunc("GET /api/v1/profile/history", login.ForUser(profiles.GetHistory(pool)))
 	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(accounts.ChangeRepresentative(notifier)))
+	mux.HandleFunc("GET /api/v1/profile/review", login.ForUser(verification.GetReview(pool)))
+	mux.HandleFunc("POST /api/v1/profile/submit", login.ForUser(verification.Submit(notifier)))
+	mux.HandleFunc("DELETE /api/v1/profile/identity-change", login.ForUser(verification.CancelChange(notifier)))
 	mux.HandleFunc("GET /api/v1/identity", login.ForUser(verification.GetIdentity(pool)))
 	mux.HandleFunc("PUT /api/v1/identity/document", login.ForUser(verification.SetDocument(notifier, idImages)))
 	mux.HandleFunc("PUT /api/v1/identity/images/{kind}", login.ForUser(verification.SetImage(notifier, idImages)))
+	mux.HandleFunc("GET /api/v1/representative/identity", login.ForUser(verification.GetOwnIdentity(pool)))
+	mux.HandleFunc("PUT /api/v1/representative/identity/document", login.ForUser(verification.SetOwnDocument(pool, idImages)))
+	mux.HandleFunc("PUT /api/v1/representative/identity/images/{kind}", login.ForUser(verification.SetOwnImage(pool, idImages)))
+	mux.HandleFunc("POST /api/v1/representative/identity/submit", login.ForUser(verification.SubmitOwn(pool)))
+	mux.HandleFunc("DELETE /api/v1/representative/identity-change", login.ForUser(verification.CancelOwnChange(pool)))
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
 	mux.HandleFunc("GET /api/v1/webhooks/whatsapp", wa.CheckWebhook)
 	mux.HandleFunc("POST /api/v1/webhooks/whatsapp", wa.ReceiveMessage)
-	admin.AddRoutes(mux, login)
+	admin.AddRoutes(mux, login, photos, idImages, fingerprintKey, notifier)
 	if showDocs {
 		apidocs.AddRoutes(mux, contract)
 	}
@@ -157,13 +165,14 @@ func main() {
 	// The scheduled jobs run next to the server, in the same program.
 	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
 	go jobs.Runner{Pool: pool, Email: login.Email, Now: time.Now, Jobs: []jobs.Job{
-		// Every day at 05:00 UTC, which is 10:00 in Pakistan.
+		// Both every day at 05:00 UTC, which is 10:00 in Pakistan.
 		{Name: "consent_reminder", Every: 24 * time.Hour, At: 5 * time.Hour, Run: accounts.RemindRepresentatives(notifier)},
+		{Name: "document_expiry", Every: 24 * time.Hour, At: 5 * time.Hour, Run: verification.CheckDocumentExpiry(notifier)},
 	}}.Start(context.Background())
 
 	log.Printf("API running on http://localhost:%s", cfg.Port)
 
 	// ListenAndServe keeps running until something goes wrong. It then returns
 	// the error, and log.Fatal prints it and stops the program.
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, idImages, wa, cfg.APIDocs)))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, idImages, cfg.IDFingerprintKey, wa, cfg.APIDocs)))
 }

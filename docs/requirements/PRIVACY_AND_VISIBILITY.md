@@ -70,7 +70,7 @@ This document gathers every rule about who can see what. Decision references poi
 ## 6. Platform Access to Private Data
 
 - **FR-PRV-050:** Staff read conversations only in response to a report, with the right role, and every access is logged (DEC-060).
-- **FR-PRV-051:** ID documents are visible only to Super Admin, Admin and Verification Officers, and every view is logged (DEC-104).
+- **FR-PRV-051:** ID documents are visible only to Super Admin, Admin and Verification Officers, and every view is logged (DEC-104). Moderators see only the selfie, also logged (DEC-195).
 - **FR-PRV-052:** One person's activity history is visible only to Super Admin, Admin and moderators on an open case (DEC-126).
 - **FR-PRV-053:** Safety records after account deletion are opened only with a support ticket, by Senior Moderator or above; never by Support (DEC-080, DEC-178).
 

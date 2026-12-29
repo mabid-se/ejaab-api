@@ -36,7 +36,7 @@ func readBasics(candidate db.Candidate, cityName pgtype.Text) map[string]any {
 	}
 	return map[string]any{
 		"firstName": candidate.FirstName, "lastName": candidate.LastName,
-		"gender": candidate.Gender, "age": ageOn(time.Now().UTC(), candidate.DateOfBirth.Time),
+		"gender": candidate.Gender, "age": AgeOn(time.Now().UTC(), candidate.DateOfBirth.Time),
 		"nationalities": candidate.Nationalities, "origin": candidate.Origin,
 		"country": candidate.Country, "city": city,
 	}
@@ -49,11 +49,12 @@ func SetBasics(notifier notify.Service) func(w http.ResponseWriter, r *http.Requ
 		var body struct {
 			FirstName, LastName, Origin, Country, CityID string
 			Nationalities                                []string
+			Confirmed                                    bool // the user saw the warning
 		}
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		saveAnswers(w, r, notifier, accountID, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+		saveConfirmedAnswers(w, r, notifier, accountID, body.Confirmed, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
 			firstName, lastName := strings.TrimSpace(body.FirstName), strings.TrimSpace(body.LastName)
 			if !IsName(firstName) {
 				return wrongAnswer{"firstName", NameProblem}
@@ -74,10 +75,14 @@ func SetBasics(notifier notify.Service) func(w http.ResponseWriter, r *http.Requ
 			if err != nil {
 				return err
 			}
+			err = saveName(ctx, db.New(tx), candidate, db.SaveNameChangeParams{
+				CandidateID: candidate.ID, FirstName: firstName, LastName: pgtype.Text{String: lastName, Valid: lastName != ""},
+			})
+			if err != nil {
+				return err
+			}
 			return db.New(tx).SaveBasics(ctx, db.SaveBasicsParams{
 				ID:            candidate.ID,
-				FirstName:     pgtype.Text{String: firstName, Valid: true},
-				LastName:      pgtype.Text{String: lastName, Valid: lastName != ""},
 				Nationalities: body.Nationalities,
 				Origin:        pgtype.Text{String: body.Origin, Valid: body.Origin != ""},
 				Country:       pgtype.Text{String: body.Country, Valid: true},

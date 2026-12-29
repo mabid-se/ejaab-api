@@ -34,8 +34,8 @@ type conflict string
 func (e conflict) Error() string { return string(e) }
 
 const (
-	errNotRepresentative = conflict("Only a representative can do this.")
-	errNoOwnName         = conflict("Please add your own name first.")
+	ErrNotRepresentative = conflict("Only a representative can do this.")
+	ErrNoOwnName         = conflict("Please add your own name first.")
 	errAlreadyManages    = conflict("You already manage a profile.")
 	errNoDraft           = conflict("There is no profile yet.")
 	errCandidateJoined   = conflict("Only the candidate can do this now.")
@@ -47,30 +47,30 @@ func changeAsRepresentative(
 	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, status int,
 	change func(queries *db.Queries) error,
 ) {
-	if err := asRepresentative(r.Context(), pool, accountID, change); err != nil {
+	if err := AsRepresentative(r.Context(), pool, accountID, change); err != nil {
 		writeChangeError(w, err)
 		return
 	}
 	w.WriteHeader(status)
 }
 
-// asRepresentative runs a change by a representative. The account is locked, so two
+// AsRepresentative runs a change by a representative. The account is locked, so two
 // changes by the same person wait for each other. If change returns an error, nothing
 // is saved.
-func asRepresentative(
+func AsRepresentative(
 	ctx context.Context, pool *pgxpool.Pool, accountID pgtype.UUID, change func(queries *db.Queries) error,
 ) error {
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 		accountType, err := queries.LockAccount(ctx, accountID)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return errAccountDeleted
+			return ErrAccountDeleted
 		}
 		if err != nil {
 			return err
 		}
 		if accountType.String != "representative" {
-			return errNotRepresentative
+			return ErrNotRepresentative
 		}
 		return change(queries)
 	})
@@ -80,10 +80,15 @@ func asRepresentative(
 func writeChangeError(w http.ResponseWriter, err error) {
 	// Go idea: errors.As looks for an error of this type, and copies it into notNow.
 	var notNow conflict
+	var question profiles.NotConfirmed
 	switch {
 	case errors.As(err, &notNow):
 		httpx.WriteError(w, http.StatusConflict, string(notNow))
-	case errors.Is(err, errAccountDeleted):
+	case errors.As(err, &question):
+		question.Write(w)
+	case errors.Is(err, profiles.ErrInReview):
+		httpx.WriteError(w, http.StatusConflict, err.Error())
+	case errors.Is(err, ErrAccountDeleted):
 		auth.WriteLogInAgain(w)
 	case errors.Is(err, errLinkClosed):
 		httpx.WriteError(w, http.StatusGone, "This link no longer works. Please ask for a new one.")
@@ -98,7 +103,8 @@ func writeChangeError(w http.ResponseWriter, err error) {
 	}
 }
 
-var errAccountDeleted = errors.New("the account is deleted")
+// ErrAccountDeleted says that the user must log in again.
+var ErrAccountDeleted = errors.New("the account is deleted")
 
 // checkFullName cleans a first name and a surname. If one is wrong, it writes the
 // answer and returns false. The surname can be empty.
@@ -118,7 +124,10 @@ func checkFullName(w http.ResponseWriter, first, last string) (firstName string,
 // SetRepresentativeName answers PUT /api/v1/representative.
 func SetRepresentativeName(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		var body struct{ FirstName, LastName string }
+		var body struct {
+			FirstName, LastName string
+			Confirmed           bool // the user saw the warning
+		}
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
@@ -127,11 +136,48 @@ func SetRepresentativeName(pool *pgxpool.Pool) func(w http.ResponseWriter, r *ht
 			return
 		}
 		changeAsRepresentative(w, r, pool, accountID, http.StatusNoContent, func(queries *db.Queries) error {
+			inReview, err := queries.HasPendingCheck(r.Context(), db.HasPendingCheckParams{RepresentativeID: accountID})
+			if err != nil {
+				return err
+			}
+			if inReview { // an officer compares this name with the ID now
+				return profiles.ErrInReview
+			}
+			own, err := queries.GetRepresentative(r.Context(), accountID)
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) { // no row: this is their first name
+				return err
+			}
+			if profiles.WasVerified(own.VerificationStatus) {
+				return changeVerifiedName(r.Context(), queries, own, body.Confirmed, db.SaveRepresentativeNameChangeParams{
+					RepresentativeID: accountID, FirstName: firstName, LastName: lastName,
+				})
+			}
 			return queries.SaveRepresentativeName(r.Context(), db.SaveRepresentativeNameParams{
 				AccountID: accountID, FirstName: firstName, LastName: lastName,
 			})
 		})
 	}
+}
+
+// changeVerifiedName lets a new name wait for an officer, after the user has confirmed it.
+// The old name stays until then.
+func changeVerifiedName(
+	ctx context.Context, queries *db.Queries, own db.GetRepresentativeRow, confirmed bool, name db.SaveRepresentativeNameChangeParams,
+) error {
+	if name.FirstName == own.FirstName && name.LastName == own.LastName {
+		return nil
+	}
+	if !confirmed {
+		row, err := queries.GetIdentityChange(ctx, db.GetIdentityChangeParams{RepresentativeID: name.RepresentativeID})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return err
+		}
+		// Without a row, waiting is empty, so it is never the same name.
+		if waiting := row.IdentityChange; name.FirstName != waiting.FirstName || name.LastName != waiting.LastName {
+			return profiles.ErrIdentityNotConfirmed
+		}
+	}
+	return queries.SaveRepresentativeNameChange(ctx, name)
 }
 
 // CreateDraft answers POST /api/v1/representative/candidate.
@@ -164,7 +210,7 @@ func CreateDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request
 		changeAsRepresentative(w, r, pool, accountID, http.StatusCreated, func(queries *db.Queries) error {
 			own, err := queries.GetRepresentative(r.Context(), accountID)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return errNoOwnName
+				return ErrNoOwnName
 			}
 			if err != nil {
 				return err
@@ -226,7 +272,7 @@ func CorrectDraft(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			if body.DateOfBirth != nil {
 				details.DateOfBirth.Time = dateOfBirth
 			}
-			err = profiles.RecordCorrection(r.Context(), queries, accountID, func() error {
+			err = profiles.RecordCorrection(r.Context(), queries, accountID, false, func(db.Candidate) error {
 				if err := queries.CorrectDraft(r.Context(), details); err != nil {
 					return err
 				}

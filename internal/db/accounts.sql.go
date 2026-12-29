@@ -40,12 +40,46 @@ func (q *Queries) GetAccount(ctx context.Context, id pgtype.UUID) (GetAccountRow
 	return i, err
 }
 
-const hasDetails = `-- name: HasDetails :one
-SELECT (EXISTS (SELECT 1 FROM candidates WHERE candidates.account_id = $1)
-    OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1))::boolean
+const getVerification = `-- name: GetVerification :one
+SELECT accounts.type, (candidates.id IS NOT NULL)::boolean AS has_candidate,
+    coalesce(candidates.verification_status = 'verified', false)::boolean AS candidate_verified,
+    coalesce(representatives.verification_status = 'verified', false)::boolean AS representative_verified
+FROM accounts
+LEFT JOIN representatives ON representatives.account_id = accounts.id
+LEFT JOIN representative_links AS links ON links.account_id = accounts.id AND links.status = 'active'
+LEFT JOIN candidates ON (candidates.account_id = accounts.id OR candidates.id = links.candidate_id)
+    AND candidates.deleted_at IS NULL
+WHERE accounts.id = $1 AND accounts.deleted_at IS NULL
 `
 
-// Whether the user saved details as a candidate, or their name as a representative.
+type GetVerificationRow struct {
+	Type                   pgtype.Text
+	HasCandidate           bool
+	CandidateVerified      bool
+	RepresentativeVerified bool
+}
+
+// Who has verified their identity: the user, and the candidate whose profile they may open
+// now. Without a row in candidates, there is no candidate yet.
+func (q *Queries) GetVerification(ctx context.Context, id pgtype.UUID) (GetVerificationRow, error) {
+	row := q.db.QueryRow(ctx, getVerification, id)
+	var i GetVerificationRow
+	err := row.Scan(
+		&i.Type,
+		&i.HasCandidate,
+		&i.CandidateVerified,
+		&i.RepresentativeVerified,
+	)
+	return i, err
+}
+
+const hasDetails = `-- name: HasDetails :one
+SELECT (EXISTS (SELECT 1 FROM candidates WHERE candidates.account_id = $1)
+    OR EXISTS (SELECT 1 FROM representatives WHERE representatives.account_id = $1)
+    OR EXISTS (SELECT 1 FROM identity_files WHERE identity_files.representative_id = $1))::boolean
+`
+
+// Whether the user saved details as a candidate, or their name or ID as a representative.
 func (q *Queries) HasDetails(ctx context.Context, accountID pgtype.UUID) (bool, error) {
 	row := q.db.QueryRow(ctx, hasDetails, accountID)
 	var column_1 bool

@@ -12,8 +12,11 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mabid-se/ejaab-api/internal/accounts"
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 	"github.com/mabid-se/ejaab-api/internal/testnotify"
@@ -41,10 +44,11 @@ const (
 
 // app is this part of the API with its own database and file storage.
 type app struct {
-	handler http.Handler
-	pool    *pgxpool.Pool
-	r2      *testr2.Fake
-	notices testnotify.Fake
+	handler  http.Handler
+	pool     *pgxpool.Pool
+	r2       *testr2.Fake
+	notifier notify.Service
+	notices  testnotify.Fake
 }
 
 func newApp(t *testing.T) *app {
@@ -62,7 +66,20 @@ func newAppWith(t *testing.T, r2 *testr2.Fake, bucket storage.Bucket) *app {
 	mux.HandleFunc("GET /api/v1/identity", login.ForUser(GetIdentity(pool)))
 	mux.HandleFunc("PUT /api/v1/identity/document", login.ForUser(SetDocument(notifier, bucket)))
 	mux.HandleFunc("PUT /api/v1/identity/images/{kind}", login.ForUser(SetImage(notifier, bucket)))
-	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2, notices: notices}
+	mux.HandleFunc("GET /api/v1/representative/identity", login.ForUser(GetOwnIdentity(pool)))
+	mux.HandleFunc("PUT /api/v1/representative/identity/document", login.ForUser(SetOwnDocument(pool, bucket)))
+	mux.HandleFunc("PUT /api/v1/representative/identity/images/{kind}", login.ForUser(SetOwnImage(pool, bucket)))
+	mux.HandleFunc("POST /api/v1/representative/identity/submit", login.ForUser(SubmitOwn(pool)))
+	mux.HandleFunc("PUT /api/v1/representative", login.ForUser(accounts.SetRepresentativeName(pool)))
+	mux.HandleFunc("PUT /api/v1/account/type", login.ForUser(accounts.SetType(pool)))
+	mux.HandleFunc("GET /api/v1/profile/review", login.ForUser(GetReview(pool)))
+	mux.HandleFunc("POST /api/v1/profile/submit", login.ForUser(Submit(notifier)))
+	mux.HandleFunc("PUT /api/v1/profile/basics", login.ForUser(profiles.SetBasics(notifier)))
+	mux.HandleFunc("PUT /api/v1/account/candidate", login.ForUser(accounts.SetCandidate(pool)))
+	mux.HandleFunc("DELETE /api/v1/profile/identity-change", login.ForUser(CancelChange(notifier)))
+	mux.HandleFunc("DELETE /api/v1/representative/identity-change", login.ForUser(CancelOwnChange(pool)))
+	mux.HandleFunc("GET "+verifiedOnlyURL, login.ForUser(Required(pool, verifiedOnly)))
+	return &app{handler: httpx.Wrap(mux), pool: pool, r2: r2, notifier: notifier, notices: notices}
 }
 
 // query runs SQL that returns one text.
