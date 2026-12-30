@@ -17,7 +17,6 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 	"github.com/mabid-se/ejaab-api/internal/testr2"
-	"github.com/mabid-se/ejaab-api/internal/verification"
 )
 
 const (
@@ -46,7 +45,7 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	pool := testdb.New(t)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+searchURL, login.ForUser(verification.Required(pool, Search(pool, photos))))
+	mux.HandleFunc("POST "+searchURL, login.ForUser(Search(pool, photos)))
 	return &app{handler: httpx.Wrap(mux), pool: pool}
 }
 
@@ -140,8 +139,9 @@ type card struct {
 }
 
 type result struct {
-	Data []card
-	Meta struct{ Page, PageSize, Total int }
+	Blurred *bool
+	Data    []card
+	Meta    struct{ Page, PageSize, Total int }
 }
 
 func (r result) names() []string {
@@ -157,8 +157,9 @@ func (a *app) find(t *testing.T, token, body string) result {
 	t.Helper()
 	res := a.search(token, body)
 	var found result
-	if err := json.Unmarshal(res.Body.Bytes(), &found); err != nil || res.Code != http.StatusOK || found.Data == nil {
-		t.Fatalf("%s: expected 200 and a list, got %d %s", body, res.Code, res.Body)
+	if err := json.Unmarshal(res.Body.Bytes(), &found); err != nil || res.Code != http.StatusOK || found.Data == nil ||
+		found.Blurred == nil || *found.Blurred {
+		t.Fatalf("%s: expected 200 and normal cards, got %d %s", body, res.Code, res.Body)
 	}
 	return found
 }
@@ -251,14 +252,14 @@ func TestARepresentativeSearchesForTheirCandidate(t *testing.T) {
 	expect(t, a.search(farhan, `{}`), http.StatusConflict, `{"errors":[],"message":"There is no profile yet.","statusCode":409}`)
 }
 
-func TestOnlyVerifiedUsersSearch(t *testing.T) {
+func TestOnlyVerifiedUsersSeeNormalCards(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	ali := a.candidate(t, "Ali", "male")
 	expect(t, a.search("", `{}`), http.StatusUnauthorized, `{"errors":[],"message":"Please log in again.","statusCode":401}`)
 
 	a.change(t, "Ali", "verification_status = 'pending'")
-	expect(t, a.search(ali, `{}`), http.StatusForbidden, `{"errors":[],"message":"Please verify your identity first.","statusCode":403}`)
+	expect(t, a.search(ali, `{}`), http.StatusOK, `{"blurred":true,"data":[],"meta":{"page":1,"pageSize":20,"total":0}}`)
 	// His own profile may still wait for a moderator: that is a separate step.
 	a.change(t, "Ali", "verification_status = 'verified', approval_status = 'draft'")
 	a.expectFound(t, ali, `{}`)

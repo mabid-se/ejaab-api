@@ -60,6 +60,7 @@ Update this file at the end of every slice.
 - **M3-14:** User lookup. Every admin finds users by part of a name or email, or by a whole ID, and opens their basic information: statuses, age, city, and who manages the profile. There is no ID, photo, text, phone number or date of birth. Deleted accounts are found too. Every opened user is in the audit log, a search is not. Not yet tried on `ejaab-dev`.
 - **M4-01:** Search. A verified user searches people of the other gender with 18 filters and gets pages of 20 cards, the newest profile first. A card shows only what the person lets verified users see, and whoever hides or did not answer a filtered question is not found. A representative needs the permission to browse. Not yet tried on `ejaab-dev`.
 - **M4-02:** Search exclusion rules. Search leaves out people because of a block, a hide, a rejection, an ended connection or "Not interested", and profiles that are hidden or found their match. Nothing shows that someone is missing. The rule is in one view, `exclusions`, for the rest of M4. The buttons come in M4-12 and M5, so there is nothing to try yet.
+- **M4-03:** Blurred cards. Unverified users can search now, but a card has only the age, city and profession, and they can only filter on age, country, city and profession. A representative gets normal cards only when both are verified. Every new photo gets a tiny blurred copy, and whoever turned blur on shows only that copy. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -69,7 +70,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
 1. M4-01 ✅ Search with filters
 2. M4-02 ✅ Search exclusion rules
-3. M4-03 Blurred cards
+3. M4-03 ✅ Blurred cards
 4. M4-04 Profile view visibility, with "Selected users"
 5. M4-06 Compatibility rules
 6. M4-05 Mutual Mandatory check
@@ -233,6 +234,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 33. M3-09 and M3-10: with a verified and approved profile, change your surname and city together: the app must ask first. Say no: neither may change. Say yes: the city must change, and the old surname must stay until an officer approves the new one. Submit it: you can't change or cancel it now. Then choose another main photo: the app must ask, and the current one must stay first until a moderator approves the new one.
 34. M3-11: with a verified and approved profile, let an officer approve a made-up ID that expires tomorrow (in UTC). Keep the server running: at the next 10:00 (Pakistan time) "Please check your ID document in Ejaab." must arrive, and the app must let you send a new front image. Send nothing: at 10:00 on the day after the last day the same text must arrive once more, the status must be "expired" and the profile hidden. Then send a new front and submit it. In the dashboard it must be marked as `expiry`. After the approval others must find you again, without a new profile review.
 35. M4-01: with two verified and approved women, search as a verified man: both must show, the newest first. Filter on the city of one: only she must show. Let her set "residence" to "Only me" and search again: with the filter she must be gone, without it her card must have no country and city. Log in as a Wali and search: it must be refused.
+36. M4-03: upload a new photo for one of the women of step 35 and turn on "Blur until I accept". Search as the verified man: her photo must be blurred. Turn blur off and search again: it must be clear. Then search as a man who is not verified: the cards must show only age, city and profession, and a filter on sect must be refused.
 
 **Before the API goes live:**
 
@@ -246,6 +248,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 - M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`. Virtualization is still off in the computer's BIOS (checked 2026-12-30)
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has
+- M7-10: whatever deletes a photo file must also delete its blurred copy, `<photo ID>-blurred` (M4-03)
 - Before real users: deleted accounts, and drafts that the candidate refused, are now kept 1 year, with their ID images (owner, 2026-12-27; it was 3 months). Ask the lawyer to check this together with OQ-007
 - Before real users: the lawyer's answer about consent for religious data (OQ-012), because M2-05 is built without a consent step
 - Before real users: ask the lawyer to check the consent text of M2-19 too, together with OQ-012

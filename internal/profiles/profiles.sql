@@ -159,9 +159,9 @@ FROM photos WHERE photos.candidate_id = $1 AND removed_at IS NULL ORDER BY posit
 SELECT count(*) FROM photos WHERE candidate_id = $1 AND created_at > now() - interval '24 hours';
 
 -- name: AddPhoto :exec
--- The new photo becomes the last one.
-INSERT INTO photos (id, candidate_id, position)
-SELECT $1, $2, coalesce(max(position), 0) + 1 FROM photos WHERE candidate_id = $2 AND removed_at IS NULL;
+-- The new photo becomes the last one. Its blurred copy is already stored.
+INSERT INTO photos (id, candidate_id, position, has_blurred_copy)
+SELECT $1, $2, coalesce(max(position), 0) + 1, true FROM photos WHERE candidate_id = $2 AND removed_at IS NULL;
 
 -- name: OrderPhotos :exec
 -- Each photo gets the place that its ID has in the list.

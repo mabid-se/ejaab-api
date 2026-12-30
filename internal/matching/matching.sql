@@ -56,14 +56,15 @@ SELECT (SELECT count(*) FROM found) AS total,
 -- name: ListCards :many
 -- What verified users see on the cards of these people, in the same order as the IDs.
 -- hidden_fields are the answers that a person shows to fewer people. photo_id is the first
--- photo that is open: the photo and the album must both be. A photo that must be blurred is
--- left out until M4-03.
+-- photo that is open: the photo and the album must both be. If the person blurs their photos,
+-- a photo without a blurred copy is left out.
 SELECT candidates.id, candidates.first_name, candidates.last_name, candidates.first_name_only,
-    candidates.date_of_birth, candidates.country, cities.name AS city, professions.name AS profession,
+    candidates.blur_until_accepted, candidates.date_of_birth, candidates.country, cities.name AS city, professions.name AS profession,
     ARRAY(SELECT choices.field FROM field_visibility AS choices
         WHERE choices.candidate_id = candidates.id AND choices.level <> 'verified_users')::text[] AS hidden_fields,
     (SELECT photos.id FROM photos WHERE photos.candidate_id = candidates.id AND photos.removed_at IS NULL
-        AND candidates.album_visibility = 'verified_users' AND NOT candidates.blur_until_accepted
+        AND candidates.album_visibility = 'verified_users'
+        AND (photos.has_blurred_copy OR NOT candidates.blur_until_accepted)
         AND coalesce(photos.visibility, 'verified_users') = 'verified_users'
         ORDER BY photos.position LIMIT 1) AS photo_id
 FROM candidates

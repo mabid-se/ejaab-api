@@ -274,12 +274,13 @@ type PhoneCode struct {
 }
 
 type Photo struct {
-	ID          pgtype.UUID
-	CandidateID pgtype.UUID
-	Position    int32
-	CreatedAt   pgtype.Timestamptz
-	RemovedAt   pgtype.Timestamptz
-	Visibility  pgtype.Text
+	ID             pgtype.UUID
+	CandidateID    pgtype.UUID
+	Position       int32
+	CreatedAt      pgtype.Timestamptz
+	RemovedAt      pgtype.Timestamptz
+	Visibility     pgtype.Text
+	HasBlurredCopy bool
 }
 
 type Preference struct {

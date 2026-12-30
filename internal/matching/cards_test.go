@@ -1,11 +1,13 @@
 package matching
 
 import (
+	"io"
 	"net/http"
 	"strings"
 	"testing"
 
 	"github.com/mabid-se/ejaab-api/internal/storage"
+	"github.com/mabid-se/ejaab-api/internal/testr2"
 )
 
 const (
@@ -30,7 +32,7 @@ func TestACardHasOnlyWhatTheSearcherMaySee(t *testing.T) {
 	id := a.query(t, "SELECT id::text FROM candidates WHERE first_name = 'Hafsa'")
 	expectCard := func(lastName, country, city, profession string) {
 		t.Helper()
-		expect(t, a.search(ali, `{}`), http.StatusOK, `{"data":[{"age":26,"city":`+city+`,"country":`+country+
+		expect(t, a.search(ali, `{}`), http.StatusOK, `{"blurred":false,"data":[{"age":26,"city":`+city+`,"country":`+country+
 			`,"firstName":"Hafsa","id":"`+id+`","lastName":`+lastName+`,"photo":null,"profession":`+profession+
 			`}],"meta":{"page":1,"pageSize":20,"total":1}}`)
 	}
@@ -83,15 +85,63 @@ func TestACardShowsTheFirstPhotoThatTheSearcherMaySee(t *testing.T) {
 		a.change(t, "Hafsa", "album_visibility = '"+level+"'")
 		expectPhoto("")
 	}
-	a.change(t, "Hafsa", "album_visibility = 'verified_users', blur_until_accepted = true")
-	expectPhoto("")
-	a.change(t, "Hafsa", "blur_until_accepted = false")
+	a.change(t, "Hafsa", "album_visibility = 'verified_users'")
 	expectPhoto(mainPhoto)
 
 	a.exec(t, "UPDATE photos SET removed_at = now() WHERE id = $1", mainPhoto)
 	expectPhoto(secondPhoto)
 	a.exec(t, "UPDATE photos SET removed_at = now()")
 	expectPhoto("")
+}
+
+func TestABlurredPhotoLeadsOnlyToItsBlurredCopy(t *testing.T) {
+	t.Parallel()
+	r2, bucket := testr2.New(t)
+	a := newAppWith(t, bucket)
+	ali := a.candidate(t, "Ali", "male")
+	a.candidate(t, "Hafsa", "female")
+	a.addPhotos(t, "Hafsa")
+	for _, id := range []string{mainPhoto, secondPhoto} {
+		for file, content := range map[string]string{id: "clear", id + "-blurred": "copy"} {
+			if err := bucket.SaveJPEG(t.Context(), file, []byte(content)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if len(r2.Files()) != 4 {
+		t.Fatal("expected two photos with a copy")
+	}
+	// expectOpens follows the link on her card, as the app does.
+	expectOpens := func(photo, content string, blurred bool) {
+		t.Helper()
+		shown := a.find(t, ali, `{}`).Data[0].Photo
+		if shown == nil || shown.Blurred != blurred || !strings.Contains(shown.URL, "/"+photo) {
+			t.Fatalf("expected the photo %s with blurred %t, got %+v", photo, blurred, shown)
+		}
+		res, err := http.Get(shown.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		if body, err := io.ReadAll(res.Body); err != nil || string(body) != content {
+			t.Errorf("expected the %s file, got %q %v", content, body, err)
+		}
+	}
+
+	a.change(t, "Hafsa", "blur_until_accepted = true")
+	if photo := a.find(t, ali, `{}`).Data[0].Photo; photo != nil {
+		t.Errorf("expected no photo, because the old photos have no copy, got %+v", photo)
+	}
+	a.exec(t, "UPDATE photos SET has_blurred_copy = true")
+	expectOpens(mainPhoto, "copy", true)
+	a.exec(t, "UPDATE photos SET visibility = 'only_me' WHERE id = $1", mainPhoto)
+	expectOpens(secondPhoto, "copy", true)
+	a.change(t, "Hafsa", "album_visibility = 'only_me'") // blur doesn't open a closed album
+	if photo := a.find(t, ali, `{}`).Data[0].Photo; photo != nil {
+		t.Errorf("expected no photo from a closed album, got %+v", photo)
+	}
+	a.change(t, "Hafsa", "album_visibility = 'verified_users', blur_until_accepted = false")
+	expectOpens(secondPhoto, "clear", false)
 }
 
 func TestSearchSaysWhenThePhotoStorageIsOff(t *testing.T) {

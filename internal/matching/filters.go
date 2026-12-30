@@ -20,6 +20,9 @@ type searchField struct {
 	// privacy is the name of the privacy choice about this answer, or "" if nobody can
 	// hide it. Whoever hides the answer is not found (M2-15).
 	privacy string
+	// unverified says whether unverified users can filter on it too. Any other filter would
+	// tell them more than their blurred cards do (M4-03).
+	unverified bool
 	// set puts a filter that is already checked in the search.
 	set func(search *db.SearchCandidatesParams, f filter)
 }
@@ -28,28 +31,28 @@ type searchField struct {
 // verified users until someone hides them. Movement and madhhab are not here: they are
 // hidden by default, so almost nobody would be found.
 var searchFields = map[string]searchField{
-	"age": {"", func(search *db.SearchCandidatesParams, f filter) {
+	"age": {"", true, func(search *db.SearchCandidatesParams, f filter) {
 		search.MinAge, search.MaxAge = wholeNumber(f.Min), wholeNumber(f.Max)
 	}},
-	"heightCm": {"height", func(search *db.SearchCandidatesParams, f filter) {
+	"heightCm": {"height", false, func(search *db.SearchCandidatesParams, f filter) {
 		search.MinHeight, search.MaxHeight = wholeNumber(f.Min), wholeNumber(f.Max)
 	}},
-	"maritalStatus":  {"maritalStatus", func(search *db.SearchCandidatesParams, f filter) { search.MaritalStatuses = f.Values }},
-	"sect":           {"sect", func(search *db.SearchCandidatesParams, f filter) { search.Sects = f.Values }},
-	"practice":       {"practice", func(search *db.SearchCandidatesParams, f filter) { search.Practices = f.Values }},
-	"prayer":         {"prayer", func(search *db.SearchCandidatesParams, f filter) { search.Prayers = f.Values }},
-	"hijab":          {"hijab", func(search *db.SearchCandidatesParams, f filter) { search.Hijabs = f.Values }},
-	"beard":          {"beard", func(search *db.SearchCandidatesParams, f filter) { search.Beards = f.Values }},
-	"halalDiet":      {"halalDiet", func(search *db.SearchCandidatesParams, f filter) { search.HalalDiets = f.Values }},
-	"revert":         {"revert", func(search *db.SearchCandidatesParams, f filter) { search.Reverts = f.Values }},
-	"smoking":        {"smoking", func(search *db.SearchCandidatesParams, f filter) { search.Smoking = f.Values }},
-	"nationality":    {"nationalities", func(search *db.SearchCandidatesParams, f filter) { search.Nationalities = f.Values }},
-	"country":        {"residence", func(search *db.SearchCandidatesParams, f filter) { search.Countries = f.Values }},
-	"city":           {"residence", func(search *db.SearchCandidatesParams, f filter) { search.Cities = f.Values }},
-	"educationLevel": {"education", func(search *db.SearchCandidatesParams, f filter) { search.EducationLevels = f.Values }},
-	"fieldOfStudy":   {"education", func(search *db.SearchCandidatesParams, f filter) { search.FieldsOfStudy = f.Values }},
-	"profession":     {"profession", func(search *db.SearchCandidatesParams, f filter) { search.Professions = f.Values }},
-	"language":       {"languages", func(search *db.SearchCandidatesParams, f filter) { search.Languages = f.Values }},
+	"maritalStatus":  {"maritalStatus", false, func(search *db.SearchCandidatesParams, f filter) { search.MaritalStatuses = f.Values }},
+	"sect":           {"sect", false, func(search *db.SearchCandidatesParams, f filter) { search.Sects = f.Values }},
+	"practice":       {"practice", false, func(search *db.SearchCandidatesParams, f filter) { search.Practices = f.Values }},
+	"prayer":         {"prayer", false, func(search *db.SearchCandidatesParams, f filter) { search.Prayers = f.Values }},
+	"hijab":          {"hijab", false, func(search *db.SearchCandidatesParams, f filter) { search.Hijabs = f.Values }},
+	"beard":          {"beard", false, func(search *db.SearchCandidatesParams, f filter) { search.Beards = f.Values }},
+	"halalDiet":      {"halalDiet", false, func(search *db.SearchCandidatesParams, f filter) { search.HalalDiets = f.Values }},
+	"revert":         {"revert", false, func(search *db.SearchCandidatesParams, f filter) { search.Reverts = f.Values }},
+	"smoking":        {"smoking", false, func(search *db.SearchCandidatesParams, f filter) { search.Smoking = f.Values }},
+	"nationality":    {"nationalities", false, func(search *db.SearchCandidatesParams, f filter) { search.Nationalities = f.Values }},
+	"country":        {"residence", true, func(search *db.SearchCandidatesParams, f filter) { search.Countries = f.Values }},
+	"city":           {"residence", true, func(search *db.SearchCandidatesParams, f filter) { search.Cities = f.Values }},
+	"educationLevel": {"education", false, func(search *db.SearchCandidatesParams, f filter) { search.EducationLevels = f.Values }},
+	"fieldOfStudy":   {"education", false, func(search *db.SearchCandidatesParams, f filter) { search.FieldsOfStudy = f.Values }},
+	"profession":     {"profession", true, func(search *db.SearchCandidatesParams, f filter) { search.Professions = f.Values }},
+	"language":       {"languages", false, func(search *db.SearchCandidatesParams, f filter) { search.Languages = f.Values }},
 }
 
 // wholeNumber turns one side of a checked range into what the database reads: NULL when it

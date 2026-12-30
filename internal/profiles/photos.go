@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"image"
+	"image/color"
 	"image/jpeg"
 	"io"
 	"log/slog"
@@ -80,10 +82,20 @@ func AddPhoto(notifier notify.Service, bucket storage.Bucket) func(w http.Respon
 			WriteChangeError(w, r, notifier.Pool, accountID, err)
 			return
 		}
+		blurred, err := blurPhoto(picture)
+		if err != nil {
+			httpx.WriteServerError(w, "photo not blurred", err)
+			return
+		}
 
 		// NewV4 is random, so nobody can guess the name of a file.
 		id := pgtype.UUID{Bytes: uuid.NewV4(), Valid: true}
-		if err := bucket.SaveJPEG(r.Context(), id.String(), picture); err != nil {
+		err = bucket.SaveJPEG(r.Context(), id.String(), picture)
+		if err == nil {
+			err = bucket.SaveJPEG(r.Context(), BlurredCopy(id), blurred)
+		}
+		if err != nil {
+			deletePhotoFiles(r.Context(), bucket, id) // one of them may be stored
 			WriteStorageError(w, "photo not stored", err)
 			return
 		}
@@ -93,7 +105,7 @@ func AddPhoto(notifier notify.Service, bucket storage.Bucket) func(w http.Respon
 			return
 		}
 
-		// The file is stored now, so this also finishes when the phone hangs up.
+		// The files are stored now, so this also finishes when the phone hangs up.
 		// Go idea: a context tells work to stop, for example when the user is gone.
 		// WithoutCancel makes a copy that doesn't.
 		ctx := context.WithoutCancel(r.Context())
@@ -107,10 +119,7 @@ func AddPhoto(notifier notify.Service, bucket storage.Bucket) func(w http.Respon
 			return Change{Action: "photo_added"}, db.New(tx).AddPhoto(ctx, db.AddPhotoParams{ID: id, CandidateID: candidate.ID})
 		})
 		if err != nil {
-			// Without a row, nothing would ever delete this file.
-			if err := bucket.Delete(ctx, id.String()); err != nil {
-				slog.Error("file of a refused photo not deleted", "file", id.String(), "error", err)
-			}
+			deletePhotoFiles(ctx, bucket, id)
 			WriteChangeError(w, r, notifier.Pool, accountID, err)
 			return
 		}
@@ -118,7 +127,21 @@ func AddPhoto(notifier notify.Service, bucket storage.Bucket) func(w http.Respon
 	}
 }
 
+// BlurredCopy returns the name of the file with the blurred copy of a photo.
+func BlurredCopy(photo pgtype.UUID) string { return photo.String() + "-blurred" }
+
+// deletePhotoFiles deletes a photo that was not added, and its blurred copy. Without a row
+// in the database, nothing would ever delete them. It goes on when the phone hangs up.
+func deletePhotoFiles(ctx context.Context, bucket storage.Bucket, photo pgtype.UUID) {
+	for _, file := range []string{photo.String(), BlurredCopy(photo)} {
+		if err := bucket.Delete(context.WithoutCancel(ctx), file); err != nil {
+			slog.Error("file of a refused photo not deleted", "file", file, "error", err)
+		}
+	}
+}
+
 const (
+	blurredWidth       = 16      // pixels
 	MaxPhotoBytes      = 3 << 20 // 3 MB
 	minPhotoSide       = 400     // pixels
 	maxPhotoSide       = 4096
@@ -183,6 +206,40 @@ func CleanPhoto(sent []byte) ([]byte, error) {
 		return nil, err
 	}
 	return clean.Bytes(), nil
+}
+
+// blurPhoto makes the blurred copy of a cleaned photo: a JPEG so tiny that nobody can bring
+// the details back. The app shows it large, so it looks blurred.
+func blurPhoto(clean []byte) ([]byte, error) {
+	onePhoto.Lock()
+	defer onePhoto.Unlock()
+	picture, err := jpeg.Decode(bytes.NewReader(clean))
+	if err != nil {
+		return nil, err
+	}
+	width, height := picture.Bounds().Dx(), picture.Bounds().Dy()
+	blurredHeight := (blurredWidth*height + width/2) / width // the same shape, rounded
+	tiny := image.NewRGBA(image.Rect(0, 0, blurredWidth, blurredHeight))
+	for y := range blurredHeight {
+		for x := range blurredWidth {
+			// Each new pixel is the average of all pixels in its part of the photo.
+			var red, green, blue, count uint64
+			for fromY := y * height / blurredHeight; fromY < (y+1)*height/blurredHeight; fromY++ {
+				for fromX := x * width / blurredWidth; fromX < (x+1)*width/blurredWidth; fromX++ {
+					r, g, b, _ := picture.At(fromX, fromY).RGBA() // each from 0 to 65535
+					red, green, blue, count = red+uint64(r), green+uint64(g), blue+uint64(b), count+1
+				}
+			}
+			tiny.SetRGBA(x, y, color.RGBA{ // >> 8 turns 0 to 65535 into 0 to 255
+				R: uint8(red / count >> 8), G: uint8(green / count >> 8), B: uint8(blue / count >> 8), A: 255,
+			})
+		}
+	}
+	var file bytes.Buffer
+	if err := jpeg.Encode(&file, tiny, &jpeg.Options{Quality: 90}); err != nil {
+		return nil, err
+	}
+	return file.Bytes(), nil
 }
 
 // OrderPhotos answers PUT /api/v1/profile/photos/order.

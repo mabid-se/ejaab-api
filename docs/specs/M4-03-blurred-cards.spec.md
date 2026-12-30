@@ -1,6 +1,6 @@
 # M4-03: Blurred cards and blurred photos
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -61,5 +61,21 @@ Log the cause of a `500`.
 | AC-1 to AC-7, AC-9 | HTTP with the local database and a fake R2 | `internal/matching` |
 | AC-8 | HTTP with a fake R2 that fails | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2026-12-30):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-5 | The answer had no `blurred`, and unverified users were refused | pass |
+| AC-6, AC-7, AC-9 | No photo while blur was on, also with a copy | pass |
+| AC-8 | Only one file was stored, and a failed copy was not noticed | pass |
+| Migration | Up, down and up again, by the test in `internal/testdb` | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |
+
+Decided while building:
+
+- The copy is named after the photo, with `-blurred` behind it. The link is signed for that one file, so changing the name in it doesn't open the clear photo.
+- Each pixel of the copy is the average of a whole part of the photo.
+- If blur is on and only some photos have a copy, the card shows the first one that has it.
 
 Decided by the owner on 2026-12-30: Unverified users can only filter on age, country, city and profession.

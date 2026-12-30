@@ -112,6 +112,57 @@ func TestACandidateAddsAPhotoAndOpensItWithALink(t *testing.T) {
 	}
 }
 
+func TestANewPhotoGetsATinyBlurredCopy(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.candidate(t, "hafsa", "female")
+	// The left half is black and the right half is white, with thin lines everywhere.
+	img := image.NewGray(image.Rect(0, 0, 640, 480))
+	for y := range 480 {
+		for x := range 640 {
+			if x >= 320 != (x%8 == 0) {
+				img.SetGray(x, y, color.Gray{Y: 255})
+			}
+		}
+	}
+	var sent bytes.Buffer
+	if err := jpeg.Encode(&sent, img, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	added := readPhoto(t, a.send("POST", photosURL, hafsa, sent.String()))
+
+	files := a.r2.Files()
+	small, err := jpeg.Decode(strings.NewReader(files[added.ID+"-blurred"]))
+	if err != nil || len(files) != 2 {
+		t.Fatalf("expected the photo and a blurred JPEG, got %d files and %v", len(files), err)
+	}
+	if small.Bounds().Dx() != 16 || small.Bounds().Dy() != 12 {
+		t.Errorf("expected 16 by 12 pixels, got %v", small.Bounds())
+	}
+	// The halves are still there, but the lines became part of one grey: 1 of 8 is different.
+	grey := func(x int) int { return int(color.GrayModel.Convert(small.At(x, 6)).(color.Gray).Y) }
+	if left, right := grey(3), grey(12); left < 17 || left > 47 || right < 208 || right > 238 {
+		t.Errorf("expected a grey of about 32 and 223, got %d and %d", left, right)
+	}
+	if got := a.query(t, "SELECT has_blurred_copy::text FROM photos"); got != "true" {
+		t.Error("the photo doesn't say that it has a copy")
+	}
+}
+
+func TestAVeryWideOrHighPhotoGetsACopyToo(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.candidate(t, "hafsa", "female")
+	for _, c := range []struct{ width, height, wantHeight int }{{4096, 400, 2}, {400, 4096, 164}} {
+		added := readPhoto(t, a.send("POST", photosURL, hafsa, testr2.Picture(t, c.width, c.height)))
+		size, err := jpeg.DecodeConfig(strings.NewReader(a.r2.Files()[added.ID+"-blurred"]))
+		if err != nil || size.Width != 16 || size.Height != c.wantHeight {
+			t.Errorf("expected 16 by %d, got %d by %d %v", c.wantHeight, size.Width, size.Height, err)
+		}
+	}
+}
+
 func TestThePlaceAndTimeInsideAPhotoAreRemoved(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
@@ -223,8 +274,8 @@ func TestTwoPhotosAtTheSameMomentCantBothTakeTheLastPlace(t *testing.T) {
 		if n := len(a.photos(t, hafsa)); n != 16 {
 			t.Fatalf("expected 16 photos, got %d", n)
 		}
-		if n := len(a.r2.Files()) - before; n != 1 {
-			t.Fatalf("expected no file of the refused photo, got %d new files", n)
+		if n := len(a.r2.Files()) - before; n != 2 {
+			t.Fatalf("expected only the photo that was added and its blurred copy, got %d new files", n)
 		}
 	}
 }
@@ -319,6 +370,21 @@ func TestWhenTheStorageFailsNothingIsSavedAndTheRestWorks(t *testing.T) {
 		}
 		a.expectPart(t, hafsa, "languagesAndHeight", `{"heightCm":null,"languages":[]}`)
 	})
+	t.Run("R2 refuses only the blurred copy", func(t *testing.T) {
+		a := newApp(t)
+		hafsa := a.candidate(t, "hafsa", "female")
+		puts := 0
+		a.r2.BeforePut = func() {
+			if puts++; puts == 2 {
+				a.r2.Refuse("PUT")
+			}
+		}
+		expect(t, a.send("POST", photosURL, hafsa, small), http.StatusServiceUnavailable, tryAgain)
+		a.expectPhotos(t, hafsa)
+		if puts != 2 || len(a.r2.Files()) != 0 {
+			t.Errorf("expected two tries and no file left, got %d tries and %d files", puts, len(a.r2.Files()))
+		}
+	})
 	t.Run("R2 is not set up", func(t *testing.T) {
 		a := newAppWith(t, nil, storage.NewBucket(storage.EUAddress(""), "", "", ""))
 		hafsa := a.candidate(t, "hafsa", "female")
@@ -341,8 +407,8 @@ func TestACandidateCanAdd30PhotosIn24Hours(t *testing.T) {
 
 	expect(t, a.send("POST", photosURL, hafsa, testr2.Picture(t, 400, 400)), http.StatusTooManyRequests,
 		`{"errors":[],"message":"Too many photos today. Please try again tomorrow.","statusCode":429}`)
-	if n := len(a.r2.Files()); n != 1 {
-		t.Errorf("expected only the file of the 30th photo, got %d", n)
+	if n := len(a.r2.Files()); n != 2 {
+		t.Errorf("expected only the 30th photo and its blurred copy, got %d files", n)
 	}
 	a.addPhoto(t, ali)
 }

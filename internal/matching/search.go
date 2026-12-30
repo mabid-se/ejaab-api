@@ -9,15 +9,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mabid-se/ejaab-api/internal/accounts"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
+	"github.com/mabid-se/ejaab-api/internal/verification"
 )
 
 const searchPageSize = 20
 
-// Search answers POST /api/v1/search. It only reads. Never log the filters or the results.
+// Search answers POST /api/v1/search. It only reads. Unverified users can search too, but
+// they get blurred cards. Never log the filters or the results.
 func Search(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		body := struct {
@@ -33,6 +36,13 @@ func Search(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWrite
 			profiles.WriteChangeError(w, r, pool, accountID, err)
 			return
 		}
+		// Read every time, so a new status counts from the next search.
+		needed, isRepresentative, err := accounts.VerificationNeeded(r.Context(), queries, accountID)
+		if err != nil {
+			httpx.WriteServerError(w, "verification not read", err)
+			return
+		}
+		verified := len(needed) == 0
 		if body.Page < 1 {
 			httpx.WriteFieldError(w, "page", "Please enter a valid page.")
 			return
@@ -50,6 +60,10 @@ func Search(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWrite
 				return
 			}
 			used[f.Field] = true
+			if !verified && !field.unverified {
+				verification.WriteNotVerified(w, needed, isRepresentative)
+				return
+			}
 			f.Values, err = profiles.CheckFilter(r.Context(), pool, searcher.Gender, i, f.Field, f.Values, f.Min, f.Max)
 			if err != nil {
 				profiles.WriteChangeError(w, r, pool, accountID, err)
@@ -63,13 +77,18 @@ func Search(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWrite
 			httpx.WriteServerError(w, "search failed", err)
 			return
 		}
-		cards, err := readCards(r.Context(), queries, bucket, found.Ids)
+		var cards []map[string]any
+		if verified {
+			cards, err = readCards(r.Context(), queries, bucket, found.Ids)
+		} else {
+			cards, err = readBlurredCards(r.Context(), queries, found.Ids)
+		}
 		if err != nil {
 			writeCardsError(w, err)
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"data": cards, "meta": map[string]int64{"page": page, "pageSize": searchPageSize, "total": found.Total},
+			"blurred": !verified, "data": cards, "meta": map[string]int64{"page": page, "pageSize": searchPageSize, "total": found.Total},
 		})
 	}
 }

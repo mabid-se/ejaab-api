@@ -32,10 +32,18 @@ func Required(pool *pgxpool.Pool, next func(w http.ResponseWriter, r *http.Reque
 			httpx.WriteServerError(w, "verification not read", err)
 		case len(needed) == 0:
 			next(w, r, accountID)
-		case isRepresentative && !slices.Contains(needed, "representative"): // only the candidate is missing
-			httpx.WriteError(w, http.StatusForbidden, "The candidate must verify their identity first.")
 		default:
-			httpx.WriteError(w, http.StatusForbidden, "Please verify your identity first.")
+			WriteNotVerified(w, needed, isRepresentative)
 		}
 	}
+}
+
+// WriteNotVerified says who must verify first. It takes what accounts.VerificationNeeded
+// returned.
+func WriteNotVerified(w http.ResponseWriter, needed []string, isRepresentative bool) {
+	if isRepresentative && !slices.Contains(needed, "representative") { // only the candidate is missing
+		httpx.WriteError(w, http.StatusForbidden, "The candidate must verify their identity first.")
+		return
+	}
+	httpx.WriteError(w, http.StatusForbidden, "Please verify your identity first.")
 }

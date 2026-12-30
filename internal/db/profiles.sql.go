@@ -27,8 +27,8 @@ func (q *Queries) AddCandidateLanguage(ctx context.Context, arg AddCandidateLang
 }
 
 const addPhoto = `-- name: AddPhoto :exec
-INSERT INTO photos (id, candidate_id, position)
-SELECT $1, $2, coalesce(max(position), 0) + 1 FROM photos WHERE candidate_id = $2 AND removed_at IS NULL
+INSERT INTO photos (id, candidate_id, position, has_blurred_copy)
+SELECT $1, $2, coalesce(max(position), 0) + 1, true FROM photos WHERE candidate_id = $2 AND removed_at IS NULL
 `
 
 type AddPhotoParams struct {
@@ -36,7 +36,7 @@ type AddPhotoParams struct {
 	CandidateID pgtype.UUID
 }
 
-// The new photo becomes the last one.
+// The new photo becomes the last one. Its blurred copy is already stored.
 func (q *Queries) AddPhoto(ctx context.Context, arg AddPhotoParams) error {
 	_, err := q.db.Exec(ctx, addPhoto, arg.ID, arg.CandidateID)
 	return err
