@@ -1031,6 +1031,76 @@ paths:
           $ref: "#/components/responses/NoProfile"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/profile/preferences/{field}/effect:
+    parameters:
+      - name: field
+        in: path
+        required: true
+        description: What the preference is about
+        schema:
+          $ref: "#/components/schemas/PreferenceField"
+    post:
+      operationId: previewMandatory
+      summary: See roughly what a Mandatory preference would hide
+      description: >-
+        For a candidate, or a representative who may edit the profile. Call it before the user
+        makes a preference Mandatory. It saves nothing. (M4-08)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreferenceInput"
+      responses:
+        "200":
+          description: The effect in words, never a number
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [effect, suggestPreferred]
+                properties:
+                  effect:
+                    description: >-
+                      How many profiles it would hide. unknown: there are too few people to
+                      say, so show nothing
+                    type: string
+                    enum: [few, some, most, unknown]
+                  suggestPreferred:
+                    description: True when few people would remain. Suggest Preferred
+                    type: boolean
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NoPermission"
+        "404":
+          description: No such field
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Not found.
+                errors: []
+        "409":
+          description: >-
+            The user has not answered this question about themselves, or there is no profile
+            yet ("There is no profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: Please answer this question about yourself first.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/v1/profile/privacy:
     get:
       operationId: getPrivacy
@@ -1163,6 +1233,143 @@ paths:
           $ref: "#/components/responses/NotLoggedIn"
         "403":
           $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/selected-users:
+    get:
+      operationId: listSelectedUsers
+      summary: List the people you selected
+      description: >-
+        Only for the candidate, never for a representative. They see what is set to
+        selected_users. 20 on each page. People who are no longer available are left out.
+        (M4-04)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of people
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Card"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or a representative tried this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: Only the candidate can change this.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "503":
+          description: The photo storage does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Photos are not available right now. Please try again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/selected-users/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The candidate, from a card
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: selectUser
+      summary: Add someone to your selected users
+      description: >-
+        Only for the candidate, never for a representative. The other person is not told. (M4-04)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Added, or already selected
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or a representative tried this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: Only the candidate can change this.
+                errors: []
+        "404":
+          $ref: "#/components/responses/NotAvailable"
+        "409":
+          description: 100 people are selected, or there is no profile yet ("There is no profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: You can select up to 100 people. Please remove one first.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: unselectUser
+      summary: Remove someone from your selected users
+      description: >-
+        Only for the candidate, never for a representative. Counts at once. (M4-04)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Removed, or not selected
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or a representative tried this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: Only the candidate can change this.
+                errors: []
         "409":
           $ref: "#/components/responses/NoProfile"
         "500":
@@ -1528,7 +1735,7 @@ paths:
                   description: Null follows the album
                   type: string
                   nullable: true
-                  enum: [verified_users, accepted_connections, only_me, null]
+                  enum: [verified_users, accepted_connections, selected_users, only_me, null]
       responses:
         "204":
           description: Saved
@@ -2696,6 +2903,495 @@ paths:
           $ref: "#/components/responses/NoProfile"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/search:
+    post:
+      operationId: searchCandidates
+      summary: Search for candidates
+      description: >-
+        Always the opposite gender. All filters must match, and someone who hides or did not
+        answer a filtered question is not found. Unverified users get blurred cards, and can
+        only filter on age, country, city and profession. A representative needs the
+        permission browse. (M4-01 to M4-03)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                filters:
+                  description: Each field at most once
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/SearchFilter"
+                page:
+                  type: integer
+                  minimum: 1
+                  default: 1
+      responses:
+        "200":
+          description: One page of 20 cards, the newest profile first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SearchResult"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            An unverified user sent another filter ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or the representative's role doesn't allow this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: You do not have permission to do this.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "503":
+          description: The photo storage does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Photos are not available right now. Please try again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/candidates/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The candidate, from a card
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getCandidate
+      summary: Open the profile of another candidate
+      description: >-
+        For verified users. A representative needs the permission browse. Hidden and unanswered
+        questions look the same. (M4-04)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: What this user may see
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CandidateProfile"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or the representative's role doesn't allow this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: You do not have permission to do this.
+                errors: []
+        "404":
+          $ref: "#/components/responses/NotAvailable"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "503":
+          description: The photo storage does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Photos are not available right now. Please try again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/candidates/{id}/not-interested:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The candidate, from a card
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: markNotInterested
+      summary: Mark someone as Not interested
+      description: >-
+        A representative needs the permission shortlist. The person leaves the search,
+        recommendations and shortlist, and is not told. (M4-12)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Saved, or it already was
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or the representative's role doesn't allow this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: You do not have permission to do this.
+                errors: []
+        "404":
+          $ref: "#/components/responses/NotAvailable"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: undoNotInterested
+      summary: Undo Not interested
+      description: >-
+        A representative needs the permission shortlist. (M4-12)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Removed, or there was none
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or the representative's role doesn't allow this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: You do not have permission to do this.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/candidates/{id}/shortlist:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The candidate, from a card
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: addToShortlist
+      summary: Add someone to the shortlist
+      description: >-
+        A representative needs the permission shortlist. The person is not told. This also
+        undoes Not interested. (M4-14)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Saved, or it already was
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or the representative's role doesn't allow this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: You do not have permission to do this.
+                errors: []
+        "404":
+          $ref: "#/components/responses/NotAvailable"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: removeFromShortlist
+      summary: Remove someone from the shortlist
+      description: >-
+        A representative needs the permission shortlist. Removes the person for everyone who shares the list. (M4-14)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Removed, or there was none
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or the representative's role doesn't allow this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: You do not have permission to do this.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/recommendations:
+    get:
+      operationId: listRecommendations
+      summary: Read the recommendations of today
+      description: >-
+        For verified users. A representative needs the permission browse. A new set is made every
+        night. (M4-12)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: Every card of today, the best first, on page 1
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, profileNotLive, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/RecommendedCard"
+                  profileNotLive:
+                    description: >-
+                      True when the list is empty because nobody can find the user's own profile: it is
+                      not approved yet, or it is hidden
+                    type: boolean
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or the representative's role doesn't allow this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: You do not have permission to do this.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "503":
+          description: The photo storage does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Photos are not available right now. Please try again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/close-matches:
+    get:
+      operationId: listCloseMatches
+      summary: Read the close matches of today
+      description: >-
+        People who miss exactly one of the user's own Mandatory preferences. The rest is as in the
+        recommendations. (M4-13)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: Every card of today, the best first, on page 1
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, profileNotLive, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CloseMatchCard"
+                  profileNotLive:
+                    description: >-
+                      True when the list is empty because the user's own profile is not live yet
+                    type: boolean
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or the representative's role doesn't allow this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: You do not have permission to do this.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "503":
+          description: The photo storage does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Photos are not available right now. Please try again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/not-interested:
+    get:
+      operationId: listNotInterested
+      summary: List the people marked as Not interested
+      description: >-
+        A representative needs the permission browse. People who are no longer available are left
+        out. (M4-12)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of 20 cards, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/NotInterestedCard"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or the representative's role doesn't allow this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: You do not have permission to do this.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "503":
+          description: The photo storage does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Photos are not available right now. Please try again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/shortlist:
+    get:
+      operationId: listShortlist
+      summary: Read the shortlist
+      description: >-
+        The candidate and the representatives share one list. A representative needs the
+        permission browse. People who are no longer available are left out. (M4-14)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of 20 cards, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ShortlistCard"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not verified ("Please verify your identity first." or "The candidate must verify
+            their identity first."), or the representative's role doesn't allow this
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: You do not have permission to do this.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "503":
+          description: The photo storage does not answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 503
+                message: Photos are not available right now. Please try again.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/v1/push-token:
     put:
       operationId: setPushToken
@@ -3334,7 +4030,9 @@ paths:
                     capitals, separated by commas. For max_mandatory_preferences
                     and max_photos, a whole number from 1 to 20. For
                     consent_reminder_days and document_reminder_days (M3-11), a
-                    whole number from 1 to 90
+                    whole number from 1 to 90. For min_match_score (M4-07), a whole
+                    number from 0 to 100. For daily_recommendations (M4-11), a whole
+                    number from 1 to 20
                   type: string
                   example: PK,GB
       responses:
@@ -4313,6 +5011,18 @@ components:
             statusCode: 403
             message: Only the candidate can change this.
             errors: []
+    NotAvailable:
+      description: >-
+        Always the same answer, whether the person blocked, rejected or hid from the user, hid
+        or deleted the profile, or never existed (M4-04)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 404
+            message: This profile is no longer available to you.
+            errors: []
     NotVerified:
       description: >-
         For invitations, messages, images and full profiles (M5 and M6). For a
@@ -4824,14 +5534,366 @@ components:
         max:
           type: integer
           nullable: true
+    SearchFilter:
+      description: Like a preference, without a level. Send values, or min and max for age and heightCm
+      type: object
+      required: [field]
+      properties:
+        field:
+          type: string
+          enum:
+            - age
+            - heightCm
+            - maritalStatus
+            - sect
+            - practice
+            - prayer
+            - hijab
+            - beard
+            - halalDiet
+            - revert
+            - smoking
+            - nationality
+            - country
+            - city
+            - educationLevel
+            - fieldOfStudy
+            - profession
+            - language
+        values:
+          description: One accepted value is enough. A first-level option includes everything under it
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: string
+        min:
+          type: integer
+          nullable: true
+        max:
+          type: integer
+          nullable: true
+    SearchResult:
+      description: '"blurred" says which kind of cards these are'
+      oneOf:
+        - type: object
+          required: [blurred, data, meta]
+          properties:
+            blurred:
+              type: boolean
+              enum: [false]
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/Card"
+            meta:
+              $ref: "#/components/schemas/PageMeta"
+        - type: object
+          required: [blurred, data, meta]
+          properties:
+            blurred:
+              type: boolean
+              enum: [true]
+            data:
+              type: array
+              items:
+                $ref: "#/components/schemas/BlurredCard"
+            meta:
+              $ref: "#/components/schemas/PageMeta"
+    BlurredCard:
+      description: All that an unverified user sees (M4-03)
+      type: object
+      required: [age, city, profession]
+      properties:
+        age:
+          type: integer
+          example: 26
+        city:
+          type: string
+          nullable: true
+          example: Lahore
+        profession:
+          type: string
+          nullable: true
+          example: Teacher
+    ShownPhoto:
+      type: object
+      required: [url, blurred]
+      properties:
+        url:
+          description: Works for 15 minutes. Do not save it
+          type: string
+          format: uri
+        blurred:
+          description: The link leads to a tiny copy. Show it large, so that it looks blurred (M4-03)
+          type: boolean
+    Card:
+      description: Hidden and unanswered questions are both null
+      type: object
+      required: [id, firstName, lastName, age, country, city, profession, photo, shortlisted]
+      properties:
+        id:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+          example: Hafsa
+        lastName:
+          type: string
+          nullable: true
+          example: Khan
+        age:
+          type: integer
+          example: 26
+        country:
+          type: string
+          pattern: ^[A-Z]{2}$
+          example: PK
+          nullable: true
+        city:
+          type: string
+          nullable: true
+          example: Lahore
+        profession:
+          type: string
+          nullable: true
+          example: Teacher
+        photo:
+          description: The first photo that this user may see
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ShownPhoto"
+        shortlisted:
+          description: Whether the person is in the user's shortlist (M4-14)
+          type: boolean
+    Explanation:
+      description: Ready sentences in English. There is never a score (M4-09, M4-10)
+      type: object
+      required: [points, summary]
+      properties:
+        points:
+          description: Matches first, then things to discuss, then differences. Can be empty
+          type: array
+          items:
+            type: object
+            required: [result, field, text]
+            properties:
+              result:
+                type: string
+                enum: [match, discuss, different]
+              field:
+                $ref: "#/components/schemas/PreferenceField"
+              text:
+                type: string
+                example: Hafsa is 28, which is in the age range you prefer.
+        summary:
+          type: string
+          example: You agree on most of what matters to you, and the rest may be worth a conversation.
+    RecommendedCard:
+      allOf:
+        - $ref: "#/components/schemas/Card"
+        - type: object
+          required: [explanation]
+          properties:
+            explanation:
+              $ref: "#/components/schemas/Explanation"
+    CloseMatchCard:
+      allOf:
+        - $ref: "#/components/schemas/RecommendedCard"
+        - type: object
+          required: [missed]
+          properties:
+            missed:
+              description: The one Mandatory preference that is not met
+              type: object
+              required: [field, text]
+              properties:
+                field:
+                  description: Null when the user may not see that answer, or there is none
+                  nullable: true
+                  allOf:
+                    - $ref: "#/components/schemas/PreferenceField"
+                text:
+                  type: string
+                  example: Hafsa lives in Karachi, not in Lahore.
+    NotInterestedCard:
+      allOf:
+        - $ref: "#/components/schemas/Card"
+        - type: object
+          required: [markedBy, markedAt]
+          properties:
+            markedBy:
+              description: The name of the representative. Null for the candidate
+              type: string
+              nullable: true
+              example: Farhan Ahmed
+            markedAt:
+              type: string
+              format: date-time
+    ShortlistCard:
+      allOf:
+        - $ref: "#/components/schemas/Card"
+        - type: object
+          required: [addedBy, addedAt]
+          properties:
+            addedBy:
+              description: The name of the representative. Null for the candidate
+              type: string
+              nullable: true
+              example: Farhan Ahmed
+            addedAt:
+              type: string
+              format: date-time
+    CandidateProfile:
+      description: >-
+        Another candidate's profile, as this user may see it. Hidden and unanswered questions
+        are both null, or an empty list (M4-04)
+      type: object
+      required:
+        - id
+        - basics
+        - educationAndWork
+        - languagesAndHeight
+        - texts
+        - religion
+        - maritalStatusAndChildren
+        - familyAndRelocation
+        - careerAndLifestyle
+        - photos
+        - shortlisted
+      properties:
+        id:
+          type: string
+          format: uuid
+        basics:
+          type: object
+          required: [firstName, lastName, gender, age, nationalities, origin, country, city]
+          properties:
+            firstName:
+              type: string
+              example: Hafsa
+            lastName:
+              type: string
+              nullable: true
+              example: Khan
+            gender:
+              type: string
+              enum: [male, female]
+            age:
+              type: integer
+              example: 26
+            nationalities:
+              type: array
+              items:
+                type: string
+                pattern: ^[A-Z]{2}$
+                example: PK
+            origin:
+              type: string
+              pattern: ^[A-Z]{2}$
+              example: PK
+              nullable: true
+            country:
+              type: string
+              pattern: ^[A-Z]{2}$
+              example: PK
+              nullable: true
+            city:
+              type: object
+              nullable: true
+              required: [id, name]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                name:
+                  type: string
+                  example: Lahore
+        educationAndWork:
+          type: object
+          required: [educationLevel, fieldOfStudy, profession, jobTitle]
+          properties:
+            educationLevel:
+              nullable: true
+              allOf:
+                - $ref: "#/components/schemas/ChosenOption"
+            fieldOfStudy:
+              nullable: true
+              allOf:
+                - $ref: "#/components/schemas/ChosenOption"
+            profession:
+              nullable: true
+              allOf:
+                - $ref: "#/components/schemas/ChosenOption"
+            jobTitle:
+              type: string
+              nullable: true
+        languagesAndHeight:
+          type: object
+          required: [languages, heightCm]
+          properties:
+            languages:
+              type: array
+              items:
+                type: object
+                required: [languageId, name, level]
+                properties:
+                  languageId:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                    example: Urdu
+                  level:
+                    type: string
+                    enum: [basic, conversational, fluent, native]
+            heightCm:
+              type: integer
+              nullable: true
+              example: 163
+        texts:
+          $ref: "#/components/schemas/Texts"
+        religion:
+          $ref: "#/components/schemas/Religion"
+        maritalStatusAndChildren:
+          type: object
+          required: [maritalStatus, hasChildren, childrenLiveWithMe, futureChildren]
+          properties:
+            maritalStatus:
+              description: Show a label for divorce_in_progress
+              type: string
+              nullable: true
+              enum: [never_married, divorced, widowed, annulled, divorce_in_progress, null]
+            hasChildren:
+              type: boolean
+              nullable: true
+            childrenLiveWithMe:
+              type: boolean
+              nullable: true
+            futureChildren:
+              type: string
+              nullable: true
+              enum: [want, dont_want, open, null]
+        familyAndRelocation:
+          $ref: "#/components/schemas/FamilyAndRelocation"
+        careerAndLifestyle:
+          $ref: "#/components/schemas/CareerAndLifestyle"
+        photos:
+          description: Only the photos that this user may see, in the candidate's order
+          type: array
+          items:
+            $ref: "#/components/schemas/ShownPhoto"
+        shortlisted:
+          description: Whether the person is in the user's shortlist (M4-14)
+          type: boolean
     WhoCanInvite:
       description: "meets_mandatory is the default: only people who meet my Mandatory preferences"
       type: string
       enum: [anyone_verified, meets_mandatory]
     Visibility:
-      description: From most to least open. A level for selected users comes in M4
+      description: From most to least open. selected_users are the people on the one list of the candidate (M4-04)
       type: string
-      enum: [verified_users, accepted_connections, only_me]
+      enum: [verified_users, accepted_connections, selected_users, only_me]
     PhoneVisibility:
       description: >-
         private: only accepted connections. open: verified users who may also invite

@@ -122,8 +122,7 @@ func ListPreferences(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Req
 func SetPreference(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		name := r.PathValue("field")
-		field, known := preferenceFields[name]
-		if !known {
+		if _, known := preferenceFields[name]; !known {
 			httpx.WriteError(w, http.StatusNotFound, "Not found.")
 			return
 		}
@@ -135,38 +134,78 @@ func SetPreference(notifier notify.Service) func(w http.ResponseWriter, r *http.
 			body.Level = "preferred" // Mandatory hides people, so it must be a clear choice (DEC-185)
 		}
 		changePreference(w, r, notifier, accountID, name, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
-			if err := checkPreference(name, candidate.Gender, body); err != nil {
+			preference, err := newPreference(ctx, tx, candidate, name, body)
+			if err != nil {
 				return err
-			}
-			if field.ownAnswer != nil && !field.ownAnswer(candidate).Valid {
-				return conflict("Please answer this question about yourself first.")
-			}
-			// Only what this kind of field needs is saved. The rest stays NULL.
-			preference := db.SavePreferenceParams{CandidateID: candidate.ID, Field: name, Level: body.Level}
-			switch {
-			case field.list != "":
-				ids, err := preferredOptions(ctx, tx, candidate.ID, name, body.Values)
-				if err != nil {
-					return err
-				}
-				preference.AcceptedValues = ids
-			case field.highest > 0:
-				preference.Minimum, preference.Maximum = wholeNumber(body.Min), wholeNumber(body.Max)
-			case field.ownAnswer == nil:
-				for _, value := range body.Values { // a value that is sent twice is saved once
-					if !slices.Contains(preference.AcceptedValues, value) {
-						preference.AcceptedValues = append(preference.AcceptedValues, value)
-					}
-				}
 			}
 			if body.Level == "mandatory" {
 				if err := checkMandatoryLimit(ctx, tx, candidate.ID, name); err != nil {
 					return err
 				}
 			}
-			return db.New(tx).SavePreference(ctx, preference)
+			return db.New(tx).SavePreference(ctx, db.SavePreferenceParams(preference))
 		})
 	}
+}
+
+// ReadMandatory reads the Mandatory preference that a user is thinking about, for the field
+// in the address, and whose preference it would be. It saves nothing. If something is
+// wrong, it answers what, as SetPreference does, and returns false.
+func ReadMandatory(
+	w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID,
+) (candidate db.Candidate, preference db.Preference, ok bool) {
+	name := r.PathValue("field")
+	if _, known := preferenceFields[name]; !known {
+		httpx.WriteError(w, http.StatusNotFound, "Not found.")
+		return candidate, preference, false
+	}
+	var body preferenceInput
+	if !httpx.ReadJSON(w, r, &body) {
+		return candidate, preference, false
+	}
+	body.Level = "mandatory" // the question is always about Mandatory
+	candidate, err := ReadCandidate(r.Context(), pool, accountID, EditProfile)
+	if err == nil {
+		preference, err = newPreference(r.Context(), pool, candidate, name, body)
+	}
+	if err != nil {
+		WriteChangeError(w, r, pool, accountID, err)
+		return candidate, preference, false
+	}
+	return candidate, preference, true
+}
+
+// newPreference checks a preference and returns it as the database saves it.
+func newPreference(
+	ctx context.Context, conn db.DBTX, candidate db.Candidate, name string, input preferenceInput,
+) (db.Preference, error) {
+	// Only what this kind of field needs is filled in. The rest stays NULL.
+	preference := db.Preference{CandidateID: candidate.ID, Field: name, Level: input.Level}
+	if err := checkPreference(name, candidate.Gender, input); err != nil {
+		return preference, err
+	}
+	field := preferenceFields[name]
+	switch {
+	case field.ownAnswer != nil:
+		if !field.ownAnswer(candidate).Valid {
+			return preference, conflict("Please answer this question about yourself first.")
+		}
+	case field.list != "":
+		ids, err := preferredOptions(ctx, conn, candidate.ID, name, input.Values)
+		if err != nil {
+			return preference, err
+		}
+		preference.AcceptedValues = ids
+	case field.highest > 0:
+		preference.Minimum, preference.Maximum = wholeNumber(input.Min), wholeNumber(input.Max)
+	default:
+		for _, value := range input.Values { // a value that is sent twice is saved once
+			if !slices.Contains(preference.AcceptedValues, value) {
+				preference.AcceptedValues = append(preference.AcceptedValues, value)
+			}
+		}
+	}
+	return preference, nil
 }
 
 // changePreference changes the preference about one field and answers 204, or says what
@@ -284,7 +323,7 @@ func checkPreference(name, gender string, input preferenceInput) error {
 		return valuesProblem
 	}
 	for _, value := range input.Values {
-		if field.countries && !countries[value] {
+		if field.countries && !IsCountry(value) {
 			return valuesProblem
 		}
 		// "Prefer not to say" is an answer about yourself, never a wish (DEC-070).
@@ -315,8 +354,8 @@ func checkRange(low, high *float64, lowest, highest float64) error {
 // preferredOptions checks that each option is in the list of this field, and
 // returns their IDs, each one once. A hidden option is only accepted if it is
 // already in the candidate's preference.
-func preferredOptions(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, name string, values []string) ([]string, error) {
-	saved, err := db.New(tx).ListPreferences(ctx, candidateID)
+func preferredOptions(ctx context.Context, conn db.DBTX, candidateID pgtype.UUID, name string, values []string) ([]string, error) {
+	saved, err := db.New(conn).ListPreferences(ctx, candidateID)
 	if err != nil {
 		return nil, err
 	}
@@ -333,9 +372,15 @@ func preferredOptions(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, n
 			current = append(current, id)
 		}
 	}
+	return optionIDs(ctx, conn, preferenceFields[name].list, values, current...)
+}
+
+// optionIDs checks that each option is in this list, and returns their IDs, each one once.
+// A hidden option is only accepted if it is one of the current ones.
+func optionIDs(ctx context.Context, conn db.DBTX, list string, values []string, current ...pgtype.UUID) ([]string, error) {
 	var ids []string
 	for _, value := range values {
-		id, _, err := findOption(ctx, tx, preferenceFields[name].list, value, valuesProblem, current...)
+		id, _, err := findOption(ctx, conn, list, value, valuesProblem, current...)
 		if err != nil {
 			return nil, err
 		}
@@ -344,4 +389,21 @@ func preferredOptions(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, n
 		}
 	}
 	return ids, nil
+}
+
+// CheckFilter checks a search filter, which is like a preference without a level, and
+// returns its values as the database saves them. gender is the searcher's own. position is
+// the place of the filter in the list, for the error message.
+func CheckFilter(
+	ctx context.Context, conn db.DBTX, gender string, position int, name string, values []string, low, high *float64,
+) ([]string, error) {
+	err := checkPreference(name, gender, preferenceInput{Level: "preferred", Values: values, Min: low, Max: high})
+	if list := preferenceFields[name].list; err == nil && list != "" {
+		values, err = optionIDs(ctx, conn, list, values)
+	}
+	var wrong wrongAnswer
+	if errors.As(err, &wrong) {
+		return nil, wrongAnswer{fmt.Sprintf("filters[%d].%s", position, wrong.field), wrong.message}
+	}
+	return values, err
 }

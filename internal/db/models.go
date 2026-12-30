@@ -126,6 +126,7 @@ type Candidate struct {
 	ChangesNotifiedAt         pgtype.Timestamptz
 	VerificationStatus        string
 	ApprovalStatus            string
+	ProfileVisibility         string
 }
 
 type CandidateLanguage struct {
@@ -161,6 +162,12 @@ type CurrentDocument struct {
 
 type DiscoverableCandidate struct {
 	ID pgtype.UUID
+}
+
+type Exclusion struct {
+	ViewerID    pgtype.UUID
+	CandidateID pgtype.UUID
+	Kind        string
 }
 
 type FieldVisibility struct {
@@ -267,12 +274,13 @@ type PhoneCode struct {
 }
 
 type Photo struct {
-	ID          pgtype.UUID
-	CandidateID pgtype.UUID
-	Position    int32
-	CreatedAt   pgtype.Timestamptz
-	RemovedAt   pgtype.Timestamptz
-	Visibility  pgtype.Text
+	ID             pgtype.UUID
+	CandidateID    pgtype.UUID
+	Position       int32
+	CreatedAt      pgtype.Timestamptz
+	RemovedAt      pgtype.Timestamptz
+	Visibility     pgtype.Text
+	HasBlurredCopy bool
 }
 
 type Preference struct {
@@ -312,6 +320,24 @@ type PushToken struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type Recommendation struct {
+	ViewerID    pgtype.UUID
+	CandidateID pgtype.UUID
+	ShownOn     pgtype.Date
+	Place       int32
+	List        string
+}
+
+type RelationshipEvent struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	Kind             string
+	AccountID        pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+	UndoneAt         pgtype.Timestamptz
+}
+
 type Representative struct {
 	AccountID          pgtype.UUID
 	FirstName          string
@@ -332,6 +358,12 @@ type RepresentativeLink struct {
 	Permissions  []string
 }
 
+type SelectedUser struct {
+	CandidateID pgtype.UUID
+	SelectedID  pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+}
+
 type Session struct {
 	ID               pgtype.UUID
 	AccountID        pgtype.UUID
@@ -344,4 +376,16 @@ type Setting struct {
 	Key       string
 	Value     string
 	UpdatedAt pgtype.Timestamptz
+}
+
+type Shortlist struct {
+	CandidateID   pgtype.UUID
+	ShortlistedID pgtype.UUID
+	AccountID     pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+}
+
+type ViewableCandidate struct {
+	ViewerID    pgtype.UUID
+	CandidateID pgtype.UUID
 }

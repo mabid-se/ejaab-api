@@ -22,6 +22,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/health"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/jobs"
+	"github.com/mabid-se/ejaab-api/internal/matching"
 	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/options"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
@@ -85,6 +86,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("GET /api/v1/profile/preferences", login.ForUser(profiles.ListPreferences(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/preferences/{field}", login.ForUser(profiles.SetPreference(notifier)))
 	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(profiles.DeletePreference(notifier)))
+	mux.HandleFunc("POST /api/v1/profile/preferences/{field}/effect", login.ForUser(matching.PreviewMandatory(pool)))
 	mux.HandleFunc("GET /api/v1/profile/privacy", login.ForUser(profiles.GetPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/invitations", login.ForUser(profiles.SetWhoCanInvite(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(profiles.SetPhotoPrivacy(pool)))
@@ -98,6 +100,19 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("PUT /api/v1/profile/photos/order", login.ForUser(profiles.OrderPhotos(notifier)))
 	mux.HandleFunc("DELETE /api/v1/profile/photos/{id}", login.ForUser(profiles.DeletePhoto(notifier)))
 	mux.HandleFunc("PUT /api/v1/profile/photos/{id}/visibility", login.ForUser(profiles.SetPhotoVisibility(pool)))
+	mux.HandleFunc("POST /api/v1/search", login.ForUser(matching.Search(pool, photos)))
+	mux.HandleFunc("GET /api/v1/candidates/{id}", login.ForUser(matching.OpenProfile(pool, photos)))
+	mux.HandleFunc("GET /api/v1/recommendations", login.ForUser(matching.ListRecommendations(pool, photos, time.Now)))
+	mux.HandleFunc("GET /api/v1/close-matches", login.ForUser(matching.ListCloseMatches(pool, photos, time.Now)))
+	mux.HandleFunc("GET /api/v1/not-interested", login.ForUser(matching.ListNotInterested(pool, photos)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/not-interested", login.ForUser(matching.MarkNotInterested(pool)))
+	mux.HandleFunc("DELETE /api/v1/candidates/{id}/not-interested", login.ForUser(matching.UndoNotInterested(pool)))
+	mux.HandleFunc("GET /api/v1/shortlist", login.ForUser(matching.ListShortlist(pool, photos)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/shortlist", login.ForUser(matching.AddToShortlist(pool)))
+	mux.HandleFunc("DELETE /api/v1/candidates/{id}/shortlist", login.ForUser(matching.RemoveFromShortlist(pool)))
+	mux.HandleFunc("GET /api/v1/profile/selected-users", login.ForUser(matching.ListSelectedUsers(pool, photos)))
+	mux.HandleFunc("PUT /api/v1/profile/selected-users/{id}", login.ForUser(matching.SelectUser(pool)))
+	mux.HandleFunc("DELETE /api/v1/profile/selected-users/{id}", login.ForUser(matching.UnselectUser(pool)))
 	mux.HandleFunc("PUT /api/v1/push-token", login.ForUser(accounts.SetPushToken(pool)))
 	mux.HandleFunc("GET /api/v1/profile/representatives", login.ForUser(accounts.ListRepresentatives(pool)))
 	mux.HandleFunc("POST /api/v1/profile/representatives", login.ForUser(accounts.InviteRepresentative(notifier)))
@@ -165,9 +180,11 @@ func main() {
 	// The scheduled jobs run next to the server, in the same program.
 	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
 	go jobs.Runner{Pool: pool, Email: login.Email, Now: time.Now, Jobs: []jobs.Job{
-		// Both every day at 05:00 UTC, which is 10:00 in Pakistan.
+		// These two every day at 05:00 UTC, which is 10:00 in Pakistan.
 		{Name: "consent_reminder", Every: 24 * time.Hour, At: 5 * time.Hour, Run: accounts.RemindRepresentatives(notifier)},
 		{Name: "document_expiry", Every: 24 * time.Hour, At: 5 * time.Hour, Run: verification.CheckDocumentExpiry(notifier)},
+		// Every day at 22:00 UTC, which is 03:00 in Pakistan.
+		{Name: "daily_recommendations", Every: 24 * time.Hour, At: 22 * time.Hour, Run: matching.RecommendDaily(pool, time.Now)},
 	}}.Start(context.Background())
 
 	log.Printf("API running on http://localhost:%s", cfg.Port)

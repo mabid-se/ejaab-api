@@ -35,10 +35,14 @@ func (a *app) expectLevels(t *testing.T, token string, want ...string) {
 func TestTheStricterOfTheAlbumAndThePhotoCounts(t *testing.T) {
 	t.Parallel()
 	const verified, accepted, onlyMe, none = "verified_users", "accepted_connections", "only_me", ""
+	const selected = "selected_users" // between accepted and onlyMe
 	for _, c := range []struct{ album, own, want string }{
 		{verified, none, verified}, {verified, verified, verified}, {verified, accepted, accepted}, {verified, onlyMe, onlyMe},
 		{accepted, none, accepted}, {accepted, verified, accepted}, {accepted, accepted, accepted}, {accepted, onlyMe, onlyMe},
 		{onlyMe, none, onlyMe}, {onlyMe, verified, onlyMe}, {onlyMe, accepted, onlyMe}, {onlyMe, onlyMe, onlyMe},
+		{verified, selected, selected}, {accepted, selected, selected}, {onlyMe, selected, onlyMe},
+		{selected, none, selected}, {selected, verified, selected}, {selected, accepted, selected}, {selected, selected, selected},
+		{selected, onlyMe, onlyMe},
 	} {
 		if got := photoVisibility(c.album, pgtype.Text{String: c.own, Valid: c.own != none}); got != c.want {
 			t.Errorf("album %s and photo %q: expected %s, got %s", c.album, c.own, c.want, got)
@@ -91,6 +95,24 @@ func TestAPhotoCantBeMoreOpenThanTheAlbum(t *testing.T) {
 	a.setAlbum(t, hafsa, "only_me")
 	expectFieldError(t, a.send("PUT", visibilityURL(one), hafsa, `{"visibility":"accepted_connections"}`), "visibility", morePrivateAlbum)
 	a.expectLevels(t, hafsa, "only_me")
+}
+
+func TestAPhotoInAnAlbumForSelectedUsersCantBeForAcceptedConnections(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa := a.candidate(t, "hafsa", "female")
+	one := a.addPhoto(t, hafsa).ID
+
+	expect(t, a.send("PUT", visibilityURL(one), hafsa, `{"visibility":"selected_users"}`), http.StatusNoContent, "")
+	a.expectLevels(t, hafsa, "selected_users") // stricter than the open album
+	a.setAlbum(t, hafsa, "selected_users")
+	for _, level := range []string{"verified_users", "accepted_connections"} {
+		expectFieldError(t, a.send("PUT", visibilityURL(one), hafsa, `{"visibility":"`+level+`"}`), "visibility", morePrivateAlbum)
+	}
+	for _, level := range []string{"selected_users", "only_me"} {
+		expect(t, a.send("PUT", visibilityURL(one), hafsa, `{"visibility":"`+level+`"}`), http.StatusNoContent, "")
+		a.expectLevels(t, hafsa, level)
+	}
 }
 
 func TestAPhotoNeverBecomesMoreOpenThanTheCandidateLastChose(t *testing.T) {

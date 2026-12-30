@@ -65,7 +65,7 @@ func SetBasics(notifier notify.Service) func(w http.ResponseWriter, r *http.Requ
 			if len(body.Nationalities) < 1 || len(body.Nationalities) > 5 || !areCountries(body.Nationalities) {
 				return wrongAnswer{"nationalities", "Please choose 1 to 5 countries."}
 			}
-			if body.Origin != "" && !countries[body.Origin] {
+			if body.Origin != "" && !IsCountry(body.Origin) {
 				return wrongAnswer{"origin", "Please choose one of the options."}
 			}
 			if err := checkCountry(ctx, tx, body.Country, candidate); err != nil {
@@ -115,7 +115,7 @@ func IsName(name string) bool {
 // areCountries says whether these are all real countries, each only once.
 func areCountries(codes []string) bool {
 	for i, code := range codes {
-		if !countries[code] || slices.Contains(codes[:i], code) {
+		if !IsCountry(code) || slices.Contains(codes[:i], code) {
 			return false
 		}
 	}

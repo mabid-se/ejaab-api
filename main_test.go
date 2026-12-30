@@ -137,6 +137,7 @@ func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
 		{"DELETE", "/api/v1/representative/candidate"},
 		{"POST", "/api/v1/representative/consent-link"},
 		{"POST", "/api/v1/links/accept"},
+		{"POST", "/api/v1/search"},
 		{"PUT", "/api/v1/push-token"},
 		{"GET", "/api/v1/profile/representatives"},
 		{"POST", "/api/v1/profile/representatives"},

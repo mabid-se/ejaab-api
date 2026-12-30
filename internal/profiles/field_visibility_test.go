@@ -66,9 +66,11 @@ func TestEveryAnswerInTheListCanBeSaved(t *testing.T) {
 	hafsa := a.candidate(t, "hafsa", "female")
 
 	// The database has its own list of fields, so this proves that both are the same.
-	all := strings.NewReplacer("verified_users", "only_me", "accepted_connections", "only_me").Replace(startingFields)
-	expect(t, a.send("PUT", fieldPrivacyURL, hafsa, all), http.StatusNoContent, "")
-	a.expectPrivacyPart(t, hafsa, "fields", all)
+	for _, level := range []string{"selected_users", "only_me"} {
+		all := strings.NewReplacer("verified_users", level, "accepted_connections", level).Replace(startingFields)
+		expect(t, a.send("PUT", fieldPrivacyURL, hafsa, all), http.StatusNoContent, "")
+		a.expectPrivacyPart(t, hafsa, "fields", all)
+	}
 }
 
 func TestOnlyKnownFieldsAndLevelsAreAccepted(t *testing.T) {
@@ -84,7 +86,7 @@ func TestOnlyKnownFieldsAndLevelsAreAccepted(t *testing.T) {
 		body := `{"smoking":"only_me","` + field + `":"only_me"}`
 		expectFieldError(t, a.send("PUT", fieldPrivacyURL, hafsa, body), field, chooseOption)
 	}
-	for _, level := range []string{`"public"`, `"Only_Me"`, `"selected_users"`, `""`, `null`} {
+	for _, level := range []string{`"public"`, `"Only_Me"`, `"Selected users"`, `""`, `null`} {
 		body := `{"smoking":"only_me","sect":` + level + `}`
 		expectFieldError(t, a.send("PUT", fieldPrivacyURL, hafsa, body), "sect", chooseOption)
 	}

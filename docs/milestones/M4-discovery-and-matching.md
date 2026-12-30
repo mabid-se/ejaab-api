@@ -13,32 +13,32 @@
 
 **1. Search**
 
-- M4-01 Search with filters: Search with the searcher's filters; opposite gender only. _(also in `ejaab-mobile`)_ [F4.1: DEC-053, DEC-067]
-- M4-02 Search exclusion rules: Exclusion rules: blocks, hides, rejections, ended connections, Not interested, Found my match, hidden profiles. _(also in `ejaab-mobile`)_ [F4.1: DEC-053, DEC-067]
-- M4-03 Blurred cards: Blurred cards for unverified users (DEC-054). _(also in `ejaab-mobile`)_ [F4.1: DEC-053, DEC-067]
-- M4-04 Profile view visibility: Field visibility enforcement on profile view. Also adds the level "Selected users", moved here from M2-14 and M2-15. _(also in `ejaab-mobile`)_ [F4.1: DEC-053, DEC-067]
+- M4-01 ✅ Search with filters: Search with the searcher's filters; opposite gender only. _(also in `ejaab-mobile`)_ [F4.1: DEC-053, DEC-067]
+- M4-02 ✅ Search exclusion rules: Exclusion rules: blocks, hides, rejections, ended connections, Not interested, Found my match, hidden profiles. _(also in `ejaab-mobile`)_ [F4.1: DEC-053, DEC-067]
+- M4-03 ✅ Blurred cards: Blurred cards for unverified users (DEC-054). _(also in `ejaab-mobile`)_ [F4.1: DEC-053, DEC-067]
+- M4-04 ✅ Profile view visibility: Field visibility enforcement on profile view. Also adds the level "Selected users", moved here from M2-14 and M2-15. _(also in `ejaab-mobile`)_ [F4.1: DEC-053, DEC-067]
 
 **2. Matching engine**
 
-- M4-06 Compatibility rules: Compatibility rules from the approved tables (DEC-184). [F4.2: DEC-008, DEC-039, DEC-121]
-- M4-05 Mutual mandatory check. [F4.2: DEC-008, DEC-039, DEC-121] **Built after M4-06, because Mandatory fails only on a Conflict.**
-- M4-07 Match score and minimum: Internal score and admin-configurable minimum (40% at launch). [F4.2: DEC-008, DEC-039, DEC-121]
-- M4-08 Mandatory effect preview: Rough effect shown when setting a preference to Mandatory (DEC-185). _(also in `ejaab-mobile`)_ [F4.2: DEC-008, DEC-039, DEC-121]
+- M4-06 ✅ Compatibility rules: Compatibility rules from the approved tables (DEC-184). [F4.2: DEC-008, DEC-039, DEC-121]
+- M4-05 ✅ Mutual mandatory check. [F4.2: DEC-008, DEC-039, DEC-121] **Built after M4-06, because Mandatory fails only on a Conflict.**
+- M4-07 ✅ Match score and minimum: Internal score and admin-configurable minimum (40% at launch). [F4.2: DEC-008, DEC-039, DEC-121]
+- M4-08 ✅ Mandatory effect preview: Rough effect shown when setting a preference to Mandatory (DEC-185). _(also in `ejaab-mobile`)_ [F4.2: DEC-008, DEC-039, DEC-121]
 
 **3. Explanations**
 
-- M4-09 Match explanations: Sentence templates and explanation builder. [F4.3: DEC-009, DEC-102]
-- M4-10 Explanation privacy check: Privacy check: no hidden fields or Mandatory preferences revealed (FR-AI-032). [F4.3: DEC-009, DEC-102]
+- M4-09 ✅ Match explanations: Sentence templates and explanation builder. [F4.3: DEC-009, DEC-102]
+- M4-10 ✅ Explanation privacy check: Privacy check: no hidden fields or Mandatory preferences revealed (FR-AI-032). [F4.3: DEC-009, DEC-102]
 
 **4. Recommendations**
 
-- M4-11 Daily recommendation job: Daily job producing 5–10 recommendations per user. [F4.4: DEC-100]
-- M4-12 Recommendations screen: Recommendations screen with explanations; "Not interested", which can be undone in settings (DEC-059). _(also in `ejaab-mobile`)_ [F4.4: DEC-100]
-- M4-13 Close matches: Close matches section (DEC-185). _(also in `ejaab-mobile`)_ [F4.4: DEC-100]
+- M4-11 ✅ Daily recommendation job: Daily job producing 5–10 recommendations per user. [F4.4: DEC-100]
+- M4-12 ✅ Recommendations screen: Recommendations screen with explanations; "Not interested", which can be undone in settings (DEC-059). _(also in `ejaab-mobile`)_ [F4.4: DEC-100]
+- M4-13 ✅ Close matches: Close matches section (DEC-185). _(also in `ejaab-mobile`)_ [F4.4: DEC-100]
 
 **5. Shortlist**
 
-- M4-14 Profile shortlist: Candidates, Full managers and Assistants can shortlist profiles. _(also in `ejaab-mobile`)_ [F4.5: DEC-046]
+- M4-14 ✅ Profile shortlist: Candidates, Full managers and Assistants can shortlist profiles. _(also in `ejaab-mobile`)_ [F4.5: DEC-046]
 
 ## Main rules
 

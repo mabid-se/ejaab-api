@@ -115,7 +115,8 @@ UPDATE candidates SET who_can_invite = $2 WHERE id = $1;
 UPDATE candidates SET album_visibility = $2, blur_until_accepted = $3 WHERE id = $1;
 
 -- name: ListFieldVisibility :many
-SELECT field, level FROM field_visibility WHERE candidate_id = $1;
+-- The levels that these candidates chose. A field without a row has its default.
+SELECT candidate_id, field, level FROM field_visibility WHERE candidate_id = ANY(@ids::uuid[]);
 
 -- name: SaveFieldVisibility :exec
 -- unnest turns the two lists into rows: the first field with the first level, and so on.
@@ -159,9 +160,9 @@ FROM photos WHERE photos.candidate_id = $1 AND removed_at IS NULL ORDER BY posit
 SELECT count(*) FROM photos WHERE candidate_id = $1 AND created_at > now() - interval '24 hours';
 
 -- name: AddPhoto :exec
--- The new photo becomes the last one.
-INSERT INTO photos (id, candidate_id, position)
-SELECT $1, $2, coalesce(max(position), 0) + 1 FROM photos WHERE candidate_id = $2 AND removed_at IS NULL;
+-- The new photo becomes the last one. Its blurred copy is already stored.
+INSERT INTO photos (id, candidate_id, position, has_blurred_copy)
+SELECT $1, $2, coalesce(max(position), 0) + 1, true FROM photos WHERE candidate_id = $2 AND removed_at IS NULL;
 
 -- name: OrderPhotos :exec
 -- Each photo gets the place that its ID has in the list.

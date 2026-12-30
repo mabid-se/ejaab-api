@@ -52,10 +52,12 @@ func TestAnAdminSeesEachSettingWithItsLastChange(t *testing.T) {
 
 	expectJSON(t, a.call("GET", settingsURL, "Bearer "+token), http.StatusOK,
 		`{"data":[{"key":"consent_reminder_days","value":"14","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"daily_recommendations","value":"10","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"document_reminder_days","value":"30","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_mandatory_preferences","value":"5","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_photos","value":"16","updatedAt":"2026-12-01T09:30:00Z"},`+
-			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":5,"total":5}}`)
+			`{"key":"min_match_score","value":"40","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":7,"total":7}}`)
 }
 
 func TestACountryThatAnAdminOpensCanBeChosenAtOnce(t *testing.T) {
@@ -129,27 +131,37 @@ func TestABadlyWrittenSettingIsRefused(t *testing.T) {
 
 func TestAnAdminChangesTheMandatoryLimit(t *testing.T) {
 	t.Parallel()
-	expectAWholeNumber(t, "max_mandatory_preferences", "5", 20)
+	expectAWholeNumber(t, "max_mandatory_preferences", "5", 1, 20)
 }
 
 func TestAnAdminChangesThePhotoLimit(t *testing.T) {
 	t.Parallel()
-	expectAWholeNumber(t, "max_photos", "16", 20)
+	expectAWholeNumber(t, "max_photos", "16", 1, 20)
 }
 
 func TestAnAdminChangesTheDaysBeforeAConsentReminder(t *testing.T) {
 	t.Parallel()
-	expectAWholeNumber(t, "consent_reminder_days", "14", 90)
+	expectAWholeNumber(t, "consent_reminder_days", "14", 1, 90)
 }
 
 func TestAnAdminChangesTheDaysBeforeADocumentReminder(t *testing.T) {
 	t.Parallel()
-	expectAWholeNumber(t, "document_reminder_days", "30", 90)
+	expectAWholeNumber(t, "document_reminder_days", "30", 1, 90)
 }
 
-// expectAWholeNumber checks a setting that holds a number from 1 to highest: what it is
+func TestAnAdminChangesTheMinimumMatchScore(t *testing.T) {
+	t.Parallel()
+	expectAWholeNumber(t, "min_match_score", "40", 0, 100)
+}
+
+func TestAnAdminChangesHowManyPeopleAreRecommendedEachDay(t *testing.T) {
+	t.Parallel()
+	expectAWholeNumber(t, "daily_recommendations", "10", 1, 20)
+}
+
+// expectAWholeNumber checks a setting that holds a number from lowest to highest: what it is
 // at first, what is refused, and that each change is saved and in the audit log.
-func expectAWholeNumber(t *testing.T, key, first string, highest int) {
+func expectAWholeNumber(t *testing.T, key, first string, lowest, highest int) {
 	t.Helper()
 	a := newAPI(t)
 	token := a.logIn(t, "sana@example.com")
@@ -157,14 +169,15 @@ func expectAWholeNumber(t *testing.T, key, first string, highest int) {
 		return a.send("PUT", settingsURL+"/"+key, "Bearer "+token, body)
 	}
 
-	for _, value := range []string{"", "0", strconv.Itoa(highest + 1), "100", "-1", "+5", "05", "5.5", "5 ", "five", "PK"} {
-		expectError(t, save(`{"value":"`+value+`"}`), http.StatusBadRequest, "value", "Please enter a whole number from 1 to "+strconv.Itoa(highest)+".")
+	for _, value := range []string{"", strconv.Itoa(lowest - 1), strconv.Itoa(highest + 1), "1000", "-1", "+5", "05", "5.5", "5 ", "five", "PK"} {
+		expectError(t, save(`{"value":"`+value+`"}`), http.StatusBadRequest, "value",
+			"Please enter a whole number from "+strconv.Itoa(lowest)+" to "+strconv.Itoa(highest)+".")
 	}
 	if got := a.readSetting(t, token, key).Value; got != first {
 		t.Errorf("expected %s, got %s", first, got)
 	}
 
-	for _, value := range []string{"1", strconv.Itoa(highest), "9", "10", "7"} {
+	for _, value := range []string{strconv.Itoa(lowest), strconv.Itoa(highest), "9", "10", "7"} {
 		if res := save(`{"value":"` + value + `"}`); res.Code != http.StatusOK {
 			t.Errorf("expected 200 for %s, got %d %s", value, res.Code, res.Body)
 		}

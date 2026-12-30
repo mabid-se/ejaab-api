@@ -27,8 +27,8 @@ func (q *Queries) AddCandidateLanguage(ctx context.Context, arg AddCandidateLang
 }
 
 const addPhoto = `-- name: AddPhoto :exec
-INSERT INTO photos (id, candidate_id, position)
-SELECT $1, $2, coalesce(max(position), 0) + 1 FROM photos WHERE candidate_id = $2 AND removed_at IS NULL
+INSERT INTO photos (id, candidate_id, position, has_blurred_copy)
+SELECT $1, $2, coalesce(max(position), 0) + 1, true FROM photos WHERE candidate_id = $2 AND removed_at IS NULL
 `
 
 type AddPhotoParams struct {
@@ -36,7 +36,7 @@ type AddPhotoParams struct {
 	CandidateID pgtype.UUID
 }
 
-// The new photo becomes the last one.
+// The new photo becomes the last one. Its blurred copy is already stored.
 func (q *Queries) AddPhoto(ctx context.Context, arg AddPhotoParams) error {
 	_, err := q.db.Exec(ctx, addPhoto, arg.ID, arg.CandidateID)
 	return err
@@ -179,7 +179,7 @@ func (q *Queries) GetPermissions(ctx context.Context, arg GetPermissionsParams) 
 }
 
 const getProfile = `-- name: GetProfile :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, owners.country AS sign_up_country, cities.name AS city_name,
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility, owners.country AS sign_up_country, cities.name AS city_name,
     EXISTS (SELECT 1 FROM photos WHERE candidate_id = candidates.id AND removed_at IS NULL) AS has_photo,
     EXISTS (SELECT 1 FROM consents WHERE candidate_id = candidates.id) AS agreed,
     EXISTS (SELECT 1 FROM identity_files WHERE candidate_id = candidates.id AND selfie_file IS NOT NULL) AS has_selfie
@@ -259,6 +259,7 @@ func (q *Queries) GetProfile(ctx context.Context, id pgtype.UUID) (GetProfileRow
 		&i.Candidate.ChangesNotifiedAt,
 		&i.Candidate.VerificationStatus,
 		&i.Candidate.ApprovalStatus,
+		&i.Candidate.ProfileVisibility,
 		&i.SignUpCountry,
 		&i.CityName,
 		&i.HasPhoto,
@@ -336,24 +337,20 @@ func (q *Queries) ListChosenOptions(ctx context.Context, ids []pgtype.UUID) ([]L
 }
 
 const listFieldVisibility = `-- name: ListFieldVisibility :many
-SELECT field, level FROM field_visibility WHERE candidate_id = $1
+SELECT candidate_id, field, level FROM field_visibility WHERE candidate_id = ANY($1::uuid[])
 `
 
-type ListFieldVisibilityRow struct {
-	Field string
-	Level string
-}
-
-func (q *Queries) ListFieldVisibility(ctx context.Context, candidateID pgtype.UUID) ([]ListFieldVisibilityRow, error) {
-	rows, err := q.db.Query(ctx, listFieldVisibility, candidateID)
+// The levels that these candidates chose. A field without a row has its default.
+func (q *Queries) ListFieldVisibility(ctx context.Context, ids []pgtype.UUID) ([]FieldVisibility, error) {
+	rows, err := q.db.Query(ctx, listFieldVisibility, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListFieldVisibilityRow
+	var items []FieldVisibility
 	for rows.Next() {
-		var i ListFieldVisibilityRow
-		if err := rows.Scan(&i.Field, &i.Level); err != nil {
+		var i FieldVisibility
+		if err := rows.Scan(&i.CandidateID, &i.Field, &i.Level); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -430,7 +427,7 @@ func (q *Queries) ListPreferences(ctx context.Context, candidateID pgtype.UUID) 
 }
 
 const lockCandidate = `-- name: LockCandidate :one
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, owners.country AS sign_up_country
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility, owners.country AS sign_up_country
 FROM accounts AS users
 LEFT JOIN representative_links AS links ON links.account_id = users.id AND links.status = 'active'
 JOIN candidates ON candidates.account_id = users.id OR candidates.id = links.candidate_id
@@ -501,6 +498,7 @@ func (q *Queries) LockCandidate(ctx context.Context, id pgtype.UUID) (LockCandid
 		&i.Candidate.ChangesNotifiedAt,
 		&i.Candidate.VerificationStatus,
 		&i.Candidate.ApprovalStatus,
+		&i.Candidate.ProfileVisibility,
 		&i.SignUpCountry,
 	)
 	return i, err

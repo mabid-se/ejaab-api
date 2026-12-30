@@ -58,12 +58,55 @@ Update this file at the end of every slice.
 - **M3-11:** Document expiry. A person is reminded once, 30 days before their ID document expires (a setting), and can then send a new one. When it expires, their status becomes `expired` and the profile is hidden, unless a new document already waits for an officer. After the approval the profile is back without a new review. The same counts for representatives. Not yet tried on `ejaab-dev`.
 - **M3-13:** Admin home page. An admin sees how many identity checks, new profiles and edits of live profiles wait, but only for the queues that their role may open. The numbers are the same as in the queues. Not yet tried on `ejaab-dev`.
 - **M3-14:** User lookup. Every admin finds users by part of a name or email, or by a whole ID, and opens their basic information: statuses, age, city, and who manages the profile. There is no ID, photo, text, phone number or date of birth. Deleted accounts are found too. Every opened user is in the audit log, a search is not. Not yet tried on `ejaab-dev`.
+- **M4-01:** Search. A verified user searches people of the other gender with 18 filters and gets pages of 20 cards, the newest profile first. A card shows only what the person lets verified users see, and whoever hides or did not answer a filtered question is not found. A representative needs the permission to browse. Not yet tried on `ejaab-dev`.
+- **M4-02:** Search exclusion rules. Search leaves out people because of a block, a hide, a rejection, an ended connection or "Not interested", and profiles that are hidden or found their match. Nothing shows that someone is missing. The rule is in one view, `exclusions`, for the rest of M4. The buttons come in M4-12 and M5, so there is nothing to try yet.
+- **M4-03:** Blurred cards. Unverified users can search now, but a card has only the age, city and profession, and they can only filter on age, country, city and profession. A representative gets normal cards only when both are verified. Every new photo gets a tiny blurred copy, and whoever turned blur on shows only that copy. Not yet tried on `ejaab-dev`.
+- **M4-04:** Opening a profile, and "Selected users". A verified user opens the profile of someone else and gets only the answers and photos that this person allows. A hidden answer looks like an empty one, and everybody who is not available gives the same answer. A candidate can choose the new level "Selected users" for each answer, photo and the album, and keeps one list of at most 100 people for it. Not yet tried on `ejaab-dev`.
+- **M4-06:** Compatibility rules. One function compares a preference with another person and says Compatible, Worth discussing or Conflict, for all 27 fields. No answer is a Conflict. M4-05 uses it, so there is nothing to try yet.
+- **M4-05:** Mutual Mandatory check. One function says whether two people pass each other's Mandatory preferences, and if not, whose preference and which field. Only a Conflict fails, and no answer is a Conflict. The recommendations (M4-11 and M4-12) are the first to use it, so there is nothing to try yet.
+- **M4-07:** Match score and minimum. One function gives the share of the viewer's Preferred items that match, where "Worth discussing" counts half, and says if it reaches a minimum. The score is never shown, stored or logged. Admins can change the minimum, `min_match_score`, 40 at first (0 to 100). M4-11 is the first to use both. Not yet tried on `ejaab-dev`.
+- **M4-08:** Effect of a Mandatory preference. Before a user makes a preference Mandatory, the app can ask how many profiles it hides: `few`, `some`, `most`, or `unknown` with fewer than 20 people to compare. It also says when Preferred is better, because fewer than 10 would remain. It never gives a number and saves nothing. Not yet tried on `ejaab-dev`.
+- **M4-09 and M4-10:** Match explanations. One function says in ready sentences what fits, what is worth discussing and what differs, and ends with one friendly sentence. It never mentions a hidden or missing answer, a score, or the other person's Mandatory preferences. M4-12 is the first to show it, so there is nothing to try in the app yet.
+- **M4-11:** Daily recommendations. Every night at 03:00 in Pakistan, everyone who can be found gets up to 10 people who fit them. Both pass each other's Mandatory preferences, and the score reaches the minimum. People they were never shown come first, then those shown longest ago. Admins can change the number, `daily_recommendations` (1 to 20). M4-12 is the first to show the sets. Not yet tried on `ejaab-dev`.
+- **M4-12:** Recommendations and "Not interested". A verified user opens the set of today, each card with its explanation. If there is no set yet, it is made at that moment. Whoever no longer fits or is no longer available is gone at once. The candidate, or a representative who may shortlist, marks someone as "Not interested". That person leaves the search and the recommendations, is not told, and comes back when it is undone. Not yet tried on `ejaab-dev`.
+- **M4-13:** Close matches. A separate list shows people who miss exactly one of the user's own Mandatory preferences and pass everything else. The card says which one, but only if the user may see that answer. The list is made every night together with the recommendations, with the same limit. Not yet tried on `ejaab-dev`.
+- **M4-14:** Shortlist. The candidate and the representatives save people in one shared list, which shows who added each one. A Wali, or a representative without the permission "shortlist", can't change it. Whoever is not available is left out until they are back. The last choice between the shortlist and "Not interested" counts. Every normal card and profile says whether the person is in the list. Not yet tried on `ejaab-dev`.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M3.** The owner approved all 14 specs on 2026-12-29, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M3-Specs`.
+**Now: M4 is built (2026-12-31).** All 14 slices are on the branch `M4-14-Shortlist`. The owner does the steps below, opens one pull request from that branch, and merges it. After that: M3-06 and M3-07 when Docker is installed, or the specs of the next milestone.
+
+1. M4-01 ✅ Search with filters
+2. M4-02 ✅ Search exclusion rules
+3. M4-03 ✅ Blurred cards
+4. M4-04 ✅ Profile view visibility, with "Selected users"
+5. M4-06 ✅ Compatibility rules
+6. M4-05 ✅ Mutual Mandatory check
+7. M4-07 ✅ Match score and minimum
+8. M4-08 ✅ Mandatory effect preview
+9. M4-09 ✅ Match explanations, with M4-10 ✅ Explanation privacy check
+10. M4-11 ✅ Daily recommendation job
+11. M4-12 ✅ Recommendations and "Not interested"
+12. M4-13 ✅ Close matches
+13. M4-14 ✅ Shortlist
+
+No slice here waits for another project. `ejaab-mobile` waits for M4-01 to M4-04, M4-08 and M4-12 to M4-14. The two new settings (M4-07, M4-11) appear in `ejaab-admin` by themselves.
+
+## Owner steps before merging M4
+
+Each slice adds its steps here.
+
+1. Every slice: run `goose up` once, now that the last slice is done. It adds four tables (`relationship_events`, `selected_users`, `recommendations`, `shortlist`), two settings and new columns with a default, so no data can be lost.
+2. M4-03: upload the old test photos again. They have no blurred copy, so others don't see them while blur is on.
+3. M4-09: read all the sentences of the explanations: run `go test -v -run TestEverySentence ./internal/matching`. To change one, tell the agent the new words.
+
+## M3 and the postponed slices
+
+**Postponed (owner, 2026-12-30):** M3-06 and M3-07, because Docker is not installed yet. M4 doesn't need them. They must be done before real users join: until then, photos and texts that are changed after the approval go live without a check.
+
+**M3, all but M3-06 and M3-07 are merged.** The owner approved all 14 specs on 2026-12-29, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M3-Specs`.
 
 1. M3-01 ✅ Submit for verification
 2. M3-02 ✅ Verification queue
@@ -79,7 +122,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 12. M3-06 Image model container (**needs Docker on the owner's computer**)
 13. M3-07 Automatic edit checks
 
-The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. So **M3-06 starts from the updated `main`**, not from the branch of M3-14, after the owner has merged and installed Docker.
+The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. So **M3-06 starts from the updated `main`**, not from the branch of M3-14, after the owner has installed Docker. If M4 is finished by then, M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
 
 No slice here waits for another project. The apps wait for these slices:
 
@@ -200,6 +243,15 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 32. M3-12: open the app as a representative while neither you nor your son is verified: it must say that both must verify. After an officer approves you, only your son must be left, and after his approval nobody.
 33. M3-09 and M3-10: with a verified and approved profile, change your surname and city together: the app must ask first. Say no: neither may change. Say yes: the city must change, and the old surname must stay until an officer approves the new one. Submit it: you can't change or cancel it now. Then choose another main photo: the app must ask, and the current one must stay first until a moderator approves the new one.
 34. M3-11: with a verified and approved profile, let an officer approve a made-up ID that expires tomorrow (in UTC). Keep the server running: at the next 10:00 (Pakistan time) "Please check your ID document in Ejaab." must arrive, and the app must let you send a new front image. Send nothing: at 10:00 on the day after the last day the same text must arrive once more, the status must be "expired" and the profile hidden. Then send a new front and submit it. In the dashboard it must be marked as `expiry`. After the approval others must find you again, without a new profile review.
+35. M4-01: with two verified and approved women, search as a verified man: both must show, the newest first. Filter on the city of one: only she must show. Let her set "residence" to "Only me" and search again: with the filter she must be gone, without it her card must have no country and city. Log in as a Wali and search: it must be refused.
+36. M4-03: upload a new photo for one of the women of step 35 and turn on "Blur until I accept". Search as the verified man: her photo must be blurred. Turn blur off and search again: it must be clear. Then search as a man who is not verified: the cards must show only age, city and profession, and a filter on sect must be refused.
+37. M4-04: as the verified man of step 35, open the profile of one of the women: her answers must show, but not her movement, madhhab, existing children, date of birth or phone number. Let her set "smoking" to "Selected users" and select him: he must see it, and another verified man must not. Let her remove him: it must be empty the next time he opens her profile. Log in as her representative and open the list of selected users: it must be refused.
+38. M4-07: in `ejaab-admin`, open the settings and change `min_match_score` from 40 to 60: the audit log must show it. Try 101: it must be refused. Then set it back to 40.
+39. M4-08: in `ejaab-mobile`, start to make a preference Mandatory. With fewer than 20 test profiles of the other gender, no sentence about the effect must show, and the preference can still be saved.
+40. M4-11: in `ejaab-admin`, open the settings and change `daily_recommendations` from 10 to 5: the audit log must show it. Try 21: it must be refused. Then set it back to 10. Start the server once, and start it again the next day: the log must show "recommendations made" and "job done", without any names.
+41. M4-12: in `ejaab-mobile`, open the recommendations as the verified man of step 35: the women who fit must show, each with sentences and without a score. Mark one as "Not interested": she must be gone there and in the search. Undo it in the "Not interested" list: she must be back. Mark her as his representative who may shortlist: the list must show the name of the representative.
+42. M4-13: in `ejaab-mobile`, as the verified man of step 35, make the city of only one of the women Mandatory. The next day, the other woman must be in Close matches with the sentence about her city, and not in the recommendations. Let her set "residence" to "Only me": the card must then only say "One of your Mandatory preferences is not met."
+43. M4-14: in `ejaab-mobile`, as the verified man of step 35, save one of the women: she must be in the shortlist, and her card in the search must show that. Save the other one as his representative who may shortlist: he must see her with the name of the representative. Mark her as "Not interested": she must leave the shortlist. Save her again from the "Not interested" list: she must be back in the shortlist and in the search. Log in as a Wali: saving must be refused.
 
 **Before the API goes live:**
 
@@ -208,11 +260,13 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
-- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes
+- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`
 - M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
-- M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`
+- M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`. Virtualization is still off in the computer's BIOS (checked 2026-12-30)
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has
+- M7-10: whatever deletes a photo file must also delete its blurred copy, `<photo ID>-blurred` (M4-03)
+- Later: the job of M4-11 takes about 9 seconds for 2,000 people (measured on the owner's computer, 2026-12-31), and 4 times as long for twice as many. A job may take 4 minutes, so look for a better way before there are about 8,000 people. The log shows the duration. Also, whoever fits nobody makes the server read everyone each time they open the recommendations (M4-12), and so does whoever has a Mandatory preference but no close match (M4-13)
 - Before real users: deleted accounts, and drafts that the candidate refused, are now kept 1 year, with their ID images (owner, 2026-12-27; it was 3 months). Ask the lawyer to check this together with OQ-007
 - Before real users: the lawyer's answer about consent for religious data (OQ-012), because M2-05 is built without a consent step
 - Before real users: ask the lawyer to check the consent text of M2-19 too, together with OQ-012

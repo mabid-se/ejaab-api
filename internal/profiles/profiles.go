@@ -45,6 +45,17 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 func Read(ctx context.Context, queries *db.Queries, profile db.GetProfileRow) (map[string]any, error) {
 	candidate := profile.Candidate
 	candidate.Country = residence(candidate, profile.SignUpCountry)
+	sections, err := readSections(ctx, queries, candidate, profile.CityName)
+	if err != nil {
+		return nil, err
+	}
+	sections["consentStatus"] = ConsentStatus(candidate.AccountID.Valid, profile.Agreed, profile.HasSelfie)
+	sections["missing"] = Missing(profile)
+	return sections, nil
+}
+
+// readSections returns all the answers in a profile, one section for each screen of the app.
+func readSections(ctx context.Context, queries *db.Queries, candidate db.Candidate, cityName pgtype.Text) (map[string]any, error) {
 	educationAndWork, err := readEducationAndWork(ctx, queries, candidate)
 	if err != nil {
 		return nil, err
@@ -54,7 +65,7 @@ func Read(ctx context.Context, queries *db.Queries, profile db.GetProfileRow) (m
 		return nil, err
 	}
 	return map[string]any{
-		"basics":                   readBasics(candidate, profile.CityName),
+		"basics":                   readBasics(candidate, cityName),
 		"educationAndWork":         educationAndWork,
 		"languagesAndHeight":       languagesAndHeight,
 		"texts":                    readTexts(candidate),
@@ -62,8 +73,6 @@ func Read(ctx context.Context, queries *db.Queries, profile db.GetProfileRow) (m
 		"maritalStatusAndChildren": readMaritalStatusAndChildren(candidate),
 		"familyAndRelocation":      readFamilyAndRelocation(candidate),
 		"careerAndLifestyle":       readCareerAndLifestyle(candidate),
-		"consentStatus":            ConsentStatus(candidate.AccountID.Valid, profile.Agreed, profile.HasSelfie),
-		"missing":                  Missing(profile),
 	}, nil
 }
 
@@ -180,6 +189,22 @@ func ChangeProfile(
 	})
 }
 
+// ReadCandidate reads the profile of a candidate, or the one that a representative manages,
+// for something that doesn't change it, such as a search. A representative needs this
+// permission.
+func ReadCandidate(ctx context.Context, conn db.DBTX, accountID pgtype.UUID, permission string) (db.Candidate, error) {
+	profile, err := db.New(conn).GetProfile(ctx, accountID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return profile.Candidate, ErrNoProfile
+	}
+	if err == nil && profile.Candidate.AccountID != accountID {
+		err = checkPermission(ctx, conn, profile.Candidate.ID, accountID, permission)
+	}
+	candidate := profile.Candidate
+	candidate.Country = residence(candidate, profile.SignUpCountry)
+	return candidate, err
+}
+
 // lockCandidate reads the profile of a candidate, or the one that a representative
 // manages. Other changes to it wait until this transaction ends.
 func lockCandidate(ctx context.Context, queries *db.Queries, accountID pgtype.UUID) (db.Candidate, error) {
@@ -192,7 +217,7 @@ func lockCandidate(ctx context.Context, queries *db.Queries, accountID pgtype.UU
 	return candidate, err
 }
 
-// WriteChangeError answers when ChangeProfile returned an error.
+// WriteChangeError answers when ChangeProfile, ReadCandidate or CheckFilter returned an error.
 func WriteChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, err error) {
 	// Go idea: errors.As looks for an error of this type, and copies it into wrong.
 	var wrong wrongAnswer
@@ -220,7 +245,7 @@ func WriteChangeError(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool
 	case errors.Is(err, ErrNoProfile):
 		WriteNoProfile(w, r, pool, accountID)
 	default:
-		httpx.WriteServerError(w, "profile not saved", err)
+		httpx.WriteServerError(w, "profile not read or saved", err)
 	}
 }
 
@@ -244,12 +269,12 @@ func saveSection(
 //
 // Go idea: "..." lets a caller give any number of values, which arrive as a list.
 func findOption(
-	ctx context.Context, tx pgx.Tx, list, text string, wrong wrongAnswer, current ...pgtype.UUID,
+	ctx context.Context, conn db.DBTX, list, text string, wrong wrongAnswer, current ...pgtype.UUID,
 ) (id pgtype.UUID, parentName string, err error) {
 	if id.Scan(text) != nil { // not written like an ID
 		return id, "", wrong
 	}
-	option, err := db.New(tx).GetListOption(ctx, db.GetListOptionParams{ID: id, List: list})
+	option, err := db.New(conn).GetListOption(ctx, db.GetListOptionParams{ID: id, List: list})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return id, "", wrong
 	}
