@@ -11,6 +11,22 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const addToShortlist = `-- name: AddToShortlist :exec
+INSERT INTO shortlist (candidate_id, shortlisted_id, account_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING
+`
+
+type AddToShortlistParams struct {
+	CandidateID   pgtype.UUID
+	ShortlistedID pgtype.UUID
+	AccountID     pgtype.UUID
+}
+
+// Whoever is in it already keeps the first date, and who added them.
+func (q *Queries) AddToShortlist(ctx context.Context, arg AddToShortlistParams) error {
+	_, err := q.db.Exec(ctx, addToShortlist, arg.CandidateID, arg.ShortlistedID, arg.AccountID)
+	return err
+}
+
 const countNotInterested = `-- name: CountNotInterested :one
 SELECT count(*)
 FROM relationship_events AS events
@@ -38,6 +54,21 @@ type CountOtherSelectedUsersParams struct {
 // How many people are on the list, without this one.
 func (q *Queries) CountOtherSelectedUsers(ctx context.Context, arg CountOtherSelectedUsersParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countOtherSelectedUsers, arg.CandidateID, arg.SelectedID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countShortlist = `-- name: CountShortlist :one
+SELECT count(*)
+FROM shortlist
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = shortlist.candidate_id AND viewable.candidate_id = shortlist.shortlisted_id
+WHERE shortlist.candidate_id = $1
+`
+
+func (q *Queries) CountShortlist(ctx context.Context, candidateID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countShortlist, candidateID)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -379,7 +410,9 @@ func (q *Queries) ListOthers(ctx context.Context, arg ListOthersParams) ([]Candi
 const listPeople = `-- name: ListPeople :many
 SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility, cities.name AS city, professions.name AS profession,
     EXISTS (SELECT 1 FROM selected_users AS selected WHERE selected.candidate_id = candidates.id
-        AND selected.selected_id = $1::uuid) AS viewer_is_selected
+        AND selected.selected_id = $1::uuid) AS viewer_is_selected,
+    EXISTS (SELECT 1 FROM shortlist WHERE shortlist.candidate_id = $1::uuid
+        AND shortlist.shortlisted_id = candidates.id) AS shortlisted
 FROM candidates
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
 LEFT JOIN options AS professions ON professions.id = candidates.profession_id
@@ -397,6 +430,7 @@ type ListPeopleRow struct {
 	City             pgtype.Text
 	Profession       pgtype.Text
 	ViewerIsSelected bool
+	Shortlisted      bool
 }
 
 // These people with all their answers, in the same order as the IDs. What the viewer must
@@ -467,6 +501,7 @@ func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]ListP
 			&i.City,
 			&i.Profession,
 			&i.ViewerIsSelected,
+			&i.Shortlisted,
 		); err != nil {
 			return nil, err
 		}
@@ -642,12 +677,58 @@ func (q *Queries) ListSet(ctx context.Context, arg ListSetParams) ([]pgtype.UUID
 	return items, nil
 }
 
+const listShortlist = `-- name: ListShortlist :many
+SELECT shortlist.shortlisted_id, shortlist.created_at,
+    concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative
+FROM shortlist
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = shortlist.candidate_id AND viewable.candidate_id = shortlist.shortlisted_id
+LEFT JOIN representatives ON representatives.account_id = shortlist.account_id
+WHERE shortlist.candidate_id = $1::uuid
+ORDER BY shortlist.created_at DESC, shortlist.shortlisted_id
+LIMIT $2::bigint OFFSET $3::bigint
+`
+
+type ListShortlistParams struct {
+	CandidateID pgtype.UUID
+	PageSize    int64
+	Skip        int64
+}
+
+type ListShortlistRow struct {
+	ShortlistedID  pgtype.UUID
+	CreatedAt      pgtype.Timestamptz
+	Representative string
+}
+
+// One page of the shortlist, the newest first. Whoever is not available now is left out. The
+// name is empty when the candidate added them, as in ListNotInterested.
+func (q *Queries) ListShortlist(ctx context.Context, arg ListShortlistParams) ([]ListShortlistRow, error) {
+	rows, err := q.db.Query(ctx, listShortlist, arg.CandidateID, arg.PageSize, arg.Skip)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListShortlistRow
+	for rows.Next() {
+		var i ListShortlistRow
+		if err := rows.Scan(&i.ShortlistedID, &i.CreatedAt, &i.Representative); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockViewer = `-- name: LockViewer :exec
 SELECT 1 FROM candidates WHERE id = $1 FOR NO KEY UPDATE
 `
 
-// Makes any other request or job that makes a set for this candidate wait until this
-// transaction ends. NO KEY lets others still save rows that point to the candidate.
+// Makes any other request or job that also locks this candidate wait until this transaction
+// ends, for example one that makes a set. NO KEY lets others still save rows that point to the candidate.
 func (q *Queries) LockViewer(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, lockViewer, id)
 	return err
@@ -667,6 +748,20 @@ type MarkNotInterestedParams struct {
 // Whoever is marked already keeps that mark, with who made it.
 func (q *Queries) MarkNotInterested(ctx context.Context, arg MarkNotInterestedParams) error {
 	_, err := q.db.Exec(ctx, markNotInterested, arg.CandidateID, arg.OtherCandidateID, arg.AccountID)
+	return err
+}
+
+const removeFromShortlist = `-- name: RemoveFromShortlist :exec
+DELETE FROM shortlist WHERE candidate_id = $1 AND shortlisted_id = $2
+`
+
+type RemoveFromShortlistParams struct {
+	CandidateID   pgtype.UUID
+	ShortlistedID pgtype.UUID
+}
+
+func (q *Queries) RemoveFromShortlist(ctx context.Context, arg RemoveFromShortlistParams) error {
+	_, err := q.db.Exec(ctx, removeFromShortlist, arg.CandidateID, arg.ShortlistedID)
 	return err
 }
 

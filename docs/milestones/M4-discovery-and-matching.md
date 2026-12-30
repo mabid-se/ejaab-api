@@ -38,7 +38,7 @@
 
 **5. Shortlist**
 
-- M4-14 Profile shortlist: Candidates, Full managers and Assistants can shortlist profiles. _(also in `ejaab-mobile`)_ [F4.5: DEC-046]
+- M4-14 ✅ Profile shortlist: Candidates, Full managers and Assistants can shortlist profiles. _(also in `ejaab-mobile`)_ [F4.5: DEC-046]
 
 ## Main rules
 

@@ -56,6 +56,7 @@ func cardsOf(ctx context.Context, bucket storage.Bucket, people []person) ([]map
 			"id": one.ID, "firstName": one.FirstName, "lastName": one.LastName,
 			"age":     profiles.AgeOn(time.Now().UTC(), one.DateOfBirth.Time),
 			"country": one.Country, "city": one.city, "profession": one.profession, "photo": photo,
+			"shortlisted": one.shortlisted,
 		})
 	}
 	return cards, nil

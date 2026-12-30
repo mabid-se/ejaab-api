@@ -58,7 +58,9 @@ SELECT (SELECT count(*) FROM found) AS total,
 -- not see is taken out in Go. Without a viewer, nobody is selected.
 SELECT sqlc.embed(candidates), cities.name AS city, professions.name AS profession,
     EXISTS (SELECT 1 FROM selected_users AS selected WHERE selected.candidate_id = candidates.id
-        AND selected.selected_id = sqlc.narg(viewer_id)::uuid) AS viewer_is_selected
+        AND selected.selected_id = sqlc.narg(viewer_id)::uuid) AS viewer_is_selected,
+    EXISTS (SELECT 1 FROM shortlist WHERE shortlist.candidate_id = sqlc.narg(viewer_id)::uuid
+        AND shortlist.shortlisted_id = candidates.id) AS shortlisted
 FROM candidates
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
 LEFT JOIN options AS professions ON professions.id = candidates.profession_id
@@ -134,8 +136,8 @@ SELECT * FROM preferences WHERE candidate_id = ANY(@ids::uuid[]) ORDER BY candid
 SELECT DISTINCT candidate_id FROM exclusions WHERE viewer_id = @viewer_id::uuid;
 
 -- name: LockViewer :exec
--- Makes any other request or job that makes a set for this candidate wait until this
--- transaction ends. NO KEY lets others still save rows that point to the candidate.
+-- Makes any other request or job that also locks this candidate wait until this transaction
+-- ends, for example one that makes a set. NO KEY lets others still save rows that point to the candidate.
 SELECT 1 FROM candidates WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: ListSet :many
@@ -187,3 +189,30 @@ FROM relationship_events AS events
 JOIN viewable_candidates AS viewable
     ON viewable.viewer_id = events.candidate_id AND viewable.candidate_id = events.other_candidate_id
 WHERE events.candidate_id = $1 AND events.kind = 'not_interested' AND events.undone_at IS NULL;
+
+-- name: AddToShortlist :exec
+-- Whoever is in it already keeps the first date, and who added them.
+INSERT INTO shortlist (candidate_id, shortlisted_id, account_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
+
+-- name: RemoveFromShortlist :exec
+DELETE FROM shortlist WHERE candidate_id = $1 AND shortlisted_id = $2;
+
+-- name: ListShortlist :many
+-- One page of the shortlist, the newest first. Whoever is not available now is left out. The
+-- name is empty when the candidate added them, as in ListNotInterested.
+SELECT shortlist.shortlisted_id, shortlist.created_at,
+    concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative
+FROM shortlist
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = shortlist.candidate_id AND viewable.candidate_id = shortlist.shortlisted_id
+LEFT JOIN representatives ON representatives.account_id = shortlist.account_id
+WHERE shortlist.candidate_id = @candidate_id::uuid
+ORDER BY shortlist.created_at DESC, shortlist.shortlisted_id
+LIMIT @page_size::bigint OFFSET @skip::bigint;
+
+-- name: CountShortlist :one
+SELECT count(*)
+FROM shortlist
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = shortlist.candidate_id AND viewable.candidate_id = shortlist.shortlisted_id
+WHERE shortlist.candidate_id = $1;

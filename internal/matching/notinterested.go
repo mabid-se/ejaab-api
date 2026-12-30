@@ -1,7 +1,7 @@
 package matching
 
 import (
-	"errors"
+	"context"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -59,31 +59,16 @@ func ListNotInterested(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.Re
 	}
 }
 
-// MarkNotInterested answers PUT /api/v1/candidates/{id}/not-interested. The other person is
-// not told. Never log who marked whom.
+// MarkNotInterested answers PUT /api/v1/candidates/{id}/not-interested. The person also
+// leaves the shortlist, and is not told. Never log who marked whom.
 func MarkNotInterested(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		candidate, ok := readVerified(w, r, pool, accountID, profiles.Shortlist)
-		if !ok {
-			return
-		}
-		queries := db.New(pool)
-		id, err := findViewable(r, queries, candidate.ID)
-		if errors.Is(err, errNotAvailable) {
-			writeNotAvailable(w)
-			return
-		}
-		if err == nil {
-			err = queries.MarkNotInterested(r.Context(), db.MarkNotInterestedParams{
-				CandidateID: candidate.ID, OtherCandidateID: id, AccountID: accountID,
-			})
-		}
+	return choose(pool, "not interested not saved", func(ctx context.Context, queries *db.Queries, candidateID, otherID, accountID pgtype.UUID) error {
+		err := queries.RemoveFromShortlist(ctx, db.RemoveFromShortlistParams{CandidateID: candidateID, ShortlistedID: otherID})
 		if err != nil {
-			httpx.WriteServerError(w, "not interested not saved", err)
-			return
+			return err
 		}
-		w.WriteHeader(http.StatusNoContent)
-	}
+		return queries.MarkNotInterested(ctx, db.MarkNotInterestedParams{CandidateID: candidateID, OtherCandidateID: otherID, AccountID: accountID})
+	})
 }
 
 // UndoNotInterested answers DELETE /api/v1/candidates/{id}/not-interested. It works the same

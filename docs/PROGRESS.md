@@ -70,12 +70,13 @@ Update this file at the end of every slice.
 - **M4-11:** Daily recommendations. Every night at 03:00 in Pakistan, everyone who can be found gets up to 10 people who fit them. Both pass each other's Mandatory preferences, and the score reaches the minimum. People they were never shown come first, then those shown longest ago. Admins can change the number, `daily_recommendations` (1 to 20). M4-12 is the first to show the sets. Not yet tried on `ejaab-dev`.
 - **M4-12:** Recommendations and "Not interested". A verified user opens the set of today, each card with its explanation. If there is no set yet, it is made at that moment. Whoever no longer fits or is no longer available is gone at once. The candidate, or a representative who may shortlist, marks someone as "Not interested". That person leaves the search and the recommendations, is not told, and comes back when it is undone. Not yet tried on `ejaab-dev`.
 - **M4-13:** Close matches. A separate list shows people who miss exactly one of the user's own Mandatory preferences and pass everything else. The card says which one, but only if the user may see that answer. The list is made every night together with the recommendations, with the same limit. Not yet tried on `ejaab-dev`.
+- **M4-14:** Shortlist. The candidate and the representatives save people in one shared list, which shows who added each one. A Wali, or a representative without the permission "shortlist", can't change it. Whoever is not available is left out until they are back. The last choice between the shortlist and "Not interested" counts. Every normal card and profile says whether the person is in the list. Not yet tried on `ejaab-dev`.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M4.** The owner approved all 14 specs on 2026-12-30, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M4-Specs`.
+**Now: M4 is built (2026-12-31).** All 14 slices are on the branch `M4-14-Shortlist`. The owner does the steps below, opens one pull request from that branch, and merges it. After that: M3-06 and M3-07 when Docker is installed, or the specs of the next milestone.
 
 1. M4-01 ✅ Search with filters
 2. M4-02 ✅ Search exclusion rules
@@ -89,7 +90,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 10. M4-11 ✅ Daily recommendation job
 11. M4-12 ✅ Recommendations and "Not interested"
 12. M4-13 ✅ Close matches
-13. M4-14 Shortlist
+13. M4-14 ✅ Shortlist
 
 No slice here waits for another project. `ejaab-mobile` waits for M4-01 to M4-04, M4-08 and M4-12 to M4-14. The two new settings (M4-07, M4-11) appear in `ejaab-admin` by themselves.
 
@@ -97,7 +98,7 @@ No slice here waits for another project. `ejaab-mobile` waits for M4-01 to M4-04
 
 Each slice adds its steps here.
 
-1. Every slice: run `goose up` once, after the last slice.
+1. Every slice: run `goose up` once, now that the last slice is done. It adds four tables (`relationship_events`, `selected_users`, `recommendations`, `shortlist`), two settings and new columns with a default, so no data can be lost.
 2. M4-03: upload the old test photos again. They have no blurred copy, so others don't see them while blur is on.
 3. M4-09: read all the sentences of the explanations: run `go test -v -run TestEverySentence ./internal/matching`. To change one, tell the agent the new words.
 
@@ -250,6 +251,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 40. M4-11: in `ejaab-admin`, open the settings and change `daily_recommendations` from 10 to 5: the audit log must show it. Try 21: it must be refused. Then set it back to 10. Start the server once, and start it again the next day: the log must show "recommendations made" and "job done", without any names.
 41. M4-12: in `ejaab-mobile`, open the recommendations as the verified man of step 35: the women who fit must show, each with sentences and without a score. Mark one as "Not interested": she must be gone there and in the search. Undo it in the "Not interested" list: she must be back. Mark her as his representative who may shortlist: the list must show the name of the representative.
 42. M4-13: in `ejaab-mobile`, as the verified man of step 35, make the city of only one of the women Mandatory. The next day, the other woman must be in Close matches with the sentence about her city, and not in the recommendations. Let her set "residence" to "Only me": the card must then only say "One of your Mandatory preferences is not met."
+43. M4-14: in `ejaab-mobile`, as the verified man of step 35, save one of the women: she must be in the shortlist, and her card in the search must show that. Save the other one as his representative who may shortlist: he must see her with the name of the representative. Mark her as "Not interested": she must leave the shortlist. Save her again from the "Not interested" list: she must be back in the shortlist and in the search. Log in as a Wali: saving must be refused.
 
 **Before the API goes live:**
 

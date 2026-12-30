@@ -144,7 +144,7 @@ func TestAVerifiedUserOpensAProfileWithTheDefaultPrivacy(t *testing.T) {
 			`"maritalStatusAndChildren":{"childrenLiveWithMe":null,"futureChildren":"want","hasChildren":null,"maritalStatus":"divorced"},`+
 			`"photos":[],`+
 			`"religion":{"beard":null,"halalDiet":"mostly","hijab":"hijab","madhhab":null,"movement":null,"practice":"practising","prayer":"usually","sect":"sunni"},`+
-			`"texts":{"aboutMe":"About me.","aboutMyFamily":"My family.","lookingFor":"Someone kind."}}`)
+			`"shortlisted":false,"texts":{"aboutMe":"About me.","aboutMyFamily":"My family.","lookingFor":"Someone kind."}}`)
 }
 
 func TestEveryAnswerIsShownOnlyToWhomItsLevelAllows(t *testing.T) {

@@ -53,7 +53,7 @@ func OpenProfile(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.Response
 			}
 			photos = append(photos, photo)
 		}
-		profile["id"], profile["photos"] = one.ID, photos
+		profile["id"], profile["photos"], profile["shortlisted"] = one.ID, photos, one.shortlisted
 		httpx.WriteJSON(w, http.StatusOK, profile)
 	}
 }

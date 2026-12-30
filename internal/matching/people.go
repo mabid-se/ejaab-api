@@ -17,6 +17,7 @@ type person struct {
 	city, profession pgtype.Text
 	hidden           map[string]bool
 	photos           []pgtype.UUID // only those that the viewer may see, the main photo first
+	shortlisted      bool          // in the list of the viewer
 }
 
 // listPeople reads these candidates, in the same order, as a viewer may see them. Cards and
@@ -46,7 +47,7 @@ func listPeople(ctx context.Context, queries *db.Queries, viewerID pgtype.UUID, 
 
 	var people []person
 	for _, row := range rows {
-		one := person{Candidate: row.Candidate, city: row.City, profession: row.Profession}
+		one := person{Candidate: row.Candidate, city: row.City, profession: row.Profession, shortlisted: row.Shortlisted}
 		one.hidden = profiles.HideAnswers(&one.Candidate, choicesOf[row.Candidate.ID], row.ViewerIsSelected)
 		if one.hidden["residence"] {
 			one.city = pgtype.Text{} // empty, so null in the JSON

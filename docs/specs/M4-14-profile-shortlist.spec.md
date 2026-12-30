@@ -1,6 +1,6 @@
 # M4-14: Shortlist
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -64,3 +64,18 @@ Log the cause of a `500`. Never log who saved whom.
 | --- | --- | --- |
 | AC-1 to AC-9 | HTTP with the local database | `internal/matching` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-6, AC-9 | `200` instead of `204`, and no list | pass |
+| AC-7 | She was in both lists | pass |
+| AC-8 | No `shortlisted` in the answer | pass |
+
+Decided while building:
+
+- Undoing "Not interested" doesn't put someone back in the shortlist.
+- Saving someone and marking them as "Not interested" at the same moment wait for each other, so nobody is ever in both lists.
+- An entry that is removed is really deleted, as with "Selected users" (M4-04): there is no history of it.
+- The name of a representative stays in the list after their access ended.

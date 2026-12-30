@@ -378,6 +378,13 @@ type Setting struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
+type Shortlist struct {
+	CandidateID   pgtype.UUID
+	ShortlistedID pgtype.UUID
+	AccountID     pgtype.UUID
+	CreatedAt     pgtype.Timestamptz
+}
+
 type ViewableCandidate struct {
 	ViewerID    pgtype.UUID
 	CandidateID pgtype.UUID
