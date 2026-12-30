@@ -264,6 +264,22 @@ func TestAnAnswerMustBeAmongTheAcceptedOnes(t *testing.T) {
 	}
 }
 
+// allPreferenceFields asks the database for every field that a preference can be about.
+func allPreferenceFields(t *testing.T) []string {
+	t.Helper()
+	rows, err := testdb.New(t).Query(t.Context(), `
+		SELECT (regexp_matches(pg_get_constraintdef(oid), '\x27([A-Za-z]+)\x27', 'g'))[1]
+		FROM pg_constraint WHERE conrelid = 'preferences'::regclass AND conname = 'preferences_field_check'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil || len(fields) < 27 {
+		t.Fatalf("got fields %v, error %v", fields, err)
+	}
+	return fields
+}
+
 // The database knows every field that a preference can be about, so a new field without a
 // rule fails here.
 func TestEveryPreferenceFieldHasARuleAndNoticesAMissingAnswer(t *testing.T) {
@@ -301,17 +317,7 @@ func TestEveryPreferenceFieldHasARuleAndNoticesAMissingAnswer(t *testing.T) {
 		liked[field] = prefers(field)
 	}
 
-	rows, err := testdb.New(t).Query(t.Context(), `
-		SELECT (regexp_matches(pg_get_constraintdef(oid), '\x27([A-Za-z]+)\x27', 'g'))[1]
-		FROM pg_constraint WHERE conrelid = 'preferences'::regclass AND conname = 'preferences_field_check'`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	fields, err := pgx.CollectRows(rows, pgx.RowTo[string])
-	if err != nil || len(fields) < 27 {
-		t.Fatalf("got fields %v, error %v", fields, err)
-	}
-	for _, field := range fields {
+	for _, field := range allPreferenceFields(t) {
 		t.Run(field, func(t *testing.T) {
 			preference, known := liked[field]
 			if !known {

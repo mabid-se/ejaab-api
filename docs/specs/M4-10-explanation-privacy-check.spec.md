@@ -1,6 +1,6 @@
 # M4-10: Explanation privacy check
 
-Status: approved
+Status: implemented
 
 Built together with M4-09.
 
@@ -55,5 +55,21 @@ Nothing.
 | AC-1, AC-2, AC-4, AC-5, AC-7, AC-8 | The function alone | `internal/matching` |
 | Every field hidden, one by one | One test: the text must not change when the hidden answer changes | `internal/matching` |
 | AC-3, AC-6 | HTTP, in M4-12 | `internal/matching` |
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-2 | "Prefer not to say" gave a broken sentence | pass |
+| Every field hidden, one by one | City, education, field of study, profession and languages were still named | pass |
+| Relocation while the residence is hidden | It said where the two live | pass |
+| AC-1, AC-4, AC-5, AC-7, AC-8 | An empty function failed them. They passed with the first version, which already used only what the viewer may see | pass |
+| AC-3, AC-6 | Over HTTP in M4-12 | not tested yet |
+
+Decided while building:
+
+- "Prefer not to say" is left out like no answer.
+- Relocation is left out when the residence is hidden, because the sentence also says something about where that person lives.
+- `explain` gets a `person` from `listPeople`, so hidden answers are already empty. M4-12 must not give it anything else.
 
 Decided by the owner on 2026-12-30: Hidden answers are used for matching, but an explanation never mentions them.

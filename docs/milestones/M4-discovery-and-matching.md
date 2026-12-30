@@ -27,8 +27,8 @@
 
 **3. Explanations**
 
-- M4-09 Match explanations: Sentence templates and explanation builder. [F4.3: DEC-009, DEC-102]
-- M4-10 Explanation privacy check: Privacy check: no hidden fields or Mandatory preferences revealed (FR-AI-032). [F4.3: DEC-009, DEC-102]
+- M4-09 ✅ Match explanations: Sentence templates and explanation builder. [F4.3: DEC-009, DEC-102]
+- M4-10 ✅ Explanation privacy check: Privacy check: no hidden fields or Mandatory preferences revealed (FR-AI-032). [F4.3: DEC-009, DEC-102]
 
 **4. Recommendations**
 

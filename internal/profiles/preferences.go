@@ -323,7 +323,7 @@ func checkPreference(name, gender string, input preferenceInput) error {
 		return valuesProblem
 	}
 	for _, value := range input.Values {
-		if field.countries && !countries[value] {
+		if field.countries && !IsCountry(value) {
 			return valuesProblem
 		}
 		// "Prefer not to say" is an answer about yourself, never a wish (DEC-070).

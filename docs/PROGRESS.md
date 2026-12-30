@@ -66,6 +66,7 @@ Update this file at the end of every slice.
 - **M4-05:** Mutual Mandatory check. One function says whether two people pass each other's Mandatory preferences, and if not, whose preference and which field. Only a Conflict fails, and no answer is a Conflict. The recommendations (M4-11 and M4-12) are the first to use it, so there is nothing to try yet.
 - **M4-07:** Match score and minimum. One function gives the share of the viewer's Preferred items that match, where "Worth discussing" counts half, and says if it reaches a minimum. The score is never shown, stored or logged. Admins can change the minimum, `min_match_score`, 40 at first (0 to 100). M4-11 is the first to use both. Not yet tried on `ejaab-dev`.
 - **M4-08:** Effect of a Mandatory preference. Before a user makes a preference Mandatory, the app can ask how many profiles it hides: `few`, `some`, `most`, or `unknown` with fewer than 20 people to compare. It also says when Preferred is better, because fewer than 10 would remain. It never gives a number and saves nothing. Not yet tried on `ejaab-dev`.
+- **M4-09 and M4-10:** Match explanations. One function says in ready sentences what fits, what is worth discussing and what differs, and ends with one friendly sentence. It never mentions a hidden or missing answer, a score, or the other person's Mandatory preferences. M4-12 is the first to show it, so there is nothing to try in the app yet.
 
 ## Next
 
@@ -81,7 +82,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 6. M4-05 ✅ Mutual Mandatory check
 7. M4-07 ✅ Match score and minimum
 8. M4-08 ✅ Mandatory effect preview
-9. M4-09 Match explanations, with M4-10 Explanation privacy check
+9. M4-09 ✅ Match explanations, with M4-10 ✅ Explanation privacy check
 10. M4-11 Daily recommendation job
 11. M4-12 Recommendations and "Not interested"
 12. M4-13 Close matches
@@ -95,7 +96,7 @@ Each slice adds its steps here.
 
 1. Every slice: run `goose up` once, after the last slice.
 2. M4-03: upload the old test photos again. They have no blurred copy, so others don't see them while blur is on.
-3. M4-09: read all the sentences of the explanations.
+3. M4-09: read all the sentences of the explanations: run `go test -v -run TestEverySentence ./internal/matching`. To change one, tell the agent the new words.
 
 ## M3 and the postponed slices
 

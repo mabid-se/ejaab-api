@@ -1,6 +1,6 @@
 # M4-09: Match explanations
 
-Status: approved
+Status: implemented
 
 Built together with M4-10.
 
@@ -63,3 +63,17 @@ Nothing. Never log an explanation.
 | AC-1 to AC-8 | The function alone, a table of pairs | `internal/matching` |
 | Every field has a sentence for each result that it can have | One test that goes through all of them | `internal/matching` |
 | The words | Owner reads all sentences | By hand |
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-5, AC-8 | An empty function: no points and no summary | pass |
+| Every field has a sentence, with AC-6 and AC-7 | No points for any field | pass |
+
+Decided while building:
+
+- The function is `explain`, and all sentences are in `sentences.go`. M4-12 and M4-13 must give it the names of the other person's options, of the options above them, and of the options that the viewer prefers.
+- "Rather than ..." names at most 3 countries or cities. With more it says "which is different from what you prefer".
+- The height is not named, because users choose between cm and feet (DEC-094).
+- The API now has the English name of each country, in `internal/profiles/countries.go`.
