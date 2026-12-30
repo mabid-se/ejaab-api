@@ -64,6 +64,7 @@ Update this file at the end of every slice.
 - **M4-04:** Opening a profile, and "Selected users". A verified user opens the profile of someone else and gets only the answers and photos that this person allows. A hidden answer looks like an empty one, and everybody who is not available gives the same answer. A candidate can choose the new level "Selected users" for each answer, photo and the album, and keeps one list of at most 100 people for it. Not yet tried on `ejaab-dev`.
 - **M4-06:** Compatibility rules. One function compares a preference with another person and says Compatible, Worth discussing or Conflict, for all 27 fields. No answer is a Conflict. M4-05 uses it, so there is nothing to try yet.
 - **M4-05:** Mutual Mandatory check. One function says whether two people pass each other's Mandatory preferences, and if not, whose preference and which field. Only a Conflict fails, and no answer is a Conflict. The recommendations (M4-11 and M4-12) are the first to use it, so there is nothing to try yet.
+- **M4-07:** Match score and minimum. One function gives the share of the viewer's Preferred items that match, where "Worth discussing" counts half, and says if it reaches a minimum. The score is never shown, stored or logged. Admins can change the minimum, `min_match_score`, 40 at first (0 to 100). M4-11 is the first to use both. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -77,7 +78,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 4. M4-04 ✅ Profile view visibility, with "Selected users"
 5. M4-06 ✅ Compatibility rules
 6. M4-05 ✅ Mutual Mandatory check
-7. M4-07 Match score and minimum
+7. M4-07 ✅ Match score and minimum
 8. M4-08 Mandatory effect preview
 9. M4-09 Match explanations, with M4-10 Explanation privacy check
 10. M4-11 Daily recommendation job
@@ -239,6 +240,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 35. M4-01: with two verified and approved women, search as a verified man: both must show, the newest first. Filter on the city of one: only she must show. Let her set "residence" to "Only me" and search again: with the filter she must be gone, without it her card must have no country and city. Log in as a Wali and search: it must be refused.
 36. M4-03: upload a new photo for one of the women of step 35 and turn on "Blur until I accept". Search as the verified man: her photo must be blurred. Turn blur off and search again: it must be clear. Then search as a man who is not verified: the cards must show only age, city and profession, and a filter on sect must be refused.
 37. M4-04: as the verified man of step 35, open the profile of one of the women: her answers must show, but not her movement, madhhab, existing children, date of birth or phone number. Let her set "smoking" to "Selected users" and select him: he must see it, and another verified man must not. Let her remove him: it must be empty the next time he opens her profile. Log in as her representative and open the list of selected users: it must be refused.
+38. M4-07: in `ejaab-admin`, open the settings and change `min_match_score` from 40 to 60: the audit log must show it. Try 101: it must be refused. Then set it back to 40.
 
 **Before the API goes live:**
 

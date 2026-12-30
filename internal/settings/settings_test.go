@@ -98,9 +98,10 @@ func TestABrokenLimitIsAnError(t *testing.T) {
 	for key, read := range map[string]func(context.Context, db.DBTX) (int, error){
 		"max_mandatory_preferences": MaxMandatoryPreferences, "max_photos": MaxPhotos,
 		"consent_reminder_days": ConsentReminderDays, "document_reminder_days": DocumentReminderDays,
+		"min_match_score": MinMatchScore,
 	} {
 		for _, change := range []string{
-			"UPDATE settings SET value = '0' WHERE key = $1",
+			"UPDATE settings SET value = '-1' WHERE key = $1",
 			"DELETE FROM settings WHERE key = $1",
 		} {
 			if _, err := pool.Exec(t.Context(), change, key); err != nil {
@@ -111,4 +112,21 @@ func TestABrokenLimitIsAnError(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestTheMinimumMatchScoreIsReadEachTime(t *testing.T) {
+	pool := testdb.New(t)
+	expect := func(want int) {
+		t.Helper()
+		if got, err := MinMatchScore(t.Context(), pool); err != nil || got != want {
+			t.Errorf("expected %d, got %d, %v", want, got, err)
+		}
+	}
+	expect(40)
+
+	if _, err := pool.Exec(t.Context(), "UPDATE settings SET value = '60' WHERE key = 'min_match_score'"); err != nil {
+		t.Fatal(err)
+	}
+
+	expect(60)
 }

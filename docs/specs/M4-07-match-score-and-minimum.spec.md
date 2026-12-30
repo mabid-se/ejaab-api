@@ -1,6 +1,6 @@
 # M4-07: Match score and minimum
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -54,3 +54,14 @@ Never log a score.
 | AC-1 to AC-5 | The function alone, a table of examples | `internal/matching` |
 | AC-6, AC-7 | HTTP with the local database | `internal/admin` |
 | Real use | Owner, from `ejaab-admin` | By hand |
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-3, AC-5 | An empty function: everyone reached every minimum | pass |
+| AC-4 | Passed at once: the empty function accepts everyone | pass |
+| AC-6 | The setting did not exist: `404` | pass |
+| AC-7 | With the migration but no check: `200` for `-1`, `101` and empty text | pass |
+
+Decided while building: `scoreFor` gives the score as a fraction, and `reaches` compares it with the minimum. `settings.MinMatchScore` reads the minimum from the database each time. M4-11 is the first to use them, so "the next set of recommendations" (AC-6) is tested there; here the test is that a changed value is read at once.

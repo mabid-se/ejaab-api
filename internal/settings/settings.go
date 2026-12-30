@@ -20,6 +20,9 @@ var oneToTwenty = regexp.MustCompile(`^([1-9]|1[0-9]|20)$`)
 // oneToNinety matches a whole number from 1 to 90.
 var oneToNinety = regexp.MustCompile(`^([1-9]|[1-8][0-9]|90)$`)
 
+// zeroToHundred matches a whole number from 0 to 100.
+var zeroToHundred = regexp.MustCompile(`^(0|[1-9][0-9]?|100)$`)
+
 // Problem says what is wrong with a new value, or "" if it can be saved. Every
 // new setting needs its check here.
 func Problem(key, value string) string {
@@ -31,6 +34,9 @@ func Problem(key, value string) string {
 	}
 	if (key == "consent_reminder_days" || key == "document_reminder_days") && !oneToNinety.MatchString(value) {
 		return "Please enter a whole number from 1 to 90."
+	}
+	if key == "min_match_score" && !zeroToHundred.MatchString(value) {
+		return "Please enter a whole number from 0 to 100."
 	}
 	return ""
 }
@@ -76,6 +82,12 @@ func ConsentReminderDays(ctx context.Context, database db.DBTX) (int, error) {
 // reminded (DEC-196).
 func DocumentReminderDays(ctx context.Context, database db.DBTX) (int, error) {
 	return readNumber(ctx, database, "document_reminder_days", oneToNinety)
+}
+
+// MinMatchScore returns the lowest match score that may be recommended, as a percentage
+// (DEC-121).
+func MinMatchScore(ctx context.Context, database db.DBTX) (int, error) {
+	return readNumber(ctx, database, "min_match_score", zeroToHundred)
 }
 
 // readNumber reads a setting that holds a whole number. allowed says which ones.
