@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countNotInterested = `-- name: CountNotInterested :one
+SELECT count(*)
+FROM relationship_events AS events
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = events.candidate_id AND viewable.candidate_id = events.other_candidate_id
+WHERE events.candidate_id = $1 AND events.kind = 'not_interested' AND events.undone_at IS NULL
+`
+
+func (q *Queries) CountNotInterested(ctx context.Context, candidateID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countNotInterested, candidateID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countOtherSelectedUsers = `-- name: CountOtherSelectedUsers :one
 SELECT count(*) FROM selected_users WHERE candidate_id = $1 AND selected_id <> $2
 `
@@ -47,13 +62,14 @@ func (q *Queries) IsViewable(ctx context.Context, arg IsViewableParams) (bool, e
 const listDiscoverable = `-- name: ListDiscoverable :many
 SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility
 FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
+WHERE $1::uuid[] IS NULL OR candidates.id = ANY($1::uuid[])
 ORDER BY candidates.created_at DESC, candidates.id
 `
 
 // All answers of everyone who can be found, the newest profile first. The ID decides between
-// profiles of the same moment.
-func (q *Queries) ListDiscoverable(ctx context.Context) ([]Candidate, error) {
-	rows, err := q.db.Query(ctx, listDiscoverable)
+// profiles of the same moment. With IDs, only those people; NULL means everyone.
+func (q *Queries) ListDiscoverable(ctx context.Context, ids []pgtype.UUID) ([]Candidate, error) {
+	rows, err := q.db.Query(ctx, listDiscoverable, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -144,6 +160,82 @@ func (q *Queries) ListExcluded(ctx context.Context, viewerID pgtype.UUID) ([]pgt
 			return nil, err
 		}
 		items = append(items, candidate_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listNotInterested = `-- name: ListNotInterested :many
+SELECT events.other_candidate_id, events.created_at,
+    concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative
+FROM relationship_events AS events
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = events.candidate_id AND viewable.candidate_id = events.other_candidate_id
+LEFT JOIN representatives ON representatives.account_id = events.account_id
+WHERE events.candidate_id = $1::uuid AND events.kind = 'not_interested' AND events.undone_at IS NULL
+ORDER BY events.created_at DESC, events.id
+LIMIT $2::bigint OFFSET $3::bigint
+`
+
+type ListNotInterestedParams struct {
+	CandidateID pgtype.UUID
+	PageSize    int64
+	Skip        int64
+}
+
+type ListNotInterestedRow struct {
+	OtherCandidateID pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+	Representative   string
+}
+
+// One page of the people whom this candidate marked, the newest first. Whoever is not
+// available now is left out. The name is empty when the candidate did it: whoever is not a
+// representative is the candidate. concat_ws leaves out an empty surname.
+func (q *Queries) ListNotInterested(ctx context.Context, arg ListNotInterestedParams) ([]ListNotInterestedRow, error) {
+	rows, err := q.db.Query(ctx, listNotInterested, arg.CandidateID, arg.PageSize, arg.Skip)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListNotInterestedRow
+	for rows.Next() {
+		var i ListNotInterestedRow
+		if err := rows.Scan(&i.OtherCandidateID, &i.CreatedAt, &i.Representative); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOptionNames = `-- name: ListOptionNames :many
+SELECT id, name FROM options WHERE id = ANY($1::uuid[])
+`
+
+type ListOptionNamesRow struct {
+	ID   pgtype.UUID
+	Name string
+}
+
+func (q *Queries) ListOptionNames(ctx context.Context, ids []pgtype.UUID) ([]ListOptionNamesRow, error) {
+	rows, err := q.db.Query(ctx, listOptionNames, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOptionNamesRow
+	for rows.Next() {
+		var i ListOptionNamesRow
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -425,7 +517,7 @@ func (q *Queries) ListPhotosOf(ctx context.Context, ids []pgtype.UUID) ([]ListPh
 }
 
 const listPreferencesOf = `-- name: ListPreferencesOf :many
-SELECT candidate_id, field, level, accepted_values, minimum, maximum FROM preferences WHERE candidate_id = ANY($1::uuid[])
+SELECT candidate_id, field, level, accepted_values, minimum, maximum FROM preferences WHERE candidate_id = ANY($1::uuid[]) ORDER BY candidate_id, field
 `
 
 func (q *Queries) ListPreferencesOf(ctx context.Context, ids []pgtype.UUID) ([]Preference, error) {
@@ -516,6 +608,64 @@ func (q *Queries) ListSelectedUsers(ctx context.Context, arg ListSelectedUsersPa
 	var i ListSelectedUsersRow
 	err := row.Scan(&i.Total, &i.Ids)
 	return i, err
+}
+
+const listSet = `-- name: ListSet :many
+SELECT candidate_id FROM recommendations WHERE viewer_id = $1 AND shown_on = $2 ORDER BY place
+`
+
+type ListSetParams struct {
+	ViewerID pgtype.UUID
+	ShownOn  pgtype.Date
+}
+
+// The set of one day, the first card first.
+func (q *Queries) ListSet(ctx context.Context, arg ListSetParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listSet, arg.ViewerID, arg.ShownOn)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var candidate_id pgtype.UUID
+		if err := rows.Scan(&candidate_id); err != nil {
+			return nil, err
+		}
+		items = append(items, candidate_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const lockViewer = `-- name: LockViewer :exec
+SELECT 1 FROM candidates WHERE id = $1 FOR NO KEY UPDATE
+`
+
+// Makes any other request or job that makes a set for this candidate wait until this
+// transaction ends. NO KEY lets others still save rows that point to the candidate.
+func (q *Queries) LockViewer(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockViewer, id)
+	return err
+}
+
+const markNotInterested = `-- name: MarkNotInterested :exec
+INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id) VALUES ($1, $2, 'not_interested', $3)
+ON CONFLICT (candidate_id, other_candidate_id, kind) WHERE undone_at IS NULL DO NOTHING
+`
+
+type MarkNotInterestedParams struct {
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	AccountID        pgtype.UUID
+}
+
+// Whoever is marked already keeps that mark, with who made it.
+func (q *Queries) MarkNotInterested(ctx context.Context, arg MarkNotInterestedParams) error {
+	_, err := q.db.Exec(ctx, markNotInterested, arg.CandidateID, arg.OtherCandidateID, arg.AccountID)
+	return err
 }
 
 const saveRecommendations = `-- name: SaveRecommendations :exec
@@ -674,6 +824,21 @@ type SelectUserParams struct {
 // Someone who is already on the list keeps their place.
 func (q *Queries) SelectUser(ctx context.Context, arg SelectUserParams) error {
 	_, err := q.db.Exec(ctx, selectUser, arg.CandidateID, arg.SelectedID)
+	return err
+}
+
+const undoNotInterested = `-- name: UndoNotInterested :exec
+UPDATE relationship_events SET undone_at = now()
+WHERE candidate_id = $1 AND other_candidate_id = $2 AND kind = 'not_interested' AND undone_at IS NULL
+`
+
+type UndoNotInterestedParams struct {
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+}
+
+func (q *Queries) UndoNotInterested(ctx context.Context, arg UndoNotInterestedParams) error {
+	_, err := q.db.Exec(ctx, undoNotInterested, arg.CandidateID, arg.OtherCandidateID)
 	return err
 }
 

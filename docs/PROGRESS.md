@@ -68,6 +68,7 @@ Update this file at the end of every slice.
 - **M4-08:** Effect of a Mandatory preference. Before a user makes a preference Mandatory, the app can ask how many profiles it hides: `few`, `some`, `most`, or `unknown` with fewer than 20 people to compare. It also says when Preferred is better, because fewer than 10 would remain. It never gives a number and saves nothing. Not yet tried on `ejaab-dev`.
 - **M4-09 and M4-10:** Match explanations. One function says in ready sentences what fits, what is worth discussing and what differs, and ends with one friendly sentence. It never mentions a hidden or missing answer, a score, or the other person's Mandatory preferences. M4-12 is the first to show it, so there is nothing to try in the app yet.
 - **M4-11:** Daily recommendations. Every night at 03:00 in Pakistan, everyone who can be found gets up to 10 people who fit them. Both pass each other's Mandatory preferences, and the score reaches the minimum. People they were never shown come first, then those shown longest ago. Admins can change the number, `daily_recommendations` (1 to 20). M4-12 is the first to show the sets. Not yet tried on `ejaab-dev`.
+- **M4-12:** Recommendations and "Not interested". A verified user opens the set of today, each card with its explanation. If there is no set yet, it is made at that moment. Whoever no longer fits or is no longer available is gone at once. The candidate, or a representative who may shortlist, marks someone as "Not interested". That person leaves the search and the recommendations, is not told, and comes back when it is undone. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -85,7 +86,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 8. M4-08 ✅ Mandatory effect preview
 9. M4-09 ✅ Match explanations, with M4-10 ✅ Explanation privacy check
 10. M4-11 ✅ Daily recommendation job
-11. M4-12 Recommendations and "Not interested"
+11. M4-12 ✅ Recommendations and "Not interested"
 12. M4-13 Close matches
 13. M4-14 Shortlist
 
@@ -246,6 +247,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 38. M4-07: in `ejaab-admin`, open the settings and change `min_match_score` from 40 to 60: the audit log must show it. Try 101: it must be refused. Then set it back to 40.
 39. M4-08: in `ejaab-mobile`, start to make a preference Mandatory. With fewer than 20 test profiles of the other gender, no sentence about the effect must show, and the preference can still be saved.
 40. M4-11: in `ejaab-admin`, open the settings and change `daily_recommendations` from 10 to 5: the audit log must show it. Try 21: it must be refused. Then set it back to 10. Start the server once, and start it again the next day: the log must show "recommendations made" and "job done", without any names.
+41. M4-12: in `ejaab-mobile`, open the recommendations as the verified man of step 35: the women who fit must show, each with sentences and without a score. Mark one as "Not interested": she must be gone there and in the search. Undo it in the "Not interested" list: she must be back. Mark her as his representative who may shortlist: the list must show the name of the representative.
 
 **Before the API goes live:**
 
@@ -254,13 +256,13 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
-- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes
+- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`
 - M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
 - M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`. Virtualization is still off in the computer's BIOS (checked 2026-12-30)
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has
 - M7-10: whatever deletes a photo file must also delete its blurred copy, `<photo ID>-blurred` (M4-03)
-- Later: the job of M4-11 takes about 9 seconds for 2,000 people (measured on the owner's computer, 2026-12-31), and 4 times as long for twice as many. A job may take 4 minutes, so look for a better way before there are about 8,000 people. The log shows the duration
+- Later: the job of M4-11 takes about 9 seconds for 2,000 people (measured on the owner's computer, 2026-12-31), and 4 times as long for twice as many. A job may take 4 minutes, so look for a better way before there are about 8,000 people. The log shows the duration. Also, whoever fits nobody makes the server read everyone each time they open the recommendations (M4-12)
 - Before real users: deleted accounts, and drafts that the candidate refused, are now kept 1 year, with their ID images (owner, 2026-12-27; it was 3 months). Ask the lawyer to check this together with OQ-007
 - Before real users: the lawyer's answer about consent for religious data (OQ-012), because M2-05 is built without a consent step
 - Before real users: ask the lawyer to check the consent text of M2-19 too, together with OQ-012

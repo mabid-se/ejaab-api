@@ -32,6 +32,7 @@ const (
 type app struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
+	now     time.Time // the clock of the recommendations
 }
 
 func newApp(t *testing.T) *app {
@@ -44,6 +45,7 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	t.Helper()
 	pool := testdb.New(t)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
+	a := &app{pool: pool, now: firstNight}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+searchURL, login.ForUser(Search(pool, photos)))
 	mux.HandleFunc("GET /api/v1/candidates/{id}", login.ForUser(OpenProfile(pool, photos)))
@@ -51,7 +53,12 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	mux.HandleFunc("GET "+selectedURL, login.ForUser(ListSelectedUsers(pool, photos)))
 	mux.HandleFunc("PUT "+selectedURL+"/{id}", login.ForUser(SelectUser(pool)))
 	mux.HandleFunc("DELETE "+selectedURL+"/{id}", login.ForUser(UnselectUser(pool)))
-	return &app{handler: httpx.Wrap(mux), pool: pool}
+	mux.HandleFunc("GET "+recommendationsURL, login.ForUser(ListRecommendations(pool, photos, func() time.Time { return a.now })))
+	mux.HandleFunc("GET "+notInterestedURL, login.ForUser(ListNotInterested(pool, photos)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/not-interested", login.ForUser(MarkNotInterested(pool)))
+	mux.HandleFunc("DELETE /api/v1/candidates/{id}/not-interested", login.ForUser(UndoNotInterested(pool)))
+	a.handler = httpx.Wrap(mux)
+	return a
 }
 
 // query runs SQL that returns one text.

@@ -120,17 +120,30 @@ WHERE candidates.id = ANY(@ids::uuid[]);
 
 -- name: ListDiscoverable :many
 -- All answers of everyone who can be found, the newest profile first. The ID decides between
--- profiles of the same moment.
+-- profiles of the same moment. With IDs, only those people; NULL means everyone.
 SELECT candidates.*
 FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
+WHERE sqlc.narg(ids)::uuid[] IS NULL OR candidates.id = ANY(sqlc.narg(ids)::uuid[])
 ORDER BY candidates.created_at DESC, candidates.id;
 
 -- name: ListPreferencesOf :many
-SELECT * FROM preferences WHERE candidate_id = ANY(@ids::uuid[]);
+SELECT * FROM preferences WHERE candidate_id = ANY(@ids::uuid[]) ORDER BY candidate_id, field;
 
 -- name: ListExcluded :many
 -- Everyone whom this candidate can't find.
 SELECT DISTINCT candidate_id FROM exclusions WHERE viewer_id = @viewer_id::uuid;
+
+-- name: LockViewer :exec
+-- Makes any other request or job that makes a set for this candidate wait until this
+-- transaction ends. NO KEY lets others still save rows that point to the candidate.
+SELECT 1 FROM candidates WHERE id = $1 FOR NO KEY UPDATE;
+
+-- name: ListSet :many
+-- The set of one day, the first card first.
+SELECT candidate_id FROM recommendations WHERE viewer_id = $1 AND shown_on = $2 ORDER BY place;
+
+-- name: ListOptionNames :many
+SELECT id, name FROM options WHERE id = ANY(@ids::uuid[]);
 
 -- name: ListRecommended :many
 -- Everyone who was ever recommended to this candidate, and the last day.
@@ -143,3 +156,33 @@ INSERT INTO recommendations (viewer_id, candidate_id, shown_on, place)
 SELECT @viewer_id::uuid, chosen.id, @day::date, chosen.place
 FROM unnest(@ids::uuid[]) WITH ORDINALITY AS chosen(id, place) -- the place counts from 1
 ON CONFLICT (viewer_id, candidate_id) DO UPDATE SET shown_on = excluded.shown_on, place = excluded.place;
+
+-- name: MarkNotInterested :exec
+-- Whoever is marked already keeps that mark, with who made it.
+INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id) VALUES ($1, $2, 'not_interested', $3)
+ON CONFLICT (candidate_id, other_candidate_id, kind) WHERE undone_at IS NULL DO NOTHING;
+
+-- name: UndoNotInterested :exec
+UPDATE relationship_events SET undone_at = now()
+WHERE candidate_id = $1 AND other_candidate_id = $2 AND kind = 'not_interested' AND undone_at IS NULL;
+
+-- name: ListNotInterested :many
+-- One page of the people whom this candidate marked, the newest first. Whoever is not
+-- available now is left out. The name is empty when the candidate did it: whoever is not a
+-- representative is the candidate. concat_ws leaves out an empty surname.
+SELECT events.other_candidate_id, events.created_at,
+    concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative
+FROM relationship_events AS events
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = events.candidate_id AND viewable.candidate_id = events.other_candidate_id
+LEFT JOIN representatives ON representatives.account_id = events.account_id
+WHERE events.candidate_id = @candidate_id::uuid AND events.kind = 'not_interested' AND events.undone_at IS NULL
+ORDER BY events.created_at DESC, events.id
+LIMIT @page_size::bigint OFFSET @skip::bigint;
+
+-- name: CountNotInterested :one
+SELECT count(*)
+FROM relationship_events AS events
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = events.candidate_id AND viewable.candidate_id = events.other_candidate_id
+WHERE events.candidate_id = $1 AND events.kind = 'not_interested' AND events.undone_at IS NULL;

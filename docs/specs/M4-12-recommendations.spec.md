@@ -1,6 +1,6 @@
 # M4-12: Recommendations and "Not interested"
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -68,3 +68,18 @@ Log the cause of a `500`. Never log who marked whom.
 | Real use | Owner, from `ejaab-mobile` | By hand |
 
 Decided by the owner on 2026-12-30: "Not interested" is for the candidate and for representatives who may shortlist, and the list shows who did it.
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-3, AC-8 | An empty answer instead of the list | pass |
+| AC-4 to AC-7 | `200` instead of `204`, and no list | pass |
+
+Decided while building:
+
+- `profileNotLive` is true whenever the user's own profile can't be found by others: not approved yet, or hidden. Such a user gets no set (M4-11).
+- A set is for one day in Pakistan. Whoever opens the list between midnight and 03:00 gets the new set then, and the job skips them.
+- Opening the list checks the exclusions, the profile and the Mandatory preferences again, but not the minimum score. An empty place is not filled until the next day.
+- Two requests, or a request and the job, wait for each other when they make the same set.
+- If a representative and the candidate both mark someone, the first one stays the one who did it.

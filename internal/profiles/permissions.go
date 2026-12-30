@@ -12,16 +12,17 @@ import (
 )
 
 // Permissions are what a representative may do, in the order in which the apps get
-// them. The database and openapi.yaml have the same list. The ones after Browse
-// are checked in M4, M5 and M6.
+// them. The database and openapi.yaml have the same list. The ones after Shortlist
+// are checked in M5 and M6.
 var Permissions = []string{
-	EditProfile, UploadPhotos, Browse, "shortlist", "send_invitations", "send_messages", "read_conversations",
+	EditProfile, UploadPhotos, Browse, Shortlist, "send_invitations", "send_messages", "read_conversations",
 }
 
 const (
 	EditProfile  = "edit_profile" // also the preferences and the ID document
 	UploadPhotos = "upload_photos"
-	Browse       = "browse" // search and open profiles, and later recommendations
+	Browse       = "browse"    // search, open profiles and read the lists of people
+	Shortlist    = "shortlist" // also mark people as "Not interested"
 
 	// OnlyCandidate is for what no representative may ever do. It is not in
 	// Permissions, so nobody can get it.

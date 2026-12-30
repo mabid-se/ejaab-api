@@ -8,6 +8,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -22,25 +23,14 @@ import (
 // Never log who was recommended to whom.
 func RecommendDaily(pool *pgxpool.Pool, now func() time.Time) func(ctx context.Context) error {
 	return func(ctx context.Context) error {
-		day := dayInPakistan(now())
-		queries := db.New(pool)
-		limit, err := settings.DailyRecommendations(ctx, pool)
+		maker, err := newSetMaker(ctx, pool, dayInPakistan(now()))
 		if err != nil {
 			return err
 		}
-		minimum, err := settings.MinMatchScore(ctx, pool)
-		if err != nil {
-			return err
-		}
-		people, err := listDiscoverable(ctx, queries)
-		if err != nil {
-			return err
-		}
-
 		made, empty, failed := 0, 0, 0
 		var lastErr error
-		for _, viewer := range people {
-			size, isNew, err := makeSet(ctx, queries, viewer, people, minimum, limit, day)
+		for _, viewer := range maker.people {
+			size, isNew, err := maker.makeSet(ctx, viewer)
 			if ctx.Err() != nil {
 				// The time is over, or the server stops, so the others would fail too.
 				return fmt.Errorf("stopped after %d sets: %w", made, ctx.Err())
@@ -69,29 +59,59 @@ func dayInPakistan(now time.Time) time.Time {
 	return now.UTC().Add(5 * time.Hour).Truncate(24 * time.Hour)
 }
 
+// setMaker has all that is needed to make the sets of one day.
+type setMaker struct {
+	pool           *pgxpool.Pool
+	people         []matchable // everyone who can be found, the newest profile first
+	minimum, limit int
+	day            time.Time
+}
+
+func newSetMaker(ctx context.Context, pool *pgxpool.Pool, day time.Time) (setMaker, error) {
+	maker := setMaker{pool: pool, day: day}
+	var err error
+	if maker.limit, err = settings.DailyRecommendations(ctx, pool); err != nil {
+		return maker, err
+	}
+	if maker.minimum, err = settings.MinMatchScore(ctx, pool); err != nil {
+		return maker, err
+	}
+	maker.people, err = listDiscoverable(ctx, db.New(pool), nil)
+	return maker, err
+}
+
 // makeSet saves the viewer's set for this day, unless they already have one. An empty set
-// has no rows, so it is tried again when the job runs again on the same day.
-func makeSet(ctx context.Context, queries *db.Queries, viewer matchable, people []matchable, minimum, limit int, day time.Time) (size int, isNew bool, err error) {
-	history, err := queries.ListRecommended(ctx, viewer.ID)
-	if err != nil {
-		return 0, false, err
-	}
-	lastShown := map[pgtype.UUID]time.Time{}
-	for _, row := range history {
-		if row.ShownOn.Time.Equal(day) {
-			return 0, false, nil
+// has no rows, so it is tried again when it is needed again on the same day.
+func (m setMaker) makeSet(ctx context.Context, viewer matchable) (size int, isNew bool, err error) {
+	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		queries := db.New(tx)
+		// The job and a request can make the same set at the same moment. The second one
+		// waits here, and then finds the set of the first.
+		if err := queries.LockViewer(ctx, viewer.ID); err != nil {
+			return err
 		}
-		lastShown[row.CandidateID] = row.ShownOn.Time
-	}
-	excluded, err := queries.ListExcluded(ctx, viewer.ID)
-	if err != nil {
-		return 0, false, err
-	}
-	ids := chooseSet(viewer, people, excluded, lastShown, minimum, limit, day)
-	err = queries.SaveRecommendations(ctx, db.SaveRecommendationsParams{
-		ViewerID: viewer.ID, Day: pgtype.Date{Time: day, Valid: true}, Ids: ids,
+		history, err := queries.ListRecommended(ctx, viewer.ID)
+		if err != nil {
+			return err
+		}
+		lastShown := map[pgtype.UUID]time.Time{}
+		for _, row := range history {
+			if row.ShownOn.Time.Equal(m.day) {
+				return nil
+			}
+			lastShown[row.CandidateID] = row.ShownOn.Time
+		}
+		excluded, err := queries.ListExcluded(ctx, viewer.ID)
+		if err != nil {
+			return err
+		}
+		ids := chooseSet(viewer, m.people, excluded, lastShown, m.minimum, m.limit, m.day)
+		size, isNew = len(ids), true
+		return queries.SaveRecommendations(ctx, db.SaveRecommendationsParams{
+			ViewerID: viewer.ID, Day: pgtype.Date{Time: m.day, Valid: true}, Ids: ids,
+		})
 	})
-	return len(ids), true, err
+	return size, isNew, err
 }
 
 // chooseSet returns the best people for the viewer, the first card first. Whoever was never
@@ -126,9 +146,9 @@ func chooseSet(viewer matchable, people []matchable, excluded []pgtype.UUID, las
 }
 
 // listDiscoverable reads everyone who can be found, the newest profile first, with their
-// answers and preferences.
-func listDiscoverable(ctx context.Context, queries *db.Queries) ([]matchable, error) {
-	candidates, err := queries.ListDiscoverable(ctx)
+// answers and preferences. With ids, it reads only those people. nil means everyone.
+func listDiscoverable(ctx context.Context, queries *db.Queries, ids []pgtype.UUID) ([]matchable, error) {
+	candidates, err := queries.ListDiscoverable(ctx, ids)
 	if err != nil {
 		return nil, err
 	}

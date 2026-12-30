@@ -38,10 +38,16 @@ func readCards(ctx context.Context, queries *db.Queries, bucket storage.Bucket, 
 	if err != nil {
 		return nil, err
 	}
+	return cardsOf(ctx, bucket, people)
+}
+
+// cardsOf makes one card for each person, in the same order.
+func cardsOf(ctx context.Context, bucket storage.Bucket, people []person) ([]map[string]any, error) {
 	cards := []map[string]any{}
 	for _, one := range people {
 		var photo any // stays null in the JSON without a photo to show
 		if len(one.photos) > 0 {
+			var err error
 			if photo, err = one.photo(ctx, bucket, one.photos[0]); err != nil {
 				return nil, err
 			}

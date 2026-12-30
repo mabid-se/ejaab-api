@@ -3181,7 +3181,8 @@ paths:
                       $ref: "#/components/schemas/RecommendedCard"
                   profileNotLive:
                     description: >-
-                      True when the list is empty because the user's own profile is not live yet
+                      True when the list is empty because nobody can find the user's own profile: it is
+                      not approved yet, or it is hidden
                     type: boolean
                   meta:
                     $ref: "#/components/schemas/PageMeta"
