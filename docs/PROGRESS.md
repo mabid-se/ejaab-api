@@ -76,7 +76,7 @@ Update this file at the end of every slice.
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M4 is built (2026-12-31).** All 14 slices are on the branch `M4-14-Shortlist`. The owner does the steps below, opens one pull request from that branch, and merges it. After that: M3-06 and M3-07 when Docker is installed, or the specs of the next milestone.
+**M4 is merged (2026-12-31).** Next: the specs of M5, or M3-06 and M3-07 when Docker is installed.
 
 1. M4-01 ✅ Search with filters
 2. M4-02 ✅ Search exclusion rules
@@ -94,9 +94,9 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
 No slice here waits for another project. `ejaab-mobile` waits for M4-01 to M4-04, M4-08 and M4-12 to M4-14. The two new settings (M4-07, M4-11) appear in `ejaab-admin` by themselves.
 
-## Owner steps before merging M4
+## Owner steps of M4
 
-Each slice adds its steps here.
+M4 is merged. Do these if they are not done yet.
 
 1. Every slice: run `goose up` once, now that the last slice is done. It adds four tables (`relationship_events`, `selected_users`, `recommendations`, `shortlist`), two settings and new columns with a default, so no data can be lost.
 2. M4-03: upload the old test photos again. They have no blurred copy, so others don't see them while blur is on.
@@ -271,5 +271,6 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 - Before real users: the lawyer's answer about consent for religious data (OQ-012), because M2-05 is built without a consent step
 - Before real users: ask the lawyer to check the consent text of M2-19 too, together with OQ-012
 - M8: from M2-22 on, a running server asks the database every minute if a job is due, so Neon never goes to sleep. Check that the Neon plan has enough hours for the live server. On your own computer, stop the server when you are not using it
+- M9: the user web app will call the API through its own Next.js server, so without a change all web users share one login limit. The mobile app calls the API directly (DEC-199)
 - M8: if hosting puts another server in front of the API, change how the internet address is read, or all users share one login limit and every event gets a wrong location. The live server also needs the location file (`docs/LOCATION_SETUP.md`), updated from time to time
 - Before real users: Resend keeps its email logs, with email addresses, in the US, but NFR-SEC-034 says EU hosting. Decide whether to accept this (owner, with the lawyer)

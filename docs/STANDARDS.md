@@ -48,7 +48,13 @@ component → tRPC hook → tRPC router on the Next.js server → Go API
 - Login tokens stay in secure cookies and are read only on the Next.js server, never by browser code.
 - Errors are handled once, in `trpc.ts`, not with a try/catch in every procedure.
 
-**`ejaab-mobile`** has no Next.js server, so its hooks call the Go API directly with the generated client. Tokens are kept in `expo-secure-store`.
+**`ejaab-mobile`** has no server of its own, so it calls the Go API directly (DEC-199):
+
+```
+screen → hook in src/hooks → callApi in src/lib/api.ts → Go API
+```
+
+Its types are generated from `openapi.yaml` too. Tokens are kept in `expo-secure-store`.
 
 **Exception:** live chat uses a WebSocket straight to the Go API, because it cannot pass through tRPC routes. How the browser authenticates it is decided in the M12 spec.
 
@@ -86,7 +92,7 @@ All TypeScript repositories use **Bun** only (DEC-172). GitHub Actions repeats e
 
 - [ ] An approved spec exists, and every acceptance criterion has a test.
 - [ ] No relative imports.
-- [ ] Web and admin components reach the API only through tRPC.
+- [ ] Web and admin components reach the API only through tRPC, mobile screens only through hooks.
 - [ ] No business rules outside the Go API.
 - [ ] No simpler solution would meet the spec.
 - [ ] No personal data, tokens or message content in logs.

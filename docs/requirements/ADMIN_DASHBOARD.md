@@ -39,7 +39,7 @@ Web dashboard that manages both mobile apps (DEC-001). Decision references point
 | View audit log (`view_audit_log`) | ✓ | ✓ | — | — | — | — |
 | Manage admin users and roles | ✓ | — | — | — | — | — |
 
-The matrix is the approved starting configuration (DEC-133), based on DEC-103, DEC-104 and DEC-124; Super Admin can adjust permissions. "Approve/reject profiles" includes seeing the selfie (DEC-195).
+The matrix is the approved starting configuration (DEC-133), based on DEC-103, DEC-104 and DEC-124. It is fixed in the API: no screen changes it, and a change takes a new release. "Approve/reject profiles" includes seeing the selfie (DEC-195).
 
 - **FR-ADM-001:** All admin users must use two-step login (DEC-105).
 - **FR-ADM-002:** No admin can log in as a user (DEC-105).

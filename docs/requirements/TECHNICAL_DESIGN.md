@@ -19,6 +19,7 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 | Website and user web app | **Next.js**, TypeScript | DEC-171, DEC-182 |
 | Backend API | **Go**, standard library `net/http` (no web framework) | DEC-137, DEC-142 |
 | Web and admin API calls | **tRPC** routes on the Next.js server, which call the Go API | DEC-190 |
+| Mobile API calls | Straight to the Go API, no server in between | DEC-199 |
 | API contract | **OpenAPI** (`openapi.yaml`), spec-first | DEC-144 |
 | Database | **PostgreSQL** on **Neon** (EU region) | DEC-141, DEC-146 |
 | Database access | **sqlc** + **pgx** (plain SQL → typed Go code) | DEC-143 |
@@ -53,7 +54,7 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
         (Postgres)     R2           WhatsApp Business
 ```
 
-- The **Go API** is the only thing that talks to the database, storage and outside services. The mobile app calls it directly; the web and admin apps call it through their own Next.js server (tRPC routes, DEC-190).
+- The **Go API** is the only thing that talks to the database, storage and outside services. The mobile app calls it directly (DEC-199); the web and admin apps call it through their own Next.js server (tRPC routes, DEC-190).
 - The **typed TypeScript client** used by both apps is generated from `openapi.yaml`, so the apps and the API always agree.
 
 ## 3. Repositories (DEC-171)
@@ -125,7 +126,7 @@ Plain-language list of the main tables. Exact columns are written as SQL migrati
 | `conversations` / `messages` | Chats and messages, edit history, archive flags | DEC-074, DEC-075 |
 | `chat_images` | Chat images, moderation result, R2 key | DEC-018 |
 | `wali_access` | Which wali can read which candidate's chats | DEC-036 |
-| `recommendations` | Daily recommendations with explanation text | DEC-100, DEC-102 |
+| `recommendations` | Who was recommended to whom, and when; the explanation is written when the list is opened | DEC-100, DEC-102 |
 | `reports` / `enforcements` / `appeals` | Moderation records | DEC-079 |
 | `audit_log` | Every admin action and sensitive view | DEC-105 |
 | `activity_events` | User activity with approximate location | DEC-119, DEC-126 |
@@ -164,7 +165,7 @@ A profile is **discoverable** only when: account `active` + verification `verifi
 |---|---|
 | Invitation reminders (7 and 30 days) and expiry (90 days) | Hourly |
 | Consent reminder (14 days) | Daily |
-| Daily recommendations | Nightly, by user time zone |
+| Daily recommendations | Nightly at 03:00 in Pakistan; by user time zone when other markets open |
 | Retention clean-up (soft-delete → hard delete; skips legal holds) | Daily |
 | Document expiry check | Daily |
 | Activity log roll-up (after 24 months) | Monthly |
