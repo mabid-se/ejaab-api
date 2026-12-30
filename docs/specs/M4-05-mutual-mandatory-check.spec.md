@@ -1,6 +1,6 @@
 # M4-05: Mutual Mandatory check
 
-Status: approved
+Status: implemented
 
 Built after M4-06.
 
@@ -54,5 +54,15 @@ Nothing. Never log a result.
 | Criterion | Test | Where |
 | --- | --- | --- |
 | AC-1 to AC-9 | The function alone, a table of pairs, each also with the two people swapped | `internal/matching` |
+
+Results (2026-12-30):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-2, AC-4 to AC-7 | An empty function: every pair passed | pass |
+| AC-3, AC-8 | With a first version that failed everything not Compatible: both failed | pass |
+| AC-1, AC-9 | Passed at once: the empty function passes everyone | pass |
+
+Decided while building: the function is `checkMandatory`. It gives the failed fields of each person apart, and `pass` says whether both lists are empty.
 
 Decided by the owner on 2026-12-30: A Mandatory preference about a question that the other person did not answer fails.
