@@ -1,6 +1,6 @@
 # M4-06: Compatibility rules
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -55,5 +55,21 @@ Nothing. Never log an answer or a result.
 | AC-1 | The function alone, every cell of every table | `internal/matching` |
 | AC-2 to AC-9 | The function alone, a table of examples | `internal/matching` |
 | Every preference field of M2-09 has a rule | One test that goes through all of them | `internal/matching` |
+
+Results (2026-12-30):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2 | An empty function: every cell failed | pass |
+| AC-3, AC-4 | The same city gave a Conflict, and the countries were ignored | pass |
+| AC-5, AC-6, AC-9 | Every accepted answer gave a Conflict | pass |
+| AC-7 | Passed at once: "Prefer not to say" can never be an accepted value | pass |
+| AC-8, every field has a rule | Not marked as "not answered". Later, an unanswered "has children" counted as "no" | pass |
+
+Decided while building:
+
+- In the same city, relocation is Compatible even if the other person didn't answer it (AC-3 before AC-8). It is still marked as "not answered".
+- AC-8 also counts for someone who is open to everything: "Open" about children, or "No preference" about a career, is a Conflict with a person who didn't answer.
+- The function is `compare`. It gets the options of a person with the option above each one, so M4-07, M4-08 and M4-11 must load them that way.
 
 Decided by the owner on 2026-12-30: No answer is a Conflict. Hidden answers are used for matching, but never shown.

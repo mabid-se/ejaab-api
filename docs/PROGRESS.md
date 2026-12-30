@@ -62,6 +62,7 @@ Update this file at the end of every slice.
 - **M4-02:** Search exclusion rules. Search leaves out people because of a block, a hide, a rejection, an ended connection or "Not interested", and profiles that are hidden or found their match. Nothing shows that someone is missing. The rule is in one view, `exclusions`, for the rest of M4. The buttons come in M4-12 and M5, so there is nothing to try yet.
 - **M4-03:** Blurred cards. Unverified users can search now, but a card has only the age, city and profession, and they can only filter on age, country, city and profession. A representative gets normal cards only when both are verified. Every new photo gets a tiny blurred copy, and whoever turned blur on shows only that copy. Not yet tried on `ejaab-dev`.
 - **M4-04:** Opening a profile, and "Selected users". A verified user opens the profile of someone else and gets only the answers and photos that this person allows. A hidden answer looks like an empty one, and everybody who is not available gives the same answer. A candidate can choose the new level "Selected users" for each answer, photo and the album, and keeps one list of at most 100 people for it. Not yet tried on `ejaab-dev`.
+- **M4-06:** Compatibility rules. One function compares a preference with another person and says Compatible, Worth discussing or Conflict, for all 27 fields. No answer is a Conflict. M4-05 is the first to use it, so there is nothing to try yet.
 
 ## Next
 
@@ -73,7 +74,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 2. M4-02 ✅ Search exclusion rules
 3. M4-03 ✅ Blurred cards
 4. M4-04 ✅ Profile view visibility, with "Selected users"
-5. M4-06 Compatibility rules
+5. M4-06 ✅ Compatibility rules
 6. M4-05 Mutual Mandatory check
 7. M4-07 Match score and minimum
 8. M4-08 Mandatory effect preview
