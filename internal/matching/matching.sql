@@ -6,6 +6,9 @@ WITH found AS (
     SELECT candidates.id, candidates.created_at
     FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
     WHERE candidates.gender <> @searcher_gender::text
+        AND NOT EXISTS (
+            SELECT 1 FROM exclusions
+            WHERE exclusions.viewer_id = @searcher_id::uuid AND exclusions.candidate_id = candidates.id)
         -- Whoever hides an answer that is filtered on is left out. Every answer that search
         -- offers is visible to verified users until someone chooses another level.
         AND NOT EXISTS (

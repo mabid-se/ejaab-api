@@ -1,6 +1,6 @@
 # M4-02: Search exclusion rules
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -56,3 +56,17 @@ Nothing new. Never log who excluded whom.
 | AC-4 to AC-7 | HTTP with made-up rows | `internal/matching` |
 | Migration | Up, down and up again on a local database | By hand |
 | Real use | With the buttons, in M4-12 and M5 | By hand |
+
+Results (2026-12-30):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-7 | Excluded and hidden people were still found and counted | pass |
+| Migration | Up, down and up again, by the test in `internal/testdb` | pass |
+| Real use | With the buttons, in M4-12 and M5 | not yet run |
+
+Decided while building:
+
+- The view is called `exclusions`. It also gives the kind, because M4-04 must still open a profile that the viewer marked as "Not interested".
+- The same kind between the same two people can count only once at a time. After it is undone, it can happen again.
+- `discoverable` in `GET /api/v1/profile/review` and in the user lookup of the admins is now `false` too for a profile that is `hidden` or `found_match`.

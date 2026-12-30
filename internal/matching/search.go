@@ -39,7 +39,7 @@ func Search(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWrite
 		}
 		page := int64(body.Page)
 		search := db.SearchCandidatesParams{
-			SearcherGender: searcher.Gender, Today: pgtype.Date{Time: time.Now().UTC(), Valid: true},
+			SearcherID: searcher.ID, SearcherGender: searcher.Gender, Today: pgtype.Date{Time: time.Now().UTC(), Valid: true},
 			PageSize: searchPageSize, Skip: (page - 1) * searchPageSize,
 		}
 		used := map[string]bool{}

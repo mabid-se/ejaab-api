@@ -126,6 +126,7 @@ type Candidate struct {
 	ChangesNotifiedAt         pgtype.Timestamptz
 	VerificationStatus        string
 	ApprovalStatus            string
+	ProfileVisibility         string
 }
 
 type CandidateLanguage struct {
@@ -161,6 +162,12 @@ type CurrentDocument struct {
 
 type DiscoverableCandidate struct {
 	ID pgtype.UUID
+}
+
+type Exclusion struct {
+	ViewerID    pgtype.UUID
+	CandidateID pgtype.UUID
+	Kind        string
 }
 
 type FieldVisibility struct {
@@ -310,6 +317,16 @@ type PushToken struct {
 	Token     string
 	SessionID pgtype.UUID
 	CreatedAt pgtype.Timestamptz
+}
+
+type RelationshipEvent struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	Kind             string
+	AccountID        pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+	UndoneAt         pgtype.Timestamptz
 }
 
 type Representative struct {

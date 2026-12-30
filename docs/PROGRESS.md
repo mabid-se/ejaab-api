@@ -59,6 +59,7 @@ Update this file at the end of every slice.
 - **M3-13:** Admin home page. An admin sees how many identity checks, new profiles and edits of live profiles wait, but only for the queues that their role may open. The numbers are the same as in the queues. Not yet tried on `ejaab-dev`.
 - **M3-14:** User lookup. Every admin finds users by part of a name or email, or by a whole ID, and opens their basic information: statuses, age, city, and who manages the profile. There is no ID, photo, text, phone number or date of birth. Deleted accounts are found too. Every opened user is in the audit log, a search is not. Not yet tried on `ejaab-dev`.
 - **M4-01:** Search. A verified user searches people of the other gender with 18 filters and gets pages of 20 cards, the newest profile first. A card shows only what the person lets verified users see, and whoever hides or did not answer a filtered question is not found. A representative needs the permission to browse. Not yet tried on `ejaab-dev`.
+- **M4-02:** Search exclusion rules. Search leaves out people because of a block, a hide, a rejection, an ended connection or "Not interested", and profiles that are hidden or found their match. Nothing shows that someone is missing. The rule is in one view, `exclusions`, for the rest of M4. The buttons come in M4-12 and M5, so there is nothing to try yet.
 
 ## Next
 
@@ -67,7 +68,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 **Now: M4.** The owner approved all 14 specs on 2026-12-30, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M4-Specs`.
 
 1. M4-01 ✅ Search with filters
-2. M4-02 Search exclusion rules
+2. M4-02 ✅ Search exclusion rules
 3. M4-03 Blurred cards
 4. M4-04 Profile view visibility, with "Selected users"
 5. M4-06 Compatibility rules

@@ -80,53 +80,57 @@ WITH found AS (
     SELECT candidates.id, candidates.created_at
     FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
     WHERE candidates.gender <> $1::text
+        AND NOT EXISTS (
+            SELECT 1 FROM exclusions
+            WHERE exclusions.viewer_id = $2::uuid AND exclusions.candidate_id = candidates.id)
         -- Whoever hides an answer that is filtered on is left out. Every answer that search
         -- offers is visible to verified users until someone chooses another level.
         AND NOT EXISTS (
             SELECT 1 FROM field_visibility AS choices WHERE choices.candidate_id = candidates.id
-                AND choices.field = ANY($2::text[]) AND choices.level <> 'verified_users')
-        AND ($3::int IS NULL
-            OR date_part('year', age($4::date::timestamp, candidates.date_of_birth::timestamp)) >= $3::int)
-        AND ($5::int IS NULL
-            OR date_part('year', age($4::date::timestamp, candidates.date_of_birth::timestamp)) <= $5::int)
-        AND ($6::int IS NULL OR candidates.height_cm >= $6::int)
-        AND ($7::int IS NULL OR candidates.height_cm <= $7::int)
-        AND ($8::text[] IS NULL OR candidates.marital_status = ANY($8::text[]))
-        AND ($9::text[] IS NULL OR candidates.sect = ANY($9::text[]))
-        AND ($10::text[] IS NULL OR candidates.practice = ANY($10::text[]))
-        AND ($11::text[] IS NULL OR candidates.prayer = ANY($11::text[]))
-        AND ($12::text[] IS NULL OR candidates.hijab = ANY($12::text[]))
-        AND ($13::text[] IS NULL OR candidates.beard::text = ANY($13::text[]))
-        AND ($14::text[] IS NULL OR candidates.halal_diet = ANY($14::text[]))
-        AND ($15::text[] IS NULL OR candidates.revert::text = ANY($15::text[]))
-        AND ($16::text[] IS NULL OR candidates.smoking = ANY($16::text[]))
-        AND ($17::text[] IS NULL OR candidates.country = ANY($17::text[]))
-        AND ($18::text[] IS NULL OR candidates.nationalities && $18::text[]) -- && means: they share one
+                AND choices.field = ANY($3::text[]) AND choices.level <> 'verified_users')
+        AND ($4::int IS NULL
+            OR date_part('year', age($5::date::timestamp, candidates.date_of_birth::timestamp)) >= $4::int)
+        AND ($6::int IS NULL
+            OR date_part('year', age($5::date::timestamp, candidates.date_of_birth::timestamp)) <= $6::int)
+        AND ($7::int IS NULL OR candidates.height_cm >= $7::int)
+        AND ($8::int IS NULL OR candidates.height_cm <= $8::int)
+        AND ($9::text[] IS NULL OR candidates.marital_status = ANY($9::text[]))
+        AND ($10::text[] IS NULL OR candidates.sect = ANY($10::text[]))
+        AND ($11::text[] IS NULL OR candidates.practice = ANY($11::text[]))
+        AND ($12::text[] IS NULL OR candidates.prayer = ANY($12::text[]))
+        AND ($13::text[] IS NULL OR candidates.hijab = ANY($13::text[]))
+        AND ($14::text[] IS NULL OR candidates.beard::text = ANY($14::text[]))
+        AND ($15::text[] IS NULL OR candidates.halal_diet = ANY($15::text[]))
+        AND ($16::text[] IS NULL OR candidates.revert::text = ANY($16::text[]))
+        AND ($17::text[] IS NULL OR candidates.smoking = ANY($17::text[]))
+        AND ($18::text[] IS NULL OR candidates.country = ANY($18::text[]))
+        AND ($19::text[] IS NULL OR candidates.nationalities && $19::text[]) -- && means: they share one
         -- An option on the first level includes everything under it.
-        AND ($19::text[] IS NULL OR candidates.city_id IN (
-            SELECT options.id FROM options
-            WHERE options.id = ANY($19::text[]::uuid[]) OR options.parent_id = ANY($19::text[]::uuid[])))
-        AND ($20::text[] IS NULL OR candidates.education_level_id IN (
+        AND ($20::text[] IS NULL OR candidates.city_id IN (
             SELECT options.id FROM options
             WHERE options.id = ANY($20::text[]::uuid[]) OR options.parent_id = ANY($20::text[]::uuid[])))
-        AND ($21::text[] IS NULL OR candidates.field_of_study_id IN (
+        AND ($21::text[] IS NULL OR candidates.education_level_id IN (
             SELECT options.id FROM options
             WHERE options.id = ANY($21::text[]::uuid[]) OR options.parent_id = ANY($21::text[]::uuid[])))
-        AND ($22::text[] IS NULL OR candidates.profession_id IN (
+        AND ($22::text[] IS NULL OR candidates.field_of_study_id IN (
             SELECT options.id FROM options
             WHERE options.id = ANY($22::text[]::uuid[]) OR options.parent_id = ANY($22::text[]::uuid[])))
-        AND ($23::text[] IS NULL OR EXISTS (
+        AND ($23::text[] IS NULL OR candidates.profession_id IN (
+            SELECT options.id FROM options
+            WHERE options.id = ANY($23::text[]::uuid[]) OR options.parent_id = ANY($23::text[]::uuid[])))
+        AND ($24::text[] IS NULL OR EXISTS (
             SELECT 1 FROM candidate_languages AS spoken JOIN options ON options.id = spoken.option_id
             WHERE spoken.candidate_id = candidates.id
-                AND (options.id = ANY($23::text[]::uuid[]) OR options.parent_id = ANY($23::text[]::uuid[]))))
+                AND (options.id = ANY($24::text[]::uuid[]) OR options.parent_id = ANY($24::text[]::uuid[]))))
 )
 SELECT (SELECT count(*) FROM found) AS total,
     ARRAY(SELECT found.id FROM found ORDER BY found.created_at DESC, found.id
-        LIMIT $24::bigint OFFSET $25::bigint)::uuid[] AS ids
+        LIMIT $25::bigint OFFSET $26::bigint)::uuid[] AS ids
 `
 
 type SearchCandidatesParams struct {
 	SearcherGender  string
+	SearcherID      pgtype.UUID
 	Filtered        []string
 	MinAge          pgtype.Int4
 	Today           pgtype.Date
@@ -164,6 +168,7 @@ type SearchCandidatesRow struct {
 func (q *Queries) SearchCandidates(ctx context.Context, arg SearchCandidatesParams) (SearchCandidatesRow, error) {
 	row := q.db.QueryRow(ctx, searchCandidates,
 		arg.SearcherGender,
+		arg.SearcherID,
 		arg.Filtered,
 		arg.MinAge,
 		arg.Today,
