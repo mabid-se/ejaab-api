@@ -61,6 +61,7 @@ Update this file at the end of every slice.
 - **M4-01:** Search. A verified user searches people of the other gender with 18 filters and gets pages of 20 cards, the newest profile first. A card shows only what the person lets verified users see, and whoever hides or did not answer a filtered question is not found. A representative needs the permission to browse. Not yet tried on `ejaab-dev`.
 - **M4-02:** Search exclusion rules. Search leaves out people because of a block, a hide, a rejection, an ended connection or "Not interested", and profiles that are hidden or found their match. Nothing shows that someone is missing. The rule is in one view, `exclusions`, for the rest of M4. The buttons come in M4-12 and M5, so there is nothing to try yet.
 - **M4-03:** Blurred cards. Unverified users can search now, but a card has only the age, city and profession, and they can only filter on age, country, city and profession. A representative gets normal cards only when both are verified. Every new photo gets a tiny blurred copy, and whoever turned blur on shows only that copy. Not yet tried on `ejaab-dev`.
+- **M4-04:** Opening a profile, and "Selected users". A verified user opens the profile of someone else and gets only the answers and photos that this person allows. A hidden answer looks like an empty one, and everybody who is not available gives the same answer. A candidate can choose the new level "Selected users" for each answer, photo and the album, and keeps one list of at most 100 people for it. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -71,7 +72,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 1. M4-01 ✅ Search with filters
 2. M4-02 ✅ Search exclusion rules
 3. M4-03 ✅ Blurred cards
-4. M4-04 Profile view visibility, with "Selected users"
+4. M4-04 ✅ Profile view visibility, with "Selected users"
 5. M4-06 Compatibility rules
 6. M4-05 Mutual Mandatory check
 7. M4-07 Match score and minimum
@@ -235,6 +236,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 34. M3-11: with a verified and approved profile, let an officer approve a made-up ID that expires tomorrow (in UTC). Keep the server running: at the next 10:00 (Pakistan time) "Please check your ID document in Ejaab." must arrive, and the app must let you send a new front image. Send nothing: at 10:00 on the day after the last day the same text must arrive once more, the status must be "expired" and the profile hidden. Then send a new front and submit it. In the dashboard it must be marked as `expiry`. After the approval others must find you again, without a new profile review.
 35. M4-01: with two verified and approved women, search as a verified man: both must show, the newest first. Filter on the city of one: only she must show. Let her set "residence" to "Only me" and search again: with the filter she must be gone, without it her card must have no country and city. Log in as a Wali and search: it must be refused.
 36. M4-03: upload a new photo for one of the women of step 35 and turn on "Blur until I accept". Search as the verified man: her photo must be blurred. Turn blur off and search again: it must be clear. Then search as a man who is not verified: the cards must show only age, city and profession, and a filter on sect must be refused.
+37. M4-04: as the verified man of step 35, open the profile of one of the women: her answers must show, but not her movement, madhhab, existing children, date of birth or phone number. Let her set "smoking" to "Selected users" and select him: he must see it, and another verified man must not. Let her remove him: it must be empty the next time he opens her profile. Log in as her representative and open the list of selected users: it must be refused.
 
 **Before the API goes live:**
 

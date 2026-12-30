@@ -11,62 +11,130 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const listCards = `-- name: ListCards :many
-SELECT candidates.id, candidates.first_name, candidates.last_name, candidates.first_name_only,
-    candidates.blur_until_accepted, candidates.date_of_birth, candidates.country, cities.name AS city, professions.name AS profession,
-    ARRAY(SELECT choices.field FROM field_visibility AS choices
-        WHERE choices.candidate_id = candidates.id AND choices.level <> 'verified_users')::text[] AS hidden_fields,
-    (SELECT photos.id FROM photos WHERE photos.candidate_id = candidates.id AND photos.removed_at IS NULL
-        AND candidates.album_visibility = 'verified_users'
-        AND (photos.has_blurred_copy OR NOT candidates.blur_until_accepted)
-        AND coalesce(photos.visibility, 'verified_users') = 'verified_users'
-        ORDER BY photos.position LIMIT 1) AS photo_id
+const countOtherSelectedUsers = `-- name: CountOtherSelectedUsers :one
+SELECT count(*) FROM selected_users WHERE candidate_id = $1 AND selected_id <> $2
+`
+
+type CountOtherSelectedUsersParams struct {
+	CandidateID pgtype.UUID
+	SelectedID  pgtype.UUID
+}
+
+// How many people are on the list, without this one.
+func (q *Queries) CountOtherSelectedUsers(ctx context.Context, arg CountOtherSelectedUsersParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countOtherSelectedUsers, arg.CandidateID, arg.SelectedID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const isViewable = `-- name: IsViewable :one
+SELECT EXISTS (SELECT 1 FROM viewable_candidates WHERE viewer_id = $1 AND candidate_id = $2)
+`
+
+type IsViewableParams struct {
+	ViewerID    pgtype.UUID
+	CandidateID pgtype.UUID
+}
+
+func (q *Queries) IsViewable(ctx context.Context, arg IsViewableParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isViewable, arg.ViewerID, arg.CandidateID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const listPeople = `-- name: ListPeople :many
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility, cities.name AS city, professions.name AS profession,
+    EXISTS (SELECT 1 FROM selected_users AS selected WHERE selected.candidate_id = candidates.id
+        AND selected.selected_id = $1::uuid) AS viewer_is_selected
 FROM candidates
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
 LEFT JOIN options AS professions ON professions.id = candidates.profession_id
-WHERE candidates.id = ANY($1::uuid[])
-ORDER BY array_position($1::uuid[], candidates.id)
+WHERE candidates.id = ANY($2::uuid[])
+ORDER BY array_position($2::uuid[], candidates.id)
 `
 
-type ListCardsRow struct {
-	ID                pgtype.UUID
-	FirstName         pgtype.Text
-	LastName          pgtype.Text
-	FirstNameOnly     bool
-	BlurUntilAccepted bool
-	DateOfBirth       pgtype.Date
-	Country           pgtype.Text
-	City              pgtype.Text
-	Profession        pgtype.Text
-	HiddenFields      []string
-	PhotoID           pgtype.UUID
+type ListPeopleParams struct {
+	ViewerID pgtype.UUID
+	Ids      []pgtype.UUID
 }
 
-// What verified users see on the cards of these people, in the same order as the IDs.
-// hidden_fields are the answers that a person shows to fewer people. photo_id is the first
-// photo that is open: the photo and the album must both be. If the person blurs their photos,
-// a photo without a blurred copy is left out.
-func (q *Queries) ListCards(ctx context.Context, ids []pgtype.UUID) ([]ListCardsRow, error) {
-	rows, err := q.db.Query(ctx, listCards, ids)
+type ListPeopleRow struct {
+	Candidate        Candidate
+	City             pgtype.Text
+	Profession       pgtype.Text
+	ViewerIsSelected bool
+}
+
+// These people with all their answers, in the same order as the IDs. What the viewer must
+// not see is taken out in Go. Without a viewer, nobody is selected.
+func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]ListPeopleRow, error) {
+	rows, err := q.db.Query(ctx, listPeople, arg.ViewerID, arg.Ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListCardsRow
+	var items []ListPeopleRow
 	for rows.Next() {
-		var i ListCardsRow
+		var i ListPeopleRow
 		if err := rows.Scan(
-			&i.ID,
-			&i.FirstName,
-			&i.LastName,
-			&i.FirstNameOnly,
-			&i.BlurUntilAccepted,
-			&i.DateOfBirth,
-			&i.Country,
+			&i.Candidate.ID,
+			&i.Candidate.AccountID,
+			&i.Candidate.Gender,
+			&i.Candidate.DateOfBirth,
+			&i.Candidate.CreatedAt,
+			&i.Candidate.FirstName,
+			&i.Candidate.LastName,
+			&i.Candidate.Nationalities,
+			&i.Candidate.Origin,
+			&i.Candidate.Country,
+			&i.Candidate.CityID,
+			&i.Candidate.EducationLevelID,
+			&i.Candidate.FieldOfStudyID,
+			&i.Candidate.ProfessionID,
+			&i.Candidate.JobTitle,
+			&i.Candidate.HeightCm,
+			&i.Candidate.AboutMe,
+			&i.Candidate.AboutMyFamily,
+			&i.Candidate.LookingFor,
+			&i.Candidate.Practice,
+			&i.Candidate.Prayer,
+			&i.Candidate.Hijab,
+			&i.Candidate.Beard,
+			&i.Candidate.HalalDiet,
+			&i.Candidate.Sect,
+			&i.Candidate.Movement,
+			&i.Candidate.Madhhab,
+			&i.Candidate.MaritalStatus,
+			&i.Candidate.HasChildren,
+			&i.Candidate.ChildrenLiveWithMe,
+			&i.Candidate.FutureChildren,
+			&i.Candidate.AcceptPartnerWithChildren,
+			&i.Candidate.FamilyRole,
+			&i.Candidate.LivingArrangement,
+			&i.Candidate.Relocation,
+			&i.Candidate.RelocationCountries,
+			&i.Candidate.CareerPlan,
+			&i.Candidate.PartnerCareer,
+			&i.Candidate.MarriageTimeline,
+			&i.Candidate.Revert,
+			&i.Candidate.Smoking,
+			&i.Candidate.WhoCanInvite,
+			&i.Candidate.AlbumVisibility,
+			&i.Candidate.BlurUntilAccepted,
+			&i.Candidate.FirstNameOnly,
+			&i.Candidate.PhoneNumber,
+			&i.Candidate.PhoneVisibility,
+			&i.Candidate.PhoneVerifiedAt,
+			&i.Candidate.DeletedAt,
+			&i.Candidate.ChangesNotifiedAt,
+			&i.Candidate.VerificationStatus,
+			&i.Candidate.ApprovalStatus,
+			&i.Candidate.ProfileVisibility,
 			&i.City,
 			&i.Profession,
-			&i.HiddenFields,
-			&i.PhotoID,
+			&i.ViewerIsSelected,
 		); err != nil {
 			return nil, err
 		}
@@ -76,6 +144,77 @@ func (q *Queries) ListCards(ctx context.Context, ids []pgtype.UUID) ([]ListCards
 		return nil, err
 	}
 	return items, nil
+}
+
+const listPhotosOf = `-- name: ListPhotosOf :many
+SELECT id, candidate_id, visibility, has_blurred_copy FROM photos
+WHERE candidate_id = ANY($1::uuid[]) AND removed_at IS NULL ORDER BY candidate_id, position
+`
+
+type ListPhotosOfRow struct {
+	ID             pgtype.UUID
+	CandidateID    pgtype.UUID
+	Visibility     pgtype.Text
+	HasBlurredCopy bool
+}
+
+// All photos of these people, each person's main photo first.
+func (q *Queries) ListPhotosOf(ctx context.Context, ids []pgtype.UUID) ([]ListPhotosOfRow, error) {
+	rows, err := q.db.Query(ctx, listPhotosOf, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPhotosOfRow
+	for rows.Next() {
+		var i ListPhotosOfRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.CandidateID,
+			&i.Visibility,
+			&i.HasBlurredCopy,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSelectedUsers = `-- name: ListSelectedUsers :one
+WITH shown AS (
+    SELECT selected.selected_id, selected.created_at
+    FROM selected_users AS selected
+    JOIN viewable_candidates AS viewable
+        ON viewable.viewer_id = selected.candidate_id AND viewable.candidate_id = selected.selected_id
+    WHERE selected.candidate_id = $1::uuid
+)
+SELECT (SELECT count(*) FROM shown) AS total,
+    ARRAY(SELECT shown.selected_id FROM shown ORDER BY shown.created_at DESC, shown.selected_id
+        LIMIT $2::bigint OFFSET $3::bigint)::uuid[] AS ids
+`
+
+type ListSelectedUsersParams struct {
+	CandidateID pgtype.UUID
+	PageSize    int64
+	Skip        int64
+}
+
+type ListSelectedUsersRow struct {
+	Total int64
+	Ids   []pgtype.UUID
+}
+
+// One page of the people on the list of a candidate, the newest first, and how many there
+// are on all pages. Whoever is not available to the candidate now is left out.
+func (q *Queries) ListSelectedUsers(ctx context.Context, arg ListSelectedUsersParams) (ListSelectedUsersRow, error) {
+	row := q.db.QueryRow(ctx, listSelectedUsers, arg.CandidateID, arg.PageSize, arg.Skip)
+	var i ListSelectedUsersRow
+	err := row.Scan(&i.Total, &i.Ids)
+	return i, err
 }
 
 const searchCandidates = `-- name: SearchCandidates :one
@@ -200,4 +339,33 @@ func (q *Queries) SearchCandidates(ctx context.Context, arg SearchCandidatesPara
 	var i SearchCandidatesRow
 	err := row.Scan(&i.Total, &i.Ids)
 	return i, err
+}
+
+const selectUser = `-- name: SelectUser :exec
+INSERT INTO selected_users (candidate_id, selected_id) VALUES ($1, $2) ON CONFLICT DO NOTHING
+`
+
+type SelectUserParams struct {
+	CandidateID pgtype.UUID
+	SelectedID  pgtype.UUID
+}
+
+// Someone who is already on the list keeps their place.
+func (q *Queries) SelectUser(ctx context.Context, arg SelectUserParams) error {
+	_, err := q.db.Exec(ctx, selectUser, arg.CandidateID, arg.SelectedID)
+	return err
+}
+
+const unselectUser = `-- name: UnselectUser :exec
+DELETE FROM selected_users WHERE candidate_id = $1 AND selected_id = $2
+`
+
+type UnselectUserParams struct {
+	CandidateID pgtype.UUID
+	SelectedID  pgtype.UUID
+}
+
+func (q *Queries) UnselectUser(ctx context.Context, arg UnselectUserParams) error {
+	_, err := q.db.Exec(ctx, unselectUser, arg.CandidateID, arg.SelectedID)
+	return err
 }

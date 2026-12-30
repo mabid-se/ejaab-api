@@ -337,24 +337,20 @@ func (q *Queries) ListChosenOptions(ctx context.Context, ids []pgtype.UUID) ([]L
 }
 
 const listFieldVisibility = `-- name: ListFieldVisibility :many
-SELECT field, level FROM field_visibility WHERE candidate_id = $1
+SELECT candidate_id, field, level FROM field_visibility WHERE candidate_id = ANY($1::uuid[])
 `
 
-type ListFieldVisibilityRow struct {
-	Field string
-	Level string
-}
-
-func (q *Queries) ListFieldVisibility(ctx context.Context, candidateID pgtype.UUID) ([]ListFieldVisibilityRow, error) {
-	rows, err := q.db.Query(ctx, listFieldVisibility, candidateID)
+// The levels that these candidates chose. A field without a row has its default.
+func (q *Queries) ListFieldVisibility(ctx context.Context, ids []pgtype.UUID) ([]FieldVisibility, error) {
+	rows, err := q.db.Query(ctx, listFieldVisibility, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ListFieldVisibilityRow
+	var items []FieldVisibility
 	for rows.Next() {
-		var i ListFieldVisibilityRow
-		if err := rows.Scan(&i.Field, &i.Level); err != nil {
+		var i FieldVisibility
+		if err := rows.Scan(&i.CandidateID, &i.Field, &i.Level); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

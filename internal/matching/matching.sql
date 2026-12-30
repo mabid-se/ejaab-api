@@ -53,22 +53,47 @@ SELECT (SELECT count(*) FROM found) AS total,
     ARRAY(SELECT found.id FROM found ORDER BY found.created_at DESC, found.id
         LIMIT @page_size::bigint OFFSET @skip::bigint)::uuid[] AS ids;
 
--- name: ListCards :many
--- What verified users see on the cards of these people, in the same order as the IDs.
--- hidden_fields are the answers that a person shows to fewer people. photo_id is the first
--- photo that is open: the photo and the album must both be. If the person blurs their photos,
--- a photo without a blurred copy is left out.
-SELECT candidates.id, candidates.first_name, candidates.last_name, candidates.first_name_only,
-    candidates.blur_until_accepted, candidates.date_of_birth, candidates.country, cities.name AS city, professions.name AS profession,
-    ARRAY(SELECT choices.field FROM field_visibility AS choices
-        WHERE choices.candidate_id = candidates.id AND choices.level <> 'verified_users')::text[] AS hidden_fields,
-    (SELECT photos.id FROM photos WHERE photos.candidate_id = candidates.id AND photos.removed_at IS NULL
-        AND candidates.album_visibility = 'verified_users'
-        AND (photos.has_blurred_copy OR NOT candidates.blur_until_accepted)
-        AND coalesce(photos.visibility, 'verified_users') = 'verified_users'
-        ORDER BY photos.position LIMIT 1) AS photo_id
+-- name: ListPeople :many
+-- These people with all their answers, in the same order as the IDs. What the viewer must
+-- not see is taken out in Go. Without a viewer, nobody is selected.
+SELECT sqlc.embed(candidates), cities.name AS city, professions.name AS profession,
+    EXISTS (SELECT 1 FROM selected_users AS selected WHERE selected.candidate_id = candidates.id
+        AND selected.selected_id = sqlc.narg(viewer_id)::uuid) AS viewer_is_selected
 FROM candidates
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
 LEFT JOIN options AS professions ON professions.id = candidates.profession_id
 WHERE candidates.id = ANY(@ids::uuid[])
 ORDER BY array_position(@ids::uuid[], candidates.id);
+
+-- name: ListPhotosOf :many
+-- All photos of these people, each person's main photo first.
+SELECT id, candidate_id, visibility, has_blurred_copy FROM photos
+WHERE candidate_id = ANY(@ids::uuid[]) AND removed_at IS NULL ORDER BY candidate_id, position;
+
+-- name: IsViewable :one
+SELECT EXISTS (SELECT 1 FROM viewable_candidates WHERE viewer_id = $1 AND candidate_id = $2);
+
+-- name: ListSelectedUsers :one
+-- One page of the people on the list of a candidate, the newest first, and how many there
+-- are on all pages. Whoever is not available to the candidate now is left out.
+WITH shown AS (
+    SELECT selected.selected_id, selected.created_at
+    FROM selected_users AS selected
+    JOIN viewable_candidates AS viewable
+        ON viewable.viewer_id = selected.candidate_id AND viewable.candidate_id = selected.selected_id
+    WHERE selected.candidate_id = @candidate_id::uuid
+)
+SELECT (SELECT count(*) FROM shown) AS total,
+    ARRAY(SELECT shown.selected_id FROM shown ORDER BY shown.created_at DESC, shown.selected_id
+        LIMIT @page_size::bigint OFFSET @skip::bigint)::uuid[] AS ids;
+
+-- name: SelectUser :exec
+-- Someone who is already on the list keeps their place.
+INSERT INTO selected_users (candidate_id, selected_id) VALUES ($1, $2) ON CONFLICT DO NOTHING;
+
+-- name: CountOtherSelectedUsers :one
+-- How many people are on the list, without this one.
+SELECT count(*) FROM selected_users WHERE candidate_id = $1 AND selected_id <> $2;
+
+-- name: UnselectUser :exec
+DELETE FROM selected_users WHERE candidate_id = $1 AND selected_id = $2;

@@ -350,6 +350,12 @@ type RepresentativeLink struct {
 	Permissions  []string
 }
 
+type SelectedUser struct {
+	CandidateID pgtype.UUID
+	SelectedID  pgtype.UUID
+	CreatedAt   pgtype.Timestamptz
+}
+
 type Session struct {
 	ID               pgtype.UUID
 	AccountID        pgtype.UUID
@@ -362,4 +368,9 @@ type Setting struct {
 	Key       string
 	Value     string
 	UpdatedAt pgtype.Timestamptz
+}
+
+type ViewableCandidate struct {
+	ViewerID    pgtype.UUID
+	CandidateID pgtype.UUID
 }

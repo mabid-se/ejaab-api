@@ -21,7 +21,7 @@ var Permissions = []string{
 const (
 	EditProfile  = "edit_profile" // also the preferences and the ID document
 	UploadPhotos = "upload_photos"
-	Browse       = "browse" // search, and later open profiles and recommendations
+	Browse       = "browse" // search and open profiles, and later recommendations
 
 	// OnlyCandidate is for what no representative may ever do. It is not in
 	// Permissions, so nobody can get it.

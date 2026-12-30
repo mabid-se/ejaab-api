@@ -46,6 +46,10 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+searchURL, login.ForUser(Search(pool, photos)))
+	mux.HandleFunc("GET /api/v1/candidates/{id}", login.ForUser(OpenProfile(pool, photos)))
+	mux.HandleFunc("GET "+selectedURL, login.ForUser(ListSelectedUsers(pool, photos)))
+	mux.HandleFunc("PUT "+selectedURL+"/{id}", login.ForUser(SelectUser(pool)))
+	mux.HandleFunc("DELETE "+selectedURL+"/{id}", login.ForUser(UnselectUser(pool)))
 	return &app{handler: httpx.Wrap(mux), pool: pool}
 }
 
@@ -121,7 +125,11 @@ func (a *app) represent(t *testing.T, name, candidate, role string, permissions 
 }
 
 func (a *app) search(token, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest("POST", searchURL, strings.NewReader(body))
+	return a.send("POST", searchURL, token, body)
+}
+
+func (a *app) send(method, url, token, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, url, strings.NewReader(body))
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
 	}
@@ -131,8 +139,8 @@ func (a *app) search(token, body string) *httptest.ResponseRecorder {
 }
 
 type card struct {
-	ID, FirstName string
-	Photo         *struct {
+	ID, FirstName, City string
+	Photo               *struct {
 		URL     string
 		Blurred bool
 	}

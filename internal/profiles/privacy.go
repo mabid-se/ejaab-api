@@ -33,7 +33,7 @@ func GetPrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 			WriteChangeError(w, r, pool, accountID, ErrOnlyCandidate)
 			return
 		}
-		chosen, err := queries.ListFieldVisibility(r.Context(), profile.Candidate.ID)
+		chosen, err := queries.ListFieldVisibility(r.Context(), []pgtype.UUID{profile.Candidate.ID})
 		if err != nil {
 			httpx.WriteServerError(w, "field visibility not read", err)
 			return
@@ -73,7 +73,7 @@ func SetWhoCanInvite(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Req
 
 // visibilityLevels says who can see something, from most to least open. The
 // database has the same list.
-var visibilityLevels = []string{"verified_users", "accepted_connections", "only_me"}
+var visibilityLevels = []string{"verified_users", "accepted_connections", "selected_users", "only_me"}
 
 // SetPhotoPrivacy answers PUT /api/v1/profile/privacy/photos.
 func SetPhotoPrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
@@ -139,7 +139,7 @@ var defaultFieldLevels = map[string]string{
 }
 
 // fieldLevels returns who sees each field: the candidate's choice, or the default.
-func fieldLevels(chosen []db.ListFieldVisibilityRow) map[string]string {
+func fieldLevels(chosen []db.FieldVisibility) map[string]string {
 	levels := maps.Clone(defaultFieldLevels) // a copy, so the defaults never change
 	for _, choice := range chosen {
 		levels[choice.Field] = choice.Level

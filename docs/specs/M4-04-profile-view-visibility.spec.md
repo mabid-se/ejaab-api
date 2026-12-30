@@ -1,6 +1,6 @@
 # M4-04: Viewing a profile, and "Selected users"
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -72,5 +72,23 @@ Log the cause of a `500`. Never log who viewed whom.
 | Every field, every level | HTTP, a table | `internal/matching` |
 | New level in the settings | HTTP | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2026-12-30):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-8, AC-10 | The endpoints only existed as empty stubs | pass |
+| Every field, every level | The same | pass |
+| AC-9, new level in the settings | `400`: the level did not exist | pass |
+| Migration | Up, down and up again, by the test in `internal/testdb`. Going down with data was tried once: "Selected users" becomes "Only me" | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |
+
+Decided while building:
+
+- Search filters did not change: a filter finds only people who show that answer to all verified users (M4-01). So a selected user sees the answer on the card and profile, but can't filter on it.
+- A viewer who is no longer verified gets nothing that is for selected users, also not on the blurred cards.
+- People on the list who are not available now still count towards the 100, because they can come back.
+- Who may open whose profile is one view, `viewable_candidates`, for the rest of M4. What they see is decided by `profiles.MaySee`.
+- `shortlisted` is in the contract, but comes with M4-14.
 
 Decided by the owner on 2026-12-30: One list of selected people for all fields and photos, at most 100.

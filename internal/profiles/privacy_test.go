@@ -94,7 +94,7 @@ func TestTheAlbumNeedsAKnownLevelAndABlurAnswer(t *testing.T) {
 
 	for _, body := range []string{
 		`{"albumVisibility":"public","blurUntilAccepted":false}`, `{"albumVisibility":"Only_Me","blurUntilAccepted":false}`,
-		`{"albumVisibility":"selected_users","blurUntilAccepted":false}`, // comes with M4-04
+		`{"albumVisibility":"Selected users","blurUntilAccepted":false}`, // the name in the app, not the level
 		`{"albumVisibility":"","blurUntilAccepted":false}`, `{"albumVisibility":null,"blurUntilAccepted":false}`,
 		`{"blurUntilAccepted":false}`, `{}`,
 	} {

@@ -45,6 +45,17 @@ func Get(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accoun
 func Read(ctx context.Context, queries *db.Queries, profile db.GetProfileRow) (map[string]any, error) {
 	candidate := profile.Candidate
 	candidate.Country = residence(candidate, profile.SignUpCountry)
+	sections, err := readSections(ctx, queries, candidate, profile.CityName)
+	if err != nil {
+		return nil, err
+	}
+	sections["consentStatus"] = ConsentStatus(candidate.AccountID.Valid, profile.Agreed, profile.HasSelfie)
+	sections["missing"] = Missing(profile)
+	return sections, nil
+}
+
+// readSections returns all the answers in a profile, one section for each screen of the app.
+func readSections(ctx context.Context, queries *db.Queries, candidate db.Candidate, cityName pgtype.Text) (map[string]any, error) {
 	educationAndWork, err := readEducationAndWork(ctx, queries, candidate)
 	if err != nil {
 		return nil, err
@@ -54,7 +65,7 @@ func Read(ctx context.Context, queries *db.Queries, profile db.GetProfileRow) (m
 		return nil, err
 	}
 	return map[string]any{
-		"basics":                   readBasics(candidate, profile.CityName),
+		"basics":                   readBasics(candidate, cityName),
 		"educationAndWork":         educationAndWork,
 		"languagesAndHeight":       languagesAndHeight,
 		"texts":                    readTexts(candidate),
@@ -62,8 +73,6 @@ func Read(ctx context.Context, queries *db.Queries, profile db.GetProfileRow) (m
 		"maritalStatusAndChildren": readMaritalStatusAndChildren(candidate),
 		"familyAndRelocation":      readFamilyAndRelocation(candidate),
 		"careerAndLifestyle":       readCareerAndLifestyle(candidate),
-		"consentStatus":            ConsentStatus(candidate.AccountID.Valid, profile.Agreed, profile.HasSelfie),
-		"missing":                  Missing(profile),
 	}, nil
 }
 

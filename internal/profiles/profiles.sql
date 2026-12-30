@@ -115,7 +115,8 @@ UPDATE candidates SET who_can_invite = $2 WHERE id = $1;
 UPDATE candidates SET album_visibility = $2, blur_until_accepted = $3 WHERE id = $1;
 
 -- name: ListFieldVisibility :many
-SELECT field, level FROM field_visibility WHERE candidate_id = $1;
+-- The levels that these candidates chose. A field without a row has its default.
+SELECT candidate_id, field, level FROM field_visibility WHERE candidate_id = ANY(@ids::uuid[]);
 
 -- name: SaveFieldVisibility :exec
 -- unnest turns the two lists into rows: the first field with the first level, and so on.
