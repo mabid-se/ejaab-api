@@ -13,7 +13,7 @@ This document gathers every rule about who can see what. Decision references poi
 |---|---|
 | Verified users | Any verified user allowed to view the profile |
 | Accepted connections | Only users whose invitation was accepted (either direction) |
-| Selected users | Specific users the candidate picks |
+| Selected users | Specific users the candidate picks: one list for all fields and photos, at most 100 (DEC-200) |
 | Only me | Nobody else (the candidate and their authorised representatives) |
 
 - **FR-PRV-001:** Each profile field with a visibility setting uses one of these four levels.

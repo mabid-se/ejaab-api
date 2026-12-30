@@ -13,7 +13,7 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 ## 1. Preference Model
 
 - **FR-MAT-001 (DEC-006):** Each matchable attribute supports three preference levels: **Mandatory** (strict eligibility), **Preferred** (affects ranking only) or **No Preference**.
-- **FR-MAT-002 (DEC-039):** Expectation fields are evaluated as Compatible / Worth discussing / Conflict. A Mandatory preference fails only on Conflict (tables in §8).
+- **FR-MAT-002 (DEC-039):** Expectation fields are evaluated as Compatible / Worth discussing / Conflict. A Mandatory preference fails only on Conflict (tables in §8). No answer counts as a Conflict (DEC-201).
 - **FR-MAT-003:** Some fields restrict the levels offered: Marriage timeline (DEC-027), Family involvement (DEC-031), and Movement/Madhhab (DEC-038) cannot be Mandatory. Partner age range can be (DEC-180).
 
 ### Flexibility (DEC-185)
@@ -26,12 +26,14 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 ## 2. AI Recommendations
 
 - **FR-MAT-010 (DEC-008):** A candidate is returned as a normal AI recommendation only if both candidates satisfy each other's Mandatory preferences.
-- **FR-MAT-011 (DEC-009):** Recommendations are explained in words (aligned preferences, non-aligned preferences, relevant differences). No numerical compatibility score in the MVP.
+- **FR-MAT-011 (DEC-009):** Recommendations are explained in words (aligned preferences, non-aligned preferences, relevant differences). No numerical compatibility score in the MVP. Hidden answers are used for matching but never mentioned (DEC-201).
+- **FR-MAT-012 (DEC-202):** New people are recommended first, then those shown longest ago. Only people whose own profile is discoverable get recommendations.
 
 ## 3. Manual Search (DEC-053)
 
 - **FR-MAT-020:** Manual search returns every discoverable candidate who passes the **searcher's** filters, after privacy, block, hide and rejection rules are applied.
 - **FR-MAT-021:** The other candidate's Mandatory preferences do not hide them from search results.
+- **FR-MAT-022 (DEC-200):** Someone who hides or did not answer a filtered question is not in the results.
 
 ## 4. Who Can Send Me Invitations (DEC-053)
 
@@ -45,6 +47,7 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 
 - **FR-MAT-040:** Unverified users see only blurred profile cards showing age, city and profession.
 - **FR-MAT-041:** Unverified users never see names or photos of other candidates.
+- **FR-MAT-042 (DEC-200):** Unverified users can filter only on age, country, city and profession.
 
 ## 6. Invitation Limits (DEC-055)
 
