@@ -63,7 +63,37 @@ Update this file at the end of every slice.
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Now: M3.** The owner approved all 14 specs on 2026-12-29, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M3-Specs`.
+**Now: M4.** The owner approved all 14 specs on 2026-12-30, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M4-Specs`.
+
+1. M4-01 Search with filters
+2. M4-02 Search exclusion rules
+3. M4-03 Blurred cards
+4. M4-04 Profile view visibility, with "Selected users"
+5. M4-06 Compatibility rules
+6. M4-05 Mutual Mandatory check
+7. M4-07 Match score and minimum
+8. M4-08 Mandatory effect preview
+9. M4-09 Match explanations, with M4-10 Explanation privacy check
+10. M4-11 Daily recommendation job
+11. M4-12 Recommendations and "Not interested"
+12. M4-13 Close matches
+13. M4-14 Shortlist
+
+No slice here waits for another project. `ejaab-mobile` waits for M4-01 to M4-04, M4-08 and M4-12 to M4-14. The two new settings (M4-07, M4-11) appear in `ejaab-admin` by themselves.
+
+## Owner steps before merging M4
+
+Each slice adds its steps here.
+
+1. Every slice: run `goose up` once, after the last slice.
+2. M4-03: upload the old test photos again. They have no blurred copy, so others don't see them while blur is on.
+3. M4-09: read all the sentences of the explanations.
+
+## M3 and the postponed slices
+
+**Postponed (owner, 2026-12-30):** M3-06 and M3-07, because Docker is not installed yet. M4 doesn't need them. They must be done before real users join: until then, photos and texts that are changed after the approval go live without a check.
+
+**M3, all but M3-06 and M3-07 are merged.** The owner approved all 14 specs on 2026-12-29, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M3-Specs`.
 
 1. M3-01 ✅ Submit for verification
 2. M3-02 ✅ Verification queue
@@ -79,7 +109,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 12. M3-06 Image model container (**needs Docker on the owner's computer**)
 13. M3-07 Automatic edit checks
 
-The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. So **M3-06 starts from the updated `main`**, not from the branch of M3-14, after the owner has merged and installed Docker.
+The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. So **M3-06 starts from the updated `main`**, not from the branch of M3-14, after the owner has installed Docker. If M4 is finished by then, M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
 
 No slice here waits for another project. The apps wait for these slices:
 
@@ -210,7 +240,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 - Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes
 - M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
-- M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`
+- M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`. Virtualization is still off in the computer's BIOS (checked 2026-12-30)
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has
 - Before real users: deleted accounts, and drafts that the candidate refused, are now kept 1 year, with their ID images (owner, 2026-12-27; it was 3 months). Ask the lawyer to check this together with OQ-007
