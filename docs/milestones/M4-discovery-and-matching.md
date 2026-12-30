@@ -23,7 +23,7 @@
 - M4-06 ✅ Compatibility rules: Compatibility rules from the approved tables (DEC-184). [F4.2: DEC-008, DEC-039, DEC-121]
 - M4-05 ✅ Mutual mandatory check. [F4.2: DEC-008, DEC-039, DEC-121] **Built after M4-06, because Mandatory fails only on a Conflict.**
 - M4-07 ✅ Match score and minimum: Internal score and admin-configurable minimum (40% at launch). [F4.2: DEC-008, DEC-039, DEC-121]
-- M4-08 Mandatory effect preview: Rough effect shown when setting a preference to Mandatory (DEC-185). _(also in `ejaab-mobile`)_ [F4.2: DEC-008, DEC-039, DEC-121]
+- M4-08 ✅ Mandatory effect preview: Rough effect shown when setting a preference to Mandatory (DEC-185). _(also in `ejaab-mobile`)_ [F4.2: DEC-008, DEC-039, DEC-121]
 
 **3. Explanations**
 

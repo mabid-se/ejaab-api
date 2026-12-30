@@ -47,6 +47,7 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+searchURL, login.ForUser(Search(pool, photos)))
 	mux.HandleFunc("GET /api/v1/candidates/{id}", login.ForUser(OpenProfile(pool, photos)))
+	mux.HandleFunc("POST "+preferencesURL+"/{field}/effect", login.ForUser(PreviewMandatory(pool)))
 	mux.HandleFunc("GET "+selectedURL, login.ForUser(ListSelectedUsers(pool, photos)))
 	mux.HandleFunc("PUT "+selectedURL+"/{id}", login.ForUser(SelectUser(pool)))
 	mux.HandleFunc("DELETE "+selectedURL+"/{id}", login.ForUser(UnselectUser(pool)))

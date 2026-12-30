@@ -200,7 +200,9 @@ func ReadCandidate(ctx context.Context, conn db.DBTX, accountID pgtype.UUID, per
 	if err == nil && profile.Candidate.AccountID != accountID {
 		err = checkPermission(ctx, conn, profile.Candidate.ID, accountID, permission)
 	}
-	return profile.Candidate, err
+	candidate := profile.Candidate
+	candidate.Country = residence(candidate, profile.SignUpCountry)
+	return candidate, err
 }
 
 // lockCandidate reads the profile of a candidate, or the one that a representative

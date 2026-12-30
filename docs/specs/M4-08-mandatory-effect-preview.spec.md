@@ -1,6 +1,6 @@
 # M4-08: Effect of a Mandatory preference
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -55,3 +55,20 @@ Log the cause of a `500`. Never log a preference.
 | Real use | Owner, from `ejaab-mobile`. With few test profiles the answer is `unknown` | By hand |
 
 Decided by the owner on 2026-12-30: Hiding under 25% is `few`, up to 50% `some`, more `most`. With fewer than 20 people to compare, the answer is `unknown`.
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2 | An empty endpoint: always `unknown` | pass |
+| AC-1 (his other Mandatory preferences) | A first version ignored them: `some` instead of `few` | pass |
+| AC-3 | The first version said `some` and `most` about fewer than 20 people | pass |
+| AC-4, AC-5, AC-6, AC-7 | Passed at once with the first version, which shares its checks with M2-09 | pass |
+| Options from the lists | The first version did not read them: always `most` | pass |
+
+Decided while building:
+
+- With `unknown`, `suggestPreferred` is always false. "Few remain" about a handful of people could give away a hidden answer (AC-3).
+- The question is always about Mandatory, so a `level` in the request is ignored.
+- The limit on Mandatory preferences (M2-12) is not checked here, only when saving.
+- Until the basics are saved, the user's own country is the one from sign-up, as elsewhere. This matters for relocation.

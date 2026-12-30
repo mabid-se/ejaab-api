@@ -86,6 +86,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("GET /api/v1/profile/preferences", login.ForUser(profiles.ListPreferences(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/preferences/{field}", login.ForUser(profiles.SetPreference(notifier)))
 	mux.HandleFunc("DELETE /api/v1/profile/preferences/{field}", login.ForUser(profiles.DeletePreference(notifier)))
+	mux.HandleFunc("POST /api/v1/profile/preferences/{field}/effect", login.ForUser(matching.PreviewMandatory(pool)))
 	mux.HandleFunc("GET /api/v1/profile/privacy", login.ForUser(profiles.GetPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/invitations", login.ForUser(profiles.SetWhoCanInvite(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(profiles.SetPhotoPrivacy(pool)))

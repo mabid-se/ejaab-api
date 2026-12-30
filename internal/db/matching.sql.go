@@ -44,6 +44,139 @@ func (q *Queries) IsViewable(ctx context.Context, arg IsViewableParams) (bool, e
 	return exists, err
 }
 
+const listOptionsToCompare = `-- name: ListOptionsToCompare :many
+SELECT candidates.id AS candidate_id, options.list, options.id, options.parent_id
+FROM candidates
+CROSS JOIN unnest(ARRAY[candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id]
+    || ARRAY(SELECT spoken.option_id FROM candidate_languages AS spoken WHERE spoken.candidate_id = candidates.id)) AS chosen(option_id)
+JOIN options ON options.id = chosen.option_id
+WHERE candidates.id = ANY($1::uuid[])
+`
+
+type ListOptionsToCompareRow struct {
+	CandidateID pgtype.UUID
+	List        string
+	ID          pgtype.UUID
+	ParentID    pgtype.UUID
+}
+
+// What these people chose from the lists, with the option above it.
+// unnest turns the list of IDs into rows. An empty one finds no option.
+func (q *Queries) ListOptionsToCompare(ctx context.Context, ids []pgtype.UUID) ([]ListOptionsToCompareRow, error) {
+	rows, err := q.db.Query(ctx, listOptionsToCompare, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOptionsToCompareRow
+	for rows.Next() {
+		var i ListOptionsToCompareRow
+		if err := rows.Scan(
+			&i.CandidateID,
+			&i.List,
+			&i.ID,
+			&i.ParentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOthers = `-- name: ListOthers :many
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility
+FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
+WHERE candidates.gender <> $1::text
+    AND NOT EXISTS (
+        SELECT 1 FROM exclusions
+        WHERE exclusions.viewer_id = $2::uuid AND exclusions.candidate_id = candidates.id)
+`
+
+type ListOthersParams struct {
+	ViewerGender string
+	ViewerID     pgtype.UUID
+}
+
+// All answers of everyone whom this candidate could find: discoverable people of the other
+// gender who are not excluded. The answers are for comparing only, also the hidden ones.
+func (q *Queries) ListOthers(ctx context.Context, arg ListOthersParams) ([]Candidate, error) {
+	rows, err := q.db.Query(ctx, listOthers, arg.ViewerGender, arg.ViewerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Candidate
+	for rows.Next() {
+		var i Candidate
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Gender,
+			&i.DateOfBirth,
+			&i.CreatedAt,
+			&i.FirstName,
+			&i.LastName,
+			&i.Nationalities,
+			&i.Origin,
+			&i.Country,
+			&i.CityID,
+			&i.EducationLevelID,
+			&i.FieldOfStudyID,
+			&i.ProfessionID,
+			&i.JobTitle,
+			&i.HeightCm,
+			&i.AboutMe,
+			&i.AboutMyFamily,
+			&i.LookingFor,
+			&i.Practice,
+			&i.Prayer,
+			&i.Hijab,
+			&i.Beard,
+			&i.HalalDiet,
+			&i.Sect,
+			&i.Movement,
+			&i.Madhhab,
+			&i.MaritalStatus,
+			&i.HasChildren,
+			&i.ChildrenLiveWithMe,
+			&i.FutureChildren,
+			&i.AcceptPartnerWithChildren,
+			&i.FamilyRole,
+			&i.LivingArrangement,
+			&i.Relocation,
+			&i.RelocationCountries,
+			&i.CareerPlan,
+			&i.PartnerCareer,
+			&i.MarriageTimeline,
+			&i.Revert,
+			&i.Smoking,
+			&i.WhoCanInvite,
+			&i.AlbumVisibility,
+			&i.BlurUntilAccepted,
+			&i.FirstNameOnly,
+			&i.PhoneNumber,
+			&i.PhoneVisibility,
+			&i.PhoneVerifiedAt,
+			&i.DeletedAt,
+			&i.ChangesNotifiedAt,
+			&i.VerificationStatus,
+			&i.ApprovalStatus,
+			&i.ProfileVisibility,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPeople = `-- name: ListPeople :many
 SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility, cities.name AS city, professions.name AS profession,
     EXISTS (SELECT 1 FROM selected_users AS selected WHERE selected.candidate_id = candidates.id

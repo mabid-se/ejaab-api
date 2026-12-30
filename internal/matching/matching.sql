@@ -97,3 +97,23 @@ SELECT count(*) FROM selected_users WHERE candidate_id = $1 AND selected_id <> $
 
 -- name: UnselectUser :exec
 DELETE FROM selected_users WHERE candidate_id = $1 AND selected_id = $2;
+
+-- name: ListOthers :many
+-- All answers of everyone whom this candidate could find: discoverable people of the other
+-- gender who are not excluded. The answers are for comparing only, also the hidden ones.
+SELECT candidates.*
+FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
+WHERE candidates.gender <> @viewer_gender::text
+    AND NOT EXISTS (
+        SELECT 1 FROM exclusions
+        WHERE exclusions.viewer_id = @viewer_id::uuid AND exclusions.candidate_id = candidates.id);
+
+-- name: ListOptionsToCompare :many
+-- What these people chose from the lists, with the option above it.
+SELECT candidates.id AS candidate_id, options.list, options.id, options.parent_id
+FROM candidates
+-- unnest turns the list of IDs into rows. An empty one finds no option.
+CROSS JOIN unnest(ARRAY[candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id]
+    || ARRAY(SELECT spoken.option_id FROM candidate_languages AS spoken WHERE spoken.candidate_id = candidates.id)) AS chosen(option_id)
+JOIN options ON options.id = chosen.option_id
+WHERE candidates.id = ANY(@ids::uuid[]);
