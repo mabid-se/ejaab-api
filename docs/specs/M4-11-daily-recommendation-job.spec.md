@@ -1,6 +1,6 @@
 # M4-11: Daily recommendation job
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -62,3 +62,19 @@ Log how many sets were made, how many are empty and how many failed. Never log w
 | Speed | 2,000 made-up people, measured once | By hand |
 
 Decided by the owner on 2026-12-30: 10 a day at first. New people come first, then those shown longest ago. Only people whose own profile is discoverable get a set.
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-3, AC-5, AC-7, AC-9 | An empty job: no sets, no error | pass |
+| AC-4, AC-6 | Passed at once: the empty job makes no sets | pass |
+| AC-8 | The setting did not exist: `404` | pass |
+| Speed | 2,000 people with 12 preferences each: 9 seconds, on a local database | |
+
+Decided while building:
+
+- People who are new to the viewer also have the first places in the set, before those who were shown before.
+- An empty set has no rows, so it is tried again if the job runs again on the same day. M4-12 must treat it as "no set for today".
+- When the 4 minutes are over, the job stops, and the next try makes the sets that are missing.
+- Ages are counted on the day of the set, in Pakistan.

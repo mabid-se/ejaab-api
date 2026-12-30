@@ -83,11 +83,20 @@ func listOthers(ctx context.Context, queries *db.Queries, viewer db.Candidate) (
 	if err != nil {
 		return nil, err
 	}
+	return withOptions(ctx, queries, candidates)
+}
+
+func idsOf(candidates []db.Candidate) []pgtype.UUID {
 	var ids []pgtype.UUID
 	for _, candidate := range candidates {
 		ids = append(ids, candidate.ID)
 	}
-	chosen, err := queries.ListOptionsToCompare(ctx, ids)
+	return ids
+}
+
+// withOptions adds what these candidates chose from the lists, in the same order.
+func withOptions(ctx context.Context, queries *db.Queries, candidates []db.Candidate) ([]matchable, error) {
+	chosen, err := queries.ListOptionsToCompare(ctx, idsOf(candidates))
 	if err != nil {
 		return nil, err
 	}
@@ -102,9 +111,9 @@ func listOthers(ctx context.Context, queries *db.Queries, viewer db.Candidate) (
 			options[field] = append(options[field], option.ParentID.String())
 		}
 	}
-	var others []matchable
+	var people []matchable
 	for _, candidate := range candidates {
-		others = append(others, matchable{Candidate: candidate, options: optionsOf[candidate.ID]})
+		people = append(people, matchable{Candidate: candidate, options: optionsOf[candidate.ID]})
 	}
-	return others, nil
+	return people, nil
 }

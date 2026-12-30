@@ -117,3 +117,29 @@ CROSS JOIN unnest(ARRAY[candidates.city_id, candidates.education_level_id, candi
     || ARRAY(SELECT spoken.option_id FROM candidate_languages AS spoken WHERE spoken.candidate_id = candidates.id)) AS chosen(option_id)
 JOIN options ON options.id = chosen.option_id
 WHERE candidates.id = ANY(@ids::uuid[]);
+
+-- name: ListDiscoverable :many
+-- All answers of everyone who can be found, the newest profile first. The ID decides between
+-- profiles of the same moment.
+SELECT candidates.*
+FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
+ORDER BY candidates.created_at DESC, candidates.id;
+
+-- name: ListPreferencesOf :many
+SELECT * FROM preferences WHERE candidate_id = ANY(@ids::uuid[]);
+
+-- name: ListExcluded :many
+-- Everyone whom this candidate can't find.
+SELECT DISTINCT candidate_id FROM exclusions WHERE viewer_id = @viewer_id::uuid;
+
+-- name: ListRecommended :many
+-- Everyone who was ever recommended to this candidate, and the last day.
+SELECT candidate_id, shown_on FROM recommendations WHERE viewer_id = $1;
+
+-- name: SaveRecommendations :exec
+-- Saves the whole set of one day, in the order of the IDs, or nothing if something fails.
+-- Whoever was shown before gets the new day.
+INSERT INTO recommendations (viewer_id, candidate_id, shown_on, place)
+SELECT @viewer_id::uuid, chosen.id, @day::date, chosen.place
+FROM unnest(@ids::uuid[]) WITH ORDINALITY AS chosen(id, place) -- the place counts from 1
+ON CONFLICT (viewer_id, candidate_id) DO UPDATE SET shown_on = excluded.shown_on, place = excluded.place;

@@ -320,6 +320,13 @@ type PushToken struct {
 	CreatedAt pgtype.Timestamptz
 }
 
+type Recommendation struct {
+	ViewerID    pgtype.UUID
+	CandidateID pgtype.UUID
+	ShownOn     pgtype.Date
+	Place       int32
+}
+
 type RelationshipEvent struct {
 	ID               pgtype.UUID
 	CandidateID      pgtype.UUID

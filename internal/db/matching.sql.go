@@ -44,6 +44,113 @@ func (q *Queries) IsViewable(ctx context.Context, arg IsViewableParams) (bool, e
 	return exists, err
 }
 
+const listDiscoverable = `-- name: ListDiscoverable :many
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility
+FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
+ORDER BY candidates.created_at DESC, candidates.id
+`
+
+// All answers of everyone who can be found, the newest profile first. The ID decides between
+// profiles of the same moment.
+func (q *Queries) ListDiscoverable(ctx context.Context) ([]Candidate, error) {
+	rows, err := q.db.Query(ctx, listDiscoverable)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Candidate
+	for rows.Next() {
+		var i Candidate
+		if err := rows.Scan(
+			&i.ID,
+			&i.AccountID,
+			&i.Gender,
+			&i.DateOfBirth,
+			&i.CreatedAt,
+			&i.FirstName,
+			&i.LastName,
+			&i.Nationalities,
+			&i.Origin,
+			&i.Country,
+			&i.CityID,
+			&i.EducationLevelID,
+			&i.FieldOfStudyID,
+			&i.ProfessionID,
+			&i.JobTitle,
+			&i.HeightCm,
+			&i.AboutMe,
+			&i.AboutMyFamily,
+			&i.LookingFor,
+			&i.Practice,
+			&i.Prayer,
+			&i.Hijab,
+			&i.Beard,
+			&i.HalalDiet,
+			&i.Sect,
+			&i.Movement,
+			&i.Madhhab,
+			&i.MaritalStatus,
+			&i.HasChildren,
+			&i.ChildrenLiveWithMe,
+			&i.FutureChildren,
+			&i.AcceptPartnerWithChildren,
+			&i.FamilyRole,
+			&i.LivingArrangement,
+			&i.Relocation,
+			&i.RelocationCountries,
+			&i.CareerPlan,
+			&i.PartnerCareer,
+			&i.MarriageTimeline,
+			&i.Revert,
+			&i.Smoking,
+			&i.WhoCanInvite,
+			&i.AlbumVisibility,
+			&i.BlurUntilAccepted,
+			&i.FirstNameOnly,
+			&i.PhoneNumber,
+			&i.PhoneVisibility,
+			&i.PhoneVerifiedAt,
+			&i.DeletedAt,
+			&i.ChangesNotifiedAt,
+			&i.VerificationStatus,
+			&i.ApprovalStatus,
+			&i.ProfileVisibility,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExcluded = `-- name: ListExcluded :many
+SELECT DISTINCT candidate_id FROM exclusions WHERE viewer_id = $1::uuid
+`
+
+// Everyone whom this candidate can't find.
+func (q *Queries) ListExcluded(ctx context.Context, viewerID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listExcluded, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var candidate_id pgtype.UUID
+		if err := rows.Scan(&candidate_id); err != nil {
+			return nil, err
+		}
+		items = append(items, candidate_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listOptionsToCompare = `-- name: ListOptionsToCompare :many
 SELECT candidates.id AS candidate_id, options.list, options.id, options.parent_id
 FROM candidates
@@ -317,6 +424,67 @@ func (q *Queries) ListPhotosOf(ctx context.Context, ids []pgtype.UUID) ([]ListPh
 	return items, nil
 }
 
+const listPreferencesOf = `-- name: ListPreferencesOf :many
+SELECT candidate_id, field, level, accepted_values, minimum, maximum FROM preferences WHERE candidate_id = ANY($1::uuid[])
+`
+
+func (q *Queries) ListPreferencesOf(ctx context.Context, ids []pgtype.UUID) ([]Preference, error) {
+	rows, err := q.db.Query(ctx, listPreferencesOf, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Preference
+	for rows.Next() {
+		var i Preference
+		if err := rows.Scan(
+			&i.CandidateID,
+			&i.Field,
+			&i.Level,
+			&i.AcceptedValues,
+			&i.Minimum,
+			&i.Maximum,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listRecommended = `-- name: ListRecommended :many
+SELECT candidate_id, shown_on FROM recommendations WHERE viewer_id = $1
+`
+
+type ListRecommendedRow struct {
+	CandidateID pgtype.UUID
+	ShownOn     pgtype.Date
+}
+
+// Everyone who was ever recommended to this candidate, and the last day.
+func (q *Queries) ListRecommended(ctx context.Context, viewerID pgtype.UUID) ([]ListRecommendedRow, error) {
+	rows, err := q.db.Query(ctx, listRecommended, viewerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListRecommendedRow
+	for rows.Next() {
+		var i ListRecommendedRow
+		if err := rows.Scan(&i.CandidateID, &i.ShownOn); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSelectedUsers = `-- name: ListSelectedUsers :one
 WITH shown AS (
     SELECT selected.selected_id, selected.created_at
@@ -348,6 +516,26 @@ func (q *Queries) ListSelectedUsers(ctx context.Context, arg ListSelectedUsersPa
 	var i ListSelectedUsersRow
 	err := row.Scan(&i.Total, &i.Ids)
 	return i, err
+}
+
+const saveRecommendations = `-- name: SaveRecommendations :exec
+INSERT INTO recommendations (viewer_id, candidate_id, shown_on, place)
+SELECT $1::uuid, chosen.id, $2::date, chosen.place
+FROM unnest($3::uuid[]) WITH ORDINALITY AS chosen(id, place) -- the place counts from 1
+ON CONFLICT (viewer_id, candidate_id) DO UPDATE SET shown_on = excluded.shown_on, place = excluded.place
+`
+
+type SaveRecommendationsParams struct {
+	ViewerID pgtype.UUID
+	Day      pgtype.Date
+	Ids      []pgtype.UUID
+}
+
+// Saves the whole set of one day, in the order of the IDs, or nothing if something fails.
+// Whoever was shown before gets the new day.
+func (q *Queries) SaveRecommendations(ctx context.Context, arg SaveRecommendationsParams) error {
+	_, err := q.db.Exec(ctx, saveRecommendations, arg.ViewerID, arg.Day, arg.Ids)
+	return err
 }
 
 const searchCandidates = `-- name: SearchCandidates :one

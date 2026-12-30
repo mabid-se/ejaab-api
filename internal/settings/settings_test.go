@@ -98,7 +98,7 @@ func TestABrokenLimitIsAnError(t *testing.T) {
 	for key, read := range map[string]func(context.Context, db.DBTX) (int, error){
 		"max_mandatory_preferences": MaxMandatoryPreferences, "max_photos": MaxPhotos,
 		"consent_reminder_days": ConsentReminderDays, "document_reminder_days": DocumentReminderDays,
-		"min_match_score": MinMatchScore,
+		"min_match_score": MinMatchScore, "daily_recommendations": DailyRecommendations,
 	} {
 		for _, change := range []string{
 			"UPDATE settings SET value = '-1' WHERE key = $1",

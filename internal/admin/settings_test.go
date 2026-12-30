@@ -52,11 +52,12 @@ func TestAnAdminSeesEachSettingWithItsLastChange(t *testing.T) {
 
 	expectJSON(t, a.call("GET", settingsURL, "Bearer "+token), http.StatusOK,
 		`{"data":[{"key":"consent_reminder_days","value":"14","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"daily_recommendations","value":"10","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"document_reminder_days","value":"30","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_mandatory_preferences","value":"5","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_photos","value":"16","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"min_match_score","value":"40","updatedAt":"2026-12-01T09:30:00Z"},`+
-			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":6,"total":6}}`)
+			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":7,"total":7}}`)
 }
 
 func TestACountryThatAnAdminOpensCanBeChosenAtOnce(t *testing.T) {
@@ -151,6 +152,11 @@ func TestAnAdminChangesTheDaysBeforeADocumentReminder(t *testing.T) {
 func TestAnAdminChangesTheMinimumMatchScore(t *testing.T) {
 	t.Parallel()
 	expectAWholeNumber(t, "min_match_score", "40", 0, 100)
+}
+
+func TestAnAdminChangesHowManyPeopleAreRecommendedEachDay(t *testing.T) {
+	t.Parallel()
+	expectAWholeNumber(t, "daily_recommendations", "10", 1, 20)
 }
 
 // expectAWholeNumber checks a setting that holds a number from lowest to highest: what it is

@@ -29,7 +29,7 @@ func Problem(key, value string) string {
 	if key == "open_markets" && !countryList.MatchString(value) {
 		return "Please enter at least one country code, such as PK,GB."
 	}
-	if (key == "max_mandatory_preferences" || key == "max_photos") && !oneToTwenty.MatchString(value) {
+	if (key == "max_mandatory_preferences" || key == "max_photos" || key == "daily_recommendations") && !oneToTwenty.MatchString(value) {
 		return "Please enter a whole number from 1 to 20."
 	}
 	if (key == "consent_reminder_days" || key == "document_reminder_days") && !oneToNinety.MatchString(value) {
@@ -88,6 +88,12 @@ func DocumentReminderDays(ctx context.Context, database db.DBTX) (int, error) {
 // (DEC-121).
 func MinMatchScore(ctx context.Context, database db.DBTX) (int, error) {
 	return readNumber(ctx, database, "min_match_score", zeroToHundred)
+}
+
+// DailyRecommendations returns how many people a candidate is recommended each day, at most
+// (DEC-100).
+func DailyRecommendations(ctx context.Context, database db.DBTX) (int, error) {
+	return readNumber(ctx, database, "daily_recommendations", oneToTwenty)
 }
 
 // readNumber reads a setting that holds a whole number. allowed says which ones.
