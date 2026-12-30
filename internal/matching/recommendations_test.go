@@ -35,7 +35,7 @@ func (a *app) expectSet(t *testing.T, viewer, day string, want ...string) {
 	}
 	got := a.query(t, `SELECT coalesce(string_agg(place || ' ' || candidates.first_name, ', ' ORDER BY place), '')
 		FROM recommendations JOIN candidates ON candidates.id = candidate_id
-		WHERE shown_on = $2::text::date AND viewer_id = (SELECT id FROM candidates WHERE first_name = $1)`, viewer, day)
+		WHERE list = 'recommended' AND shown_on = $2::text::date AND viewer_id = (SELECT id FROM candidates WHERE first_name = $1)`, viewer, day)
 	if got != strings.Join(places, ", ") {
 		t.Errorf("%s on %s: expected %q, got %q", viewer, day, strings.Join(places, ", "), got)
 	}

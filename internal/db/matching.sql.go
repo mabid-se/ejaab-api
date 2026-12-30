@@ -548,15 +548,16 @@ func (q *Queries) ListPreferencesOf(ctx context.Context, ids []pgtype.UUID) ([]P
 }
 
 const listRecommended = `-- name: ListRecommended :many
-SELECT candidate_id, shown_on FROM recommendations WHERE viewer_id = $1
+SELECT candidate_id, list, shown_on FROM recommendations WHERE viewer_id = $1
 `
 
 type ListRecommendedRow struct {
 	CandidateID pgtype.UUID
+	List        string
 	ShownOn     pgtype.Date
 }
 
-// Everyone who was ever recommended to this candidate, and the last day.
+// Everyone who was ever in a list of this candidate, with the last list and day.
 func (q *Queries) ListRecommended(ctx context.Context, viewerID pgtype.UUID) ([]ListRecommendedRow, error) {
 	rows, err := q.db.Query(ctx, listRecommended, viewerID)
 	if err != nil {
@@ -566,7 +567,7 @@ func (q *Queries) ListRecommended(ctx context.Context, viewerID pgtype.UUID) ([]
 	var items []ListRecommendedRow
 	for rows.Next() {
 		var i ListRecommendedRow
-		if err := rows.Scan(&i.CandidateID, &i.ShownOn); err != nil {
+		if err := rows.Scan(&i.CandidateID, &i.List, &i.ShownOn); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -611,17 +612,18 @@ func (q *Queries) ListSelectedUsers(ctx context.Context, arg ListSelectedUsersPa
 }
 
 const listSet = `-- name: ListSet :many
-SELECT candidate_id FROM recommendations WHERE viewer_id = $1 AND shown_on = $2 ORDER BY place
+SELECT candidate_id FROM recommendations WHERE viewer_id = $1 AND list = $2 AND shown_on = $3 ORDER BY place
 `
 
 type ListSetParams struct {
 	ViewerID pgtype.UUID
+	List     string
 	ShownOn  pgtype.Date
 }
 
-// The set of one day, the first card first.
+// One list of one day, the first card first.
 func (q *Queries) ListSet(ctx context.Context, arg ListSetParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, listSet, arg.ViewerID, arg.ShownOn)
+	rows, err := q.db.Query(ctx, listSet, arg.ViewerID, arg.List, arg.ShownOn)
 	if err != nil {
 		return nil, err
 	}
@@ -669,22 +671,29 @@ func (q *Queries) MarkNotInterested(ctx context.Context, arg MarkNotInterestedPa
 }
 
 const saveRecommendations = `-- name: SaveRecommendations :exec
-INSERT INTO recommendations (viewer_id, candidate_id, shown_on, place)
-SELECT $1::uuid, chosen.id, $2::date, chosen.place
-FROM unnest($3::uuid[]) WITH ORDINALITY AS chosen(id, place) -- the place counts from 1
-ON CONFLICT (viewer_id, candidate_id) DO UPDATE SET shown_on = excluded.shown_on, place = excluded.place
+INSERT INTO recommendations (viewer_id, candidate_id, list, shown_on, place)
+SELECT $1::uuid, chosen.id, $2::text, $3::date, chosen.place
+FROM unnest($4::uuid[]) WITH ORDINALITY AS chosen(id, place) -- the place counts from 1
+ON CONFLICT (viewer_id, candidate_id) DO UPDATE
+    SET list = excluded.list, shown_on = excluded.shown_on, place = excluded.place
 `
 
 type SaveRecommendationsParams struct {
 	ViewerID pgtype.UUID
+	List     string
 	Day      pgtype.Date
 	Ids      []pgtype.UUID
 }
 
-// Saves the whole set of one day, in the order of the IDs, or nothing if something fails.
-// Whoever was shown before gets the new day.
+// Saves one whole list of one day, in the order of the IDs, or nothing if something fails.
+// Whoever was shown before gets the new list and day.
 func (q *Queries) SaveRecommendations(ctx context.Context, arg SaveRecommendationsParams) error {
-	_, err := q.db.Exec(ctx, saveRecommendations, arg.ViewerID, arg.Day, arg.Ids)
+	_, err := q.db.Exec(ctx, saveRecommendations,
+		arg.ViewerID,
+		arg.List,
+		arg.Day,
+		arg.Ids,
+	)
 	return err
 }
 

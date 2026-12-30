@@ -23,13 +23,19 @@ const (
 // expectRecommended checks who is recommended, in this order.
 func (a *app) expectRecommended(t *testing.T, token string, want ...string) {
 	t.Helper()
-	res := a.send("GET", recommendationsURL, token, "")
+	a.expectToday(t, recommendationsURL, token, want...)
+}
+
+// expectToday checks who is in one of the two lists of today, in this order.
+func (a *app) expectToday(t *testing.T, url, token string, want ...string) {
+	t.Helper()
+	res := a.send("GET", url, token, "")
 	var list result
 	if err := json.Unmarshal(res.Body.Bytes(), &list); err != nil || res.Code != http.StatusOK || list.Data == nil {
 		t.Fatalf("expected 200 and a list, got %d %s", res.Code, res.Body)
 	}
 	if got := list.names(); !slices.Equal(got, want) || list.Meta.Total != len(want) || list.Meta.Page != 1 || list.Meta.PageSize != 20 {
-		t.Errorf("expected %v, got %v and %+v", want, got, list.Meta)
+		t.Errorf("%s: expected %v, got %v and %+v", url, want, got, list.Meta)
 	}
 }
 

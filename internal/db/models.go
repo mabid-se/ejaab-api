@@ -325,6 +325,7 @@ type Recommendation struct {
 	CandidateID pgtype.UUID
 	ShownOn     pgtype.Date
 	Place       int32
+	List        string
 }
 
 type RelationshipEvent struct {

@@ -103,6 +103,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("POST /api/v1/search", login.ForUser(matching.Search(pool, photos)))
 	mux.HandleFunc("GET /api/v1/candidates/{id}", login.ForUser(matching.OpenProfile(pool, photos)))
 	mux.HandleFunc("GET /api/v1/recommendations", login.ForUser(matching.ListRecommendations(pool, photos, time.Now)))
+	mux.HandleFunc("GET /api/v1/close-matches", login.ForUser(matching.ListCloseMatches(pool, photos, time.Now)))
 	mux.HandleFunc("GET /api/v1/not-interested", login.ForUser(matching.ListNotInterested(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/candidates/{id}/not-interested", login.ForUser(matching.MarkNotInterested(pool)))
 	mux.HandleFunc("DELETE /api/v1/candidates/{id}/not-interested", login.ForUser(matching.UndoNotInterested(pool)))

@@ -139,23 +139,24 @@ SELECT DISTINCT candidate_id FROM exclusions WHERE viewer_id = @viewer_id::uuid;
 SELECT 1 FROM candidates WHERE id = $1 FOR NO KEY UPDATE;
 
 -- name: ListSet :many
--- The set of one day, the first card first.
-SELECT candidate_id FROM recommendations WHERE viewer_id = $1 AND shown_on = $2 ORDER BY place;
+-- One list of one day, the first card first.
+SELECT candidate_id FROM recommendations WHERE viewer_id = $1 AND list = $2 AND shown_on = $3 ORDER BY place;
 
 -- name: ListOptionNames :many
 SELECT id, name FROM options WHERE id = ANY(@ids::uuid[]);
 
 -- name: ListRecommended :many
--- Everyone who was ever recommended to this candidate, and the last day.
-SELECT candidate_id, shown_on FROM recommendations WHERE viewer_id = $1;
+-- Everyone who was ever in a list of this candidate, with the last list and day.
+SELECT candidate_id, list, shown_on FROM recommendations WHERE viewer_id = $1;
 
 -- name: SaveRecommendations :exec
--- Saves the whole set of one day, in the order of the IDs, or nothing if something fails.
--- Whoever was shown before gets the new day.
-INSERT INTO recommendations (viewer_id, candidate_id, shown_on, place)
-SELECT @viewer_id::uuid, chosen.id, @day::date, chosen.place
+-- Saves one whole list of one day, in the order of the IDs, or nothing if something fails.
+-- Whoever was shown before gets the new list and day.
+INSERT INTO recommendations (viewer_id, candidate_id, list, shown_on, place)
+SELECT @viewer_id::uuid, chosen.id, @list::text, @day::date, chosen.place
 FROM unnest(@ids::uuid[]) WITH ORDINALITY AS chosen(id, place) -- the place counts from 1
-ON CONFLICT (viewer_id, candidate_id) DO UPDATE SET shown_on = excluded.shown_on, place = excluded.place;
+ON CONFLICT (viewer_id, candidate_id) DO UPDATE
+    SET list = excluded.list, shown_on = excluded.shown_on, place = excluded.place;
 
 -- name: MarkNotInterested :exec
 -- Whoever is marked already keeps that mark, with who made it.

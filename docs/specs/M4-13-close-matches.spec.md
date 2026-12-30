@@ -1,6 +1,6 @@
 # M4-13: Close matches
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -53,3 +53,18 @@ The job also logs how many of these lists were made. Never log a missed preferen
 | --- | --- | --- |
 | AC-1 to AC-8 | HTTP with the local database, after running the job | `internal/matching` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-8 | The endpoint always gave an empty list | pass |
+| The counts in the log | No `closeMatches` in the log | pass |
+
+Decided while building:
+
+- The sentence of `missed` is the one from the explanation (M4-09), so it follows the same privacy rules. Only for a country or city, "rather than" becomes ", not in".
+- "New people first" counts both lists together: whoever was recommended before is not new in Close matches.
+- If the viewer changes a preference during the day, an empty list is made again when it is opened, and a person can then move to the other list. A list that already has people is not filled up until the next day.
+- `closeMatches` in the log is how many users got at least one close match.
+- Between 00:00 and 05:00 in Pakistan, someone's birthday can already count for the list but not for the shown age. Then the missed age is not named.

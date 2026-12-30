@@ -34,7 +34,7 @@
 
 - M4-11 ✅ Daily recommendation job: Daily job producing 5–10 recommendations per user. [F4.4: DEC-100]
 - M4-12 ✅ Recommendations screen: Recommendations screen with explanations; "Not interested", which can be undone in settings (DEC-059). _(also in `ejaab-mobile`)_ [F4.4: DEC-100]
-- M4-13 Close matches: Close matches section (DEC-185). _(also in `ejaab-mobile`)_ [F4.4: DEC-100]
+- M4-13 ✅ Close matches: Close matches section (DEC-185). _(also in `ejaab-mobile`)_ [F4.4: DEC-100]
 
 **5. Shortlist**
 

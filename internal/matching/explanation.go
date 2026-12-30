@@ -2,7 +2,10 @@ package matching
 
 import (
 	"slices"
+	"strings"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // explanation says in words how someone suits the viewer (DEC-009). It is made when the
@@ -56,6 +59,27 @@ func explain(viewer matchable, other person, options map[string][]string, names 
 		points = append(points, pointsOf[result]...)
 	}
 	return explanation{Points: points, Summary: summaryOf(len(pointsOf[compatible]), len(points))}
+}
+
+// missedPreference is the one Mandatory preference that a close match misses.
+type missedPreference struct {
+	Field pgtype.Text `json:"field"` // null when the viewer may not know which one
+	Text  string      `json:"text"`
+}
+
+// missedIn takes the sentence about the missed field from the explanation, which has only
+// what the viewer may see. So a hidden answer and no answer look the same here too.
+func missedIn(explained explanation, field string) missedPreference {
+	for _, point := range explained.Points {
+		if point.Field == field && point.Result == resultWords[conflict] {
+			return missedPreference{
+				Field: pgtype.Text{String: field, Valid: true},
+				// Only the sentences about a country or a city have these words.
+				Text: strings.Replace(point.Text, " rather than ", ", not in ", 1),
+			}
+		}
+	}
+	return missedPreference{Text: "One of your Mandatory preferences is not met."}
 }
 
 var resultWords = map[fit]string{compatible: "match", worthDiscussing: "discuss", conflict: "different"}

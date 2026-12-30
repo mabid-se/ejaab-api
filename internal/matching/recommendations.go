@@ -16,9 +16,15 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/settings"
 )
 
+// The two lists that a viewer gets each day. Nobody is in both.
+const (
+	recommendedList = "recommended" // both pass each other's Mandatory preferences
+	closeList       = "close"       // misses exactly one of the viewer's (DEC-185)
+)
+
 // RecommendDaily is a daily job. It gives everyone who can be found a set of people who fit
-// them (DEC-100). A failure doesn't stop the other sets, but the job then counts as failed.
-// It is safe to repeat: whoever has a set for the day keeps it.
+// them (DEC-100), and their close matches. A failure doesn't stop the other sets, but the job
+// then counts as failed. It is safe to repeat: whoever has a set for the day keeps it.
 //
 // Never log who was recommended to whom.
 func RecommendDaily(pool *pgxpool.Pool, now func() time.Time) func(ctx context.Context) error {
@@ -27,26 +33,30 @@ func RecommendDaily(pool *pgxpool.Pool, now func() time.Time) func(ctx context.C
 		if err != nil {
 			return err
 		}
-		made, empty, failed := 0, 0, 0
+		made, empty, failed, closeMatches := 0, 0, 0, 0
 		var lastErr error
 		for _, viewer := range maker.people {
-			size, isNew, err := maker.makeSet(ctx, viewer)
+			sizes, err := maker.makeSet(ctx, viewer, recommendedList)
 			if ctx.Err() != nil {
 				// The time is over, or the server stops, so the others would fail too.
 				return fmt.Errorf("stopped after %d sets: %w", made, ctx.Err())
 			}
-			switch {
-			case err != nil:
+			if err != nil {
 				failed++
 				lastErr = err
-			case isNew:
+				continue
+			}
+			if size, isNew := sizes[recommendedList]; isNew {
 				made++
 				if size == 0 {
 					empty++
 				}
 			}
+			if sizes[closeList] > 0 {
+				closeMatches++
+			}
 		}
-		slog.Info("recommendations made", "made", made, "empty", empty, "failed", failed)
+		slog.Info("recommendations made", "made", made, "empty", empty, "failed", failed, "closeMatches", closeMatches)
 		if failed > 0 {
 			return fmt.Errorf("%d sets failed, the last one: %w", failed, lastErr)
 		}
@@ -80,9 +90,11 @@ func newSetMaker(ctx context.Context, pool *pgxpool.Pool, day time.Time) (setMak
 	return maker, err
 }
 
-// makeSet saves the viewer's set for this day, unless they already have one. An empty set
-// has no rows, so it is tried again when it is needed again on the same day.
-func (m setMaker) makeSet(ctx context.Context, viewer matchable) (size int, isNew bool, err error) {
+// makeSet saves the lists that the viewer doesn't have yet for this day, and returns their
+// sizes. It does nothing if the needed list is there already. An empty list has no rows, so
+// it is tried again when it is needed again on the same day.
+func (m setMaker) makeSet(ctx context.Context, viewer matchable, needed string) (sizes map[string]int, err error) {
+	sizes = map[string]int{}
 	err = pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 		// The job and a request can make the same set at the same moment. The second one
@@ -95,54 +107,85 @@ func (m setMaker) makeSet(ctx context.Context, viewer matchable) (size int, isNe
 			return err
 		}
 		lastShown := map[pgtype.UUID]time.Time{}
+		exists := map[string]bool{}
 		for _, row := range history {
 			if row.ShownOn.Time.Equal(m.day) {
-				return nil
+				exists[row.List] = true
 			}
 			lastShown[row.CandidateID] = row.ShownOn.Time
+		}
+		if exists[needed] {
+			return nil
 		}
 		excluded, err := queries.ListExcluded(ctx, viewer.ID)
 		if err != nil {
 			return err
 		}
-		ids := chooseSet(viewer, m.people, excluded, lastShown, m.minimum, m.limit, m.day)
-		size, isNew = len(ids), true
-		return queries.SaveRecommendations(ctx, db.SaveRecommendationsParams{
-			ViewerID: viewer.ID, Day: pgtype.Date{Time: m.day, Valid: true}, Ids: ids,
-		})
+		chosen := chooseSet(viewer, m.people, excluded, lastShown, m.minimum, m.limit, m.day)
+		for _, list := range []string{recommendedList, closeList} {
+			if exists[list] {
+				continue
+			}
+			err := queries.SaveRecommendations(ctx, db.SaveRecommendationsParams{
+				ViewerID: viewer.ID, List: list, Day: pgtype.Date{Time: m.day, Valid: true}, Ids: chosen[list],
+			})
+			if err != nil {
+				return err
+			}
+			sizes[list] = len(chosen[list])
+		}
+		return nil
 	})
-	return size, isNew, err
+	return sizes, err
 }
 
-// chooseSet returns the best people for the viewer, the first card first. Whoever was never
+// listFor says in which list of the viewer the other person belongs. It is empty for
+// neither: whoever the viewer fails, or misses more than one of the viewer's preferences.
+func listFor(viewer, other matchable, day time.Time) string {
+	misses := checkMandatory(viewer, other, day)
+	switch {
+	case misses.pass():
+		return recommendedList
+	case len(misses.first) == 1 && len(misses.second) == 0:
+		return closeList
+	}
+	return ""
+}
+
+// chooseSet returns the best people for each list, the first card first. Whoever was never
 // shown comes first, then whoever was shown longest ago, then the highest score, then the
 // newest profile. People must be in the order of the newest profile.
-func chooseSet(viewer matchable, people []matchable, excluded []pgtype.UUID, lastShown map[pgtype.UUID]time.Time, minimum, limit int, day time.Time) []pgtype.UUID {
+func chooseSet(viewer matchable, people []matchable, excluded []pgtype.UUID, lastShown map[pgtype.UUID]time.Time, minimum, limit int, day time.Time) map[string][]pgtype.UUID {
 	type match struct {
 		id    pgtype.UUID
 		shown time.Time // the zero time, which is before all others, when never
 		score matchScore
 	}
-	var matches []match
+	matches := map[string][]match{}
 	for _, other := range people {
 		if other.Gender == viewer.Gender || slices.Contains(excluded, other.ID) {
 			continue
 		}
 		score := scoreFor(viewer, other, day)
-		if score.reaches(minimum) && checkMandatory(viewer, other, day).pass() {
-			matches = append(matches, match{other.ID, lastShown[other.ID], score})
+		if !score.reaches(minimum) {
+			continue
+		}
+		if list := listFor(viewer, other, day); list != "" {
+			matches[list] = append(matches[list], match{other.ID, lastShown[other.ID], score})
 		}
 	}
-	// Go idea: a stable sort keeps the order of people who are equal, here the newest first.
-	slices.SortStableFunc(matches, func(a, b match) int {
-		// All scores of one viewer count the same items, so the halves can be compared.
-		return cmp.Or(a.shown.Compare(b.shown), cmp.Compare(b.score.halves, a.score.halves))
-	})
-	var ids []pgtype.UUID
-	for _, one := range matches[:min(limit, len(matches))] {
-		ids = append(ids, one.id)
+	chosen := map[string][]pgtype.UUID{}
+	for list, found := range matches {
+		// Go idea: a stable sort keeps the order of people who are equal, here the newest first.
+		slices.SortStableFunc(found, func(a, b match) int {
+			// All scores of one viewer count the same items, so the halves can be compared.
+			return cmp.Or(a.shown.Compare(b.shown), cmp.Compare(b.score.halves, a.score.halves))
+		})
+		for _, one := range found[:min(limit, len(found))] {
+			chosen[list] = append(chosen[list], one.id)
+		}
 	}
-	return ids
+	return chosen
 }
 
 // listDiscoverable reads everyone who can be found, the newest profile first, with their

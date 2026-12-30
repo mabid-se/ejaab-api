@@ -54,6 +54,7 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	mux.HandleFunc("PUT "+selectedURL+"/{id}", login.ForUser(SelectUser(pool)))
 	mux.HandleFunc("DELETE "+selectedURL+"/{id}", login.ForUser(UnselectUser(pool)))
 	mux.HandleFunc("GET "+recommendationsURL, login.ForUser(ListRecommendations(pool, photos, func() time.Time { return a.now })))
+	mux.HandleFunc("GET "+closeMatchesURL, login.ForUser(ListCloseMatches(pool, photos, func() time.Time { return a.now })))
 	mux.HandleFunc("GET "+notInterestedURL, login.ForUser(ListNotInterested(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/candidates/{id}/not-interested", login.ForUser(MarkNotInterested(pool)))
 	mux.HandleFunc("DELETE /api/v1/candidates/{id}/not-interested", login.ForUser(UndoNotInterested(pool)))
