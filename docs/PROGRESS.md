@@ -58,6 +58,7 @@ Update this file at the end of every slice.
 - **M3-11:** Document expiry. A person is reminded once, 30 days before their ID document expires (a setting), and can then send a new one. When it expires, their status becomes `expired` and the profile is hidden, unless a new document already waits for an officer. After the approval the profile is back without a new review. The same counts for representatives. Not yet tried on `ejaab-dev`.
 - **M3-13:** Admin home page. An admin sees how many identity checks, new profiles and edits of live profiles wait, but only for the queues that their role may open. The numbers are the same as in the queues. Not yet tried on `ejaab-dev`.
 - **M3-14:** User lookup. Every admin finds users by part of a name or email, or by a whole ID, and opens their basic information: statuses, age, city, and who manages the profile. There is no ID, photo, text, phone number or date of birth. Deleted accounts are found too. Every opened user is in the audit log, a search is not. Not yet tried on `ejaab-dev`.
+- **M4-01:** Search. A verified user searches people of the other gender with 18 filters and gets pages of 20 cards, the newest profile first. A card shows only what the person lets verified users see, and whoever hides or did not answer a filtered question is not found. A representative needs the permission to browse. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -65,7 +66,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
 **Now: M4.** The owner approved all 14 specs on 2026-12-30, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M4-Specs`.
 
-1. M4-01 Search with filters
+1. M4-01 ✅ Search with filters
 2. M4-02 Search exclusion rules
 3. M4-03 Blurred cards
 4. M4-04 Profile view visibility, with "Selected users"
@@ -230,6 +231,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 32. M3-12: open the app as a representative while neither you nor your son is verified: it must say that both must verify. After an officer approves you, only your son must be left, and after his approval nobody.
 33. M3-09 and M3-10: with a verified and approved profile, change your surname and city together: the app must ask first. Say no: neither may change. Say yes: the city must change, and the old surname must stay until an officer approves the new one. Submit it: you can't change or cancel it now. Then choose another main photo: the app must ask, and the current one must stay first until a moderator approves the new one.
 34. M3-11: with a verified and approved profile, let an officer approve a made-up ID that expires tomorrow (in UTC). Keep the server running: at the next 10:00 (Pakistan time) "Please check your ID document in Ejaab." must arrive, and the app must let you send a new front image. Send nothing: at 10:00 on the day after the last day the same text must arrive once more, the status must be "expired" and the profile hidden. Then send a new front and submit it. In the dashboard it must be marked as `expiry`. After the approval others must find you again, without a new profile review.
+35. M4-01: with two verified and approved women, search as a verified man: both must show, the newest first. Filter on the city of one: only she must show. Let her set "residence" to "Only me" and search again: with the filter she must be gone, without it her card must have no country and city. Log in as a Wali and search: it must be refused.
 
 **Before the API goes live:**
 

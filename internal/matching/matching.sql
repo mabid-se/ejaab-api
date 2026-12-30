@@ -1,0 +1,70 @@
+-- name: SearchCandidates :one
+-- The IDs of one page of people, the newest profile first, and how many there are on all
+-- pages. The ID decides between profiles of the same moment, so nobody is on two pages.
+-- A filter that is NULL is not used. An empty answer never matches a filter.
+WITH found AS (
+    SELECT candidates.id, candidates.created_at
+    FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
+    WHERE candidates.gender <> @searcher_gender::text
+        -- Whoever hides an answer that is filtered on is left out. Every answer that search
+        -- offers is visible to verified users until someone chooses another level.
+        AND NOT EXISTS (
+            SELECT 1 FROM field_visibility AS choices WHERE choices.candidate_id = candidates.id
+                AND choices.field = ANY(@filtered::text[]) AND choices.level <> 'verified_users')
+        AND (sqlc.narg(min_age)::int IS NULL
+            OR date_part('year', age(@today::date::timestamp, candidates.date_of_birth::timestamp)) >= sqlc.narg(min_age)::int)
+        AND (sqlc.narg(max_age)::int IS NULL
+            OR date_part('year', age(@today::date::timestamp, candidates.date_of_birth::timestamp)) <= sqlc.narg(max_age)::int)
+        AND (sqlc.narg(min_height)::int IS NULL OR candidates.height_cm >= sqlc.narg(min_height)::int)
+        AND (sqlc.narg(max_height)::int IS NULL OR candidates.height_cm <= sqlc.narg(max_height)::int)
+        AND (@marital_statuses::text[] IS NULL OR candidates.marital_status = ANY(@marital_statuses::text[]))
+        AND (@sects::text[] IS NULL OR candidates.sect = ANY(@sects::text[]))
+        AND (@practices::text[] IS NULL OR candidates.practice = ANY(@practices::text[]))
+        AND (@prayers::text[] IS NULL OR candidates.prayer = ANY(@prayers::text[]))
+        AND (@hijabs::text[] IS NULL OR candidates.hijab = ANY(@hijabs::text[]))
+        AND (@beards::text[] IS NULL OR candidates.beard::text = ANY(@beards::text[]))
+        AND (@halal_diets::text[] IS NULL OR candidates.halal_diet = ANY(@halal_diets::text[]))
+        AND (@reverts::text[] IS NULL OR candidates.revert::text = ANY(@reverts::text[]))
+        AND (@smoking::text[] IS NULL OR candidates.smoking = ANY(@smoking::text[]))
+        AND (@countries::text[] IS NULL OR candidates.country = ANY(@countries::text[]))
+        AND (@nationalities::text[] IS NULL OR candidates.nationalities && @nationalities::text[]) -- && means: they share one
+        -- An option on the first level includes everything under it.
+        AND (@cities::text[] IS NULL OR candidates.city_id IN (
+            SELECT options.id FROM options
+            WHERE options.id = ANY(@cities::text[]::uuid[]) OR options.parent_id = ANY(@cities::text[]::uuid[])))
+        AND (@education_levels::text[] IS NULL OR candidates.education_level_id IN (
+            SELECT options.id FROM options
+            WHERE options.id = ANY(@education_levels::text[]::uuid[]) OR options.parent_id = ANY(@education_levels::text[]::uuid[])))
+        AND (@fields_of_study::text[] IS NULL OR candidates.field_of_study_id IN (
+            SELECT options.id FROM options
+            WHERE options.id = ANY(@fields_of_study::text[]::uuid[]) OR options.parent_id = ANY(@fields_of_study::text[]::uuid[])))
+        AND (@professions::text[] IS NULL OR candidates.profession_id IN (
+            SELECT options.id FROM options
+            WHERE options.id = ANY(@professions::text[]::uuid[]) OR options.parent_id = ANY(@professions::text[]::uuid[])))
+        AND (@languages::text[] IS NULL OR EXISTS (
+            SELECT 1 FROM candidate_languages AS spoken JOIN options ON options.id = spoken.option_id
+            WHERE spoken.candidate_id = candidates.id
+                AND (options.id = ANY(@languages::text[]::uuid[]) OR options.parent_id = ANY(@languages::text[]::uuid[]))))
+)
+SELECT (SELECT count(*) FROM found) AS total,
+    ARRAY(SELECT found.id FROM found ORDER BY found.created_at DESC, found.id
+        LIMIT @page_size::bigint OFFSET @skip::bigint)::uuid[] AS ids;
+
+-- name: ListCards :many
+-- What verified users see on the cards of these people, in the same order as the IDs.
+-- hidden_fields are the answers that a person shows to fewer people. photo_id is the first
+-- photo that is open: the photo and the album must both be. A photo that must be blurred is
+-- left out until M4-03.
+SELECT candidates.id, candidates.first_name, candidates.last_name, candidates.first_name_only,
+    candidates.date_of_birth, candidates.country, cities.name AS city, professions.name AS profession,
+    ARRAY(SELECT choices.field FROM field_visibility AS choices
+        WHERE choices.candidate_id = candidates.id AND choices.level <> 'verified_users')::text[] AS hidden_fields,
+    (SELECT photos.id FROM photos WHERE photos.candidate_id = candidates.id AND photos.removed_at IS NULL
+        AND candidates.album_visibility = 'verified_users' AND NOT candidates.blur_until_accepted
+        AND coalesce(photos.visibility, 'verified_users') = 'verified_users'
+        ORDER BY photos.position LIMIT 1) AS photo_id
+FROM candidates
+LEFT JOIN options AS cities ON cities.id = candidates.city_id
+LEFT JOIN options AS professions ON professions.id = candidates.profession_id
+WHERE candidates.id = ANY(@ids::uuid[])
+ORDER BY array_position(@ids::uuid[], candidates.id);

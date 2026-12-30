@@ -1,6 +1,6 @@
 # M4-01: Search with filters
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -66,5 +66,22 @@ Log the cause of a `500`. Never log filters or results. The app reports the sear
 | AC-1 to AC-9 | HTTP with the local database | `internal/matching` |
 | Every filter field | HTTP, a table with one match and one miss | `internal/matching` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2026-12-30):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-8, AC-9 | `404`: the endpoint did not exist | pass |
+| AC-2, AC-3, AC-5, AC-7, every filter field | Filters were ignored | pass |
+| AC-4 | Passed at once: search never reads the preferences of others | pass |
+| AC-6 | Hidden answers and photos were on the card | pass |
+| Real use | Owner, from `ejaab-mobile` | not yet run |
+
+Decided while building:
+
+- "Newest" is when the profile was made, not when it was approved.
+- A filter with an option that an admin has hidden is refused.
+- Only a man can filter on hijab and only a woman on beard, as with preferences.
+- `blurred` (M4-03) and `shortlisted` (M4-14) are in `openapi.yaml` already, but the answer gets them only in those slices.
 
 Decided by the owner on 2026-12-30: Someone who hides or did not answer a filtered question is not in the results.

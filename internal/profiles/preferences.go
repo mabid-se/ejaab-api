@@ -333,9 +333,15 @@ func preferredOptions(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, n
 			current = append(current, id)
 		}
 	}
+	return optionIDs(ctx, tx, preferenceFields[name].list, values, current...)
+}
+
+// optionIDs checks that each option is in this list, and returns their IDs, each one once.
+// A hidden option is only accepted if it is one of the current ones.
+func optionIDs(ctx context.Context, conn db.DBTX, list string, values []string, current ...pgtype.UUID) ([]string, error) {
 	var ids []string
 	for _, value := range values {
-		id, _, err := findOption(ctx, tx, preferenceFields[name].list, value, valuesProblem, current...)
+		id, _, err := findOption(ctx, conn, list, value, valuesProblem, current...)
 		if err != nil {
 			return nil, err
 		}
@@ -344,4 +350,21 @@ func preferredOptions(ctx context.Context, tx pgx.Tx, candidateID pgtype.UUID, n
 		}
 	}
 	return ids, nil
+}
+
+// CheckFilter checks a search filter, which is like a preference without a level, and
+// returns its values as the database saves them. gender is the searcher's own. position is
+// the place of the filter in the list, for the error message.
+func CheckFilter(
+	ctx context.Context, conn db.DBTX, gender string, position int, name string, values []string, low, high *float64,
+) ([]string, error) {
+	err := checkPreference(name, gender, preferenceInput{Level: "preferred", Values: values, Min: low, Max: high})
+	if list := preferenceFields[name].list; err == nil && list != "" {
+		values, err = optionIDs(ctx, conn, list, values)
+	}
+	var wrong wrongAnswer
+	if errors.As(err, &wrong) {
+		return nil, wrongAnswer{fmt.Sprintf("filters[%d].%s", position, wrong.field), wrong.message}
+	}
+	return values, err
 }

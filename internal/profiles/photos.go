@@ -46,7 +46,7 @@ func ListPhotos(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseW
 		for _, photo := range photos {
 			link, err := bucket.Link(r.Context(), photo.ID.String())
 			if err != nil {
-				writeStorageError(w, "photo link not made", err)
+				WriteStorageError(w, "photo link not made", err)
 				return
 			}
 			list = append(list, map[string]any{
@@ -84,12 +84,12 @@ func AddPhoto(notifier notify.Service, bucket storage.Bucket) func(w http.Respon
 		// NewV4 is random, so nobody can guess the name of a file.
 		id := pgtype.UUID{Bytes: uuid.NewV4(), Valid: true}
 		if err := bucket.SaveJPEG(r.Context(), id.String(), picture); err != nil {
-			writeStorageError(w, "photo not stored", err)
+			WriteStorageError(w, "photo not stored", err)
 			return
 		}
 		link, err := bucket.Link(r.Context(), id.String())
 		if err != nil {
-			writeStorageError(w, "photo link not made", err)
+			WriteStorageError(w, "photo link not made", err)
 			return
 		}
 
@@ -336,8 +336,8 @@ func photoVisibility(album string, own pgtype.Text) string {
 	return album
 }
 
-// writeStorageError logs why the file storage failed and asks the user to try again.
-func writeStorageError(w http.ResponseWriter, what string, err error) {
+// WriteStorageError logs why the file storage failed and asks the user to try again.
+func WriteStorageError(w http.ResponseWriter, what string, err error) {
 	slog.Error(what, "error", err)
 	httpx.WriteError(w, http.StatusServiceUnavailable, "Photos are not available right now. Please try again.")
 }
