@@ -93,6 +93,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(profiles.SetPhotoPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/fields", login.ForUser(profiles.SetFieldVisibility(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/name", login.ForUser(profiles.SetNamePrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/visibility", login.ForUser(profiles.SetProfileVisibility(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/phone", login.ForUser(profiles.SetPhone(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/phone", login.ForUser(profiles.DeletePhone(pool)))
 	mux.HandleFunc("POST /api/v1/profile/phone/verification", login.ForUser(profiles.StartPhoneVerification(pool, wa)))

@@ -809,6 +809,20 @@ func (q *Queries) SavePreference(ctx context.Context, arg SavePreferenceParams) 
 	return err
 }
 
+const saveProfileVisibility = `-- name: SaveProfileVisibility :exec
+UPDATE candidates SET profile_visibility = $2 WHERE id = $1
+`
+
+type SaveProfileVisibilityParams struct {
+	ID                pgtype.UUID
+	ProfileVisibility string
+}
+
+func (q *Queries) SaveProfileVisibility(ctx context.Context, arg SaveProfileVisibilityParams) error {
+	_, err := q.db.Exec(ctx, saveProfileVisibility, arg.ID, arg.ProfileVisibility)
+	return err
+}
+
 const saveReligion = `-- name: SaveReligion :exec
 UPDATE candidates
 SET practice = $2, prayer = $3, hijab = $4, beard = $5, halal_diet = $6, sect = $7, movement = $8, madhhab = $9

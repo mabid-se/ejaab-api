@@ -17,6 +17,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/matching"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 	"github.com/mabid-se/ejaab-api/internal/testnotify"
@@ -89,6 +90,7 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	mux.HandleFunc("DELETE /api/v1/candidates/{id}/hide", login.ForUser(UndoExclude(pool, HiddenFrom)))
 	mux.HandleFunc("GET "+blockedURL, login.ForUser(ListExcluded(pool, Blocked)))
 	mux.HandleFunc("GET "+hiddenFromURL, login.ForUser(ListExcluded(pool, HiddenFrom)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/visibility", login.ForUser(profiles.SetProfileVisibility(pool)))
 	mux.HandleFunc("GET "+historyURL, login.ForUser(ListHistory(pool)))
 	mux.HandleFunc("GET /api/v1/candidates/{id}", login.ForUser(matching.OpenProfile(pool, photos)))
 	mux.HandleFunc("POST "+searchURL, login.ForUser(matching.Search(pool, photos)))

@@ -44,9 +44,10 @@ func GetPrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 				"albumVisibility":   profile.Candidate.AlbumVisibility,
 				"blurUntilAccepted": profile.Candidate.BlurUntilAccepted,
 			},
-			"firstNameOnly": profile.Candidate.FirstNameOnly,
-			"fields":        fieldLevels(chosen),
-			"phone":         readPhone(profile.Candidate),
+			"firstNameOnly":     profile.Candidate.FirstNameOnly,
+			"fields":            fieldLevels(chosen),
+			"phone":             readPhone(profile.Candidate),
+			"profileVisibility": profile.Candidate.ProfileVisibility,
 		})
 	}
 }
@@ -184,6 +185,27 @@ func SetNamePrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Requ
 			}
 			return db.New(tx).SaveNamePrivacy(ctx, db.SaveNamePrivacyParams{
 				ID: candidate.ID, FirstNameOnly: *body.FirstNameOnly,
+			})
+		})
+	}
+}
+
+// SetProfileVisibility answers PUT /api/v1/profile/privacy/visibility. It hides the profile
+// from everyone new, or shows it again (DEC-061). The view discoverable_candidates reads the
+// choice, together with what the moderators decided, so showing a profile never makes it live.
+func SetProfileVisibility(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		var body struct{ Visibility string }
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		saveSection(w, r, pool, accountID, OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+			// The database also knows found_match, which has its own endpoint (M5-10).
+			if !slices.Contains([]string{"discoverable", "hidden"}, body.Visibility) {
+				return wrongAnswer{"visibility", optionProblem}
+			}
+			return db.New(tx).SaveProfileVisibility(ctx, db.SaveProfileVisibilityParams{
+				ID: candidate.ID, ProfileVisibility: body.Visibility,
 			})
 		})
 	}

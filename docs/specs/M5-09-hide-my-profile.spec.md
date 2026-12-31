@@ -1,6 +1,6 @@
 # M5-09: Hide my profile
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -59,5 +59,12 @@ Log the cause of a `500`.
 | AC-1 to AC-4, AC-6 | HTTP with the local database | `internal/invitations`, `internal/matching` |
 | AC-5, AC-7, AC-8 | HTTP | `internal/profiles` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First | Now |
+| --- | --- | --- |
+| AC-1, AC-4 to AC-8 | could not run, because the endpoint did not exist | pass |
+| AC-2, AC-3 | failed with the endpoint: a connected person could not open a hidden profile | pass, after the change of `viewable_candidates` |
 
 Decided by the owner on 2026-12-31: While the profile is hidden, received invitations can still be accepted, and sent ones are not shown.

@@ -289,6 +289,10 @@ type Link struct {
 	RemindedAt           pgtype.Timestamptz
 }
 
+type LiveCandidate struct {
+	ID pgtype.UUID
+}
+
 type LoginCode struct {
 	ID         pgtype.UUID
 	Email      string
