@@ -76,7 +76,35 @@ Update this file at the end of every slice.
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**M4 is merged (2026-12-31).** Next: the specs of M5, or M3-06 and M3-07 when Docker is installed.
+**Now: M5.** The owner approved all 12 specs on 2026-12-31, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M5-Specs`.
+
+1. M5-01 Send an invitation
+2. M5-02 Daily invitation limits
+3. M5-03 Invitation note
+4. M5-11 Invitation history
+5. M5-04 Accept, reject, withdraw
+6. M5-05 Effects of a rejection
+7. M5-08 End, block, hide
+8. M5-09 Hide my profile
+9. M5-10 Found my match
+10. M5-12 Phone number visibility
+11. M5-06 Invitation reminders
+12. M5-07 Expiry and second invitation
+
+No slice here waits for another project. `ejaab-mobile` waits for the same slice here, except M5-06 and M5-07, which have no screen of their own. The four new settings (M5-02, M5-06, M5-07) appear in `ejaab-admin` by themselves.
+
+M3-06 and M3-07 can still be built when Docker is installed.
+
+## Owner steps before merging M5
+
+Each slice adds its steps here.
+
+1. Every slice: run `goose up` once, after the last slice.
+2. Add these decisions of 2026-12-31 to the decisions log in `ejaab-requirements`. They are at the end of the M5 specs. The most important one: at most two invitations to the same person in 30 days, also when withdrawn (DEC-056 and DEC-057 don't say this).
+
+## M4: built and merged
+
+M4 is merged (2026-12-31). Its slices, in build order:
 
 1. M4-01 ✅ Search with filters
 2. M4-02 ✅ Search exclusion rules
