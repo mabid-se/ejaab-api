@@ -35,15 +35,21 @@ func leftToday(ctx context.Context, database db.DBTX, candidateID pgtype.UUID, n
 	return max(0, limit-int(sent)), err
 }
 
-// Send answers POST /api/v1/invitations (DEC-053). Never log why it was refused.
+// Send answers POST /api/v1/invitations (DEC-053). Never log why it was refused, or the note.
 func Send(notifier notify.Service, bucket storage.Bucket, now func() time.Time) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		var body struct{ CandidateID string }
+		// A note that is left out or null becomes "" here.
+		var body struct{ CandidateID, Note string }
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
 		sender, ok := matching.ReadVerified(w, r, notifier.Pool, accountID, profiles.SendInvitations)
 		if !ok {
+			return
+		}
+		note, problem := profiles.CheckNote(body.Note)
+		if problem != "" {
+			httpx.WriteFieldError(w, "note", problem)
 			return
 		}
 		var recipientID pgtype.UUID
@@ -72,7 +78,7 @@ func Send(notifier notify.Service, bucket storage.Bucket, now func() time.Time) 
 				return errNoneLeft
 			}
 			id, err := queries.SendInvitation(r.Context(), db.SendInvitationParams{
-				SenderID: sender.ID, RecipientID: recipientID, AccountID: accountID,
+				SenderID: sender.ID, RecipientID: recipientID, AccountID: accountID, Note: note,
 			})
 			if err != nil {
 				return err

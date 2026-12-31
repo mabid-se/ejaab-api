@@ -56,7 +56,7 @@ func (q *Queries) CountSentInvitations(ctx context.Context, senderID pgtype.UUID
 }
 
 const listReceivedInvitations = `-- name: ListReceivedInvitations :many
-SELECT invitations.id, invitations.sender_id, invitations.created_at,
+SELECT invitations.id, invitations.sender_id, invitations.created_at, invitations.note,
     coalesce(representatives.first_name, '')::text AS representative,
     coalesce((SELECT links.relationship FROM representative_links AS links
         WHERE links.candidate_id = invitations.sender_id AND links.account_id = invitations.account_id
@@ -81,6 +81,7 @@ type ListReceivedInvitationsRow struct {
 	ID             pgtype.UUID
 	SenderID       pgtype.UUID
 	CreatedAt      pgtype.Timestamptz
+	Note           pgtype.Text
 	Representative string
 	Relationship   string
 }
@@ -101,6 +102,7 @@ func (q *Queries) ListReceivedInvitations(ctx context.Context, arg ListReceivedI
 			&i.ID,
 			&i.SenderID,
 			&i.CreatedAt,
+			&i.Note,
 			&i.Representative,
 			&i.Relationship,
 		); err != nil {
@@ -115,7 +117,7 @@ func (q *Queries) ListReceivedInvitations(ctx context.Context, arg ListReceivedI
 }
 
 const listSentInvitations = `-- name: ListSentInvitations :many
-SELECT invitations.id, invitations.recipient_id, invitations.created_at,
+SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitations.note,
     EXISTS (SELECT 1 FROM viewable_candidates AS viewable
         WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) AS available,
     concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative,
@@ -142,6 +144,7 @@ type ListSentInvitationsRow struct {
 	ID             pgtype.UUID
 	RecipientID    pgtype.UUID
 	CreatedAt      pgtype.Timestamptz
+	Note           pgtype.Text
 	Available      bool
 	Representative string
 	Relationship   string
@@ -168,6 +171,7 @@ func (q *Queries) ListSentInvitations(ctx context.Context, arg ListSentInvitatio
 			&i.ID,
 			&i.RecipientID,
 			&i.CreatedAt,
+			&i.Note,
 			&i.Available,
 			&i.Representative,
 			&i.Relationship,
@@ -194,17 +198,23 @@ func (q *Queries) LockPair(ctx context.Context, ids []pgtype.UUID) error {
 }
 
 const sendInvitation = `-- name: SendInvitation :one
-INSERT INTO invitations (sender_id, recipient_id, account_id) VALUES ($1, $2, $3) RETURNING id
+INSERT INTO invitations (sender_id, recipient_id, account_id, note) VALUES ($1, $2, $3, $4) RETURNING id
 `
 
 type SendInvitationParams struct {
 	SenderID    pgtype.UUID
 	RecipientID pgtype.UUID
 	AccountID   pgtype.UUID
+	Note        pgtype.Text
 }
 
 func (q *Queries) SendInvitation(ctx context.Context, arg SendInvitationParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, sendInvitation, arg.SenderID, arg.RecipientID, arg.AccountID)
+	row := q.db.QueryRow(ctx, sendInvitation,
+		arg.SenderID,
+		arg.RecipientID,
+		arg.AccountID,
+		arg.Note,
+	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err

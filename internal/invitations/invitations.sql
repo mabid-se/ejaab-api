@@ -4,7 +4,7 @@
 SELECT 1 FROM candidates WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR NO KEY UPDATE;
 
 -- name: SendInvitation :one
-INSERT INTO invitations (sender_id, recipient_id, account_id) VALUES ($1, $2, $3) RETURNING id;
+INSERT INTO invitations (sender_id, recipient_id, account_id, note) VALUES ($1, $2, $3, $4) RETURNING id;
 
 -- name: CountInvitationsSince :one
 -- How many this candidate and the representatives sent from this moment on. Withdrawn and
@@ -15,7 +15,7 @@ SELECT count(*) FROM invitations WHERE sender_id = @sender_id AND created_at >= 
 -- One page of the pending invitations of this sender, the newest first, or only the one with
 -- this ID. The name and relationship are empty when the candidate sent it. concat_ws leaves
 -- out an empty surname. The relationship is the one from when it was sent.
-SELECT invitations.id, invitations.recipient_id, invitations.created_at,
+SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitations.note,
     EXISTS (SELECT 1 FROM viewable_candidates AS viewable
         WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) AS available,
     concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative,
@@ -37,7 +37,7 @@ SELECT count(*) FROM invitations WHERE sender_id = $1 AND status = 'pending';
 -- One page of the pending invitations to this recipient, the newest first. A sender who is
 -- not available now is left out. Only the first name of a representative: the sender may
 -- hide the surname, and it is often the same.
-SELECT invitations.id, invitations.sender_id, invitations.created_at,
+SELECT invitations.id, invitations.sender_id, invitations.created_at, invitations.note,
     coalesce(representatives.first_name, '')::text AS representative,
     coalesce((SELECT links.relationship FROM representative_links AS links
         WHERE links.candidate_id = invitations.sender_id AND links.account_id = invitations.account_id

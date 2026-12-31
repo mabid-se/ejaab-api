@@ -1,6 +1,6 @@
 # M5-03: Invitation note
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -57,3 +57,17 @@ Never log a note.
 | Real use | Owner, from `ejaab-mobile` | By hand |
 
 Decided by the owner on 2026-12-31: A note with a demand about caste or complexion is refused at once.
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-7 | No `note` in the answer or the lists | pass |
+| AC-2 | No `note` in the lists | pass |
+| AC-3 to AC-6 | The invitation was sent | pass |
+
+Decided while building:
+
+- The note is checked before the other person is looked up. So a wrong note always gives the message about the note.
+- As agreed in M3-04, a caste word is only a demand in the same sentence as a word such as "only", and a complexion word always counts. So "We are a Syed family and I am the only son" is refused too. In two sentences it is fine.
+- The sender still sees their own note when the invitation is `unavailable`.

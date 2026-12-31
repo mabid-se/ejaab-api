@@ -232,6 +232,7 @@ type Invitation struct {
 	Status      string
 	CreatedAt   pgtype.Timestamptz
 	AnsweredAt  pgtype.Timestamptz
+	Note        pgtype.Text
 }
 
 type Job struct {

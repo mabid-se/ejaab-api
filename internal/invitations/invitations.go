@@ -95,6 +95,7 @@ func readSent(ctx context.Context, queries *db.Queries, bucket storage.Bucket, w
 		invitations = append(invitations, map[string]any{
 			"id": row.ID, "status": status, "candidate": card,
 			"sentBy": sentBy(row.Representative, row.Relationship), "sentAt": row.CreatedAt.Time.UTC(),
+			"note": row.Note,
 		})
 	}
 	return invitations, nil
@@ -119,6 +120,7 @@ func readReceived(ctx context.Context, queries *db.Queries, bucket storage.Bucke
 		invitations = append(invitations, map[string]any{
 			"id": row.ID, "status": "pending", "candidate": cards[i],
 			"sentBy": sentBy(row.Representative, row.Relationship), "sentAt": row.CreatedAt.Time.UTC(),
+			"note": row.Note,
 		})
 	}
 	return invitations, nil
