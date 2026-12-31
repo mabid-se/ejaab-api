@@ -11,6 +11,26 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countInvitationHistory = `-- name: CountInvitationHistory :one
+SELECT count(*)
+FROM invitation_history AS history
+JOIN candidates AS me ON me.id = history.candidate_id
+WHERE history.candidate_id = $1::uuid
+    AND (me.account_id = $2::uuid OR history.action NOT IN ('blocked', 'unblocked', 'hidden_from', 'shown_to'))
+`
+
+type CountInvitationHistoryParams struct {
+	CandidateID pgtype.UUID
+	AccountID   pgtype.UUID
+}
+
+func (q *Queries) CountInvitationHistory(ctx context.Context, arg CountInvitationHistoryParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countInvitationHistory, arg.CandidateID, arg.AccountID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countInvitationsSince = `-- name: CountInvitationsSince :one
 SELECT count(*) FROM invitations WHERE sender_id = $1 AND created_at >= $2
 `
@@ -53,6 +73,77 @@ func (q *Queries) CountSentInvitations(ctx context.Context, senderID pgtype.UUID
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const listInvitationHistory = `-- name: ListInvitationHistory :many
+SELECT history.created_at, history.action::text AS action,
+    -- The person of this side who did it. The name is empty for the other side and the system.
+    coalesce(history.account_id = me.account_id, false)::boolean AS by_candidate,
+    (CASE WHEN history.account_id = me.account_id THEN concat_ws(' ', me.first_name, me.last_name)
+        ELSE concat_ws(' ', representatives.first_name, representatives.last_name) END)::text AS by_name,
+    other.id AS other_id, coalesce(other.first_name, '')::text AS other_name
+FROM invitation_history AS history
+JOIN candidates AS me ON me.id = history.candidate_id
+LEFT JOIN representatives ON representatives.account_id = history.account_id
+LEFT JOIN candidates AS other ON other.id = history.other_candidate_id AND other.deleted_at IS NULL
+    AND (history.action IN ('blocked', 'unblocked', 'hidden_from', 'shown_to')
+        OR EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+            WHERE viewable.viewer_id = me.id AND viewable.candidate_id = other.id))
+WHERE history.candidate_id = $1::uuid
+    AND (me.account_id = $2::uuid OR history.action NOT IN ('blocked', 'unblocked', 'hidden_from', 'shown_to'))
+ORDER BY history.created_at DESC, history.id, history.action
+LIMIT $3::bigint OFFSET $4::bigint
+`
+
+type ListInvitationHistoryParams struct {
+	CandidateID pgtype.UUID
+	AccountID   pgtype.UUID
+	PageSize    int64
+	Skip        int64
+}
+
+type ListInvitationHistoryRow struct {
+	CreatedAt   pgtype.Timestamptz
+	Action      string
+	ByCandidate bool
+	ByName      string
+	OtherID     pgtype.UUID
+	OtherName   string
+}
+
+// One page of the history of this candidate, the newest first. account_id is who reads it:
+// only the candidate sees whom they blocked or hid from. Those people keep their name, as in
+// the list of blocked people. Anyone else who is not available now has no ID and an empty name.
+func (q *Queries) ListInvitationHistory(ctx context.Context, arg ListInvitationHistoryParams) ([]ListInvitationHistoryRow, error) {
+	rows, err := q.db.Query(ctx, listInvitationHistory,
+		arg.CandidateID,
+		arg.AccountID,
+		arg.PageSize,
+		arg.Skip,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInvitationHistoryRow
+	for rows.Next() {
+		var i ListInvitationHistoryRow
+		if err := rows.Scan(
+			&i.CreatedAt,
+			&i.Action,
+			&i.ByCandidate,
+			&i.ByName,
+			&i.OtherID,
+			&i.OtherName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listReceivedInvitations = `-- name: ListReceivedInvitations :many
@@ -198,7 +289,14 @@ func (q *Queries) LockPair(ctx context.Context, ids []pgtype.UUID) error {
 }
 
 const sendInvitation = `-- name: SendInvitation :one
-INSERT INTO invitations (sender_id, recipient_id, account_id, note) VALUES ($1, $2, $3, $4) RETURNING id
+WITH sent AS (
+    INSERT INTO invitations (sender_id, recipient_id, account_id, note) VALUES ($1, $2, $3, $4)
+    RETURNING id, status, account_id, created_at
+), recorded AS (
+    INSERT INTO invitation_events (invitation_id, new_status, account_id, created_at)
+    SELECT id, status, account_id, created_at FROM sent
+)
+SELECT id FROM sent
 `
 
 type SendInvitationParams struct {
@@ -208,6 +306,7 @@ type SendInvitationParams struct {
 	Note        pgtype.Text
 }
 
+// Also adds it to the history. It is one statement, so both are saved or neither.
 func (q *Queries) SendInvitation(ctx context.Context, arg SendInvitationParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, sendInvitation,
 		arg.SenderID,

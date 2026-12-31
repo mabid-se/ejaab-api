@@ -19,7 +19,7 @@ const pageSize = 20
 
 // ListSent answers GET /api/v1/invitations/sent.
 func ListSent(pool *pgxpool.Pool, bucket storage.Bucket, now func() time.Time) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-	return list(pool, func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) (map[string]any, int64, error) {
+	return list(pool, pageSize, func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) (map[string]any, int64, error) {
 		total, err := queries.CountSentInvitations(ctx, candidateID)
 		if err != nil {
 			return nil, 0, err
@@ -35,7 +35,7 @@ func ListSent(pool *pgxpool.Pool, bucket storage.Bucket, now func() time.Time) f
 
 // ListReceived answers GET /api/v1/invitations/received.
 func ListReceived(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-	return list(pool, func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) (map[string]any, int64, error) {
+	return list(pool, pageSize, func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) (map[string]any, int64, error) {
 		total, err := queries.CountReceivedInvitations(ctx, candidateID)
 		if err != nil {
 			return nil, 0, err
@@ -45,9 +45,9 @@ func ListReceived(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.Respons
 	})
 }
 
-// list answers with one page of invitations. read returns the answer without its "meta", and
-// how many invitations there are on all pages.
-func list(pool *pgxpool.Pool,
+// list answers with one page of size entries. read returns the answer without its "meta",
+// and how many entries there are on all pages.
+func list(pool *pgxpool.Pool, size int64,
 	read func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) (map[string]any, int64, error),
 ) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
@@ -59,12 +59,12 @@ func list(pool *pgxpool.Pool,
 		if !ok {
 			return
 		}
-		answer, total, err := read(r.Context(), db.New(pool), candidate.ID, (page-1)*pageSize)
+		answer, total, err := read(r.Context(), db.New(pool), candidate.ID, (page-1)*size)
 		if err != nil {
 			matching.WriteReadError(w, err)
 			return
 		}
-		answer["meta"] = map[string]int64{"page": page, "pageSize": pageSize, "total": total}
+		answer["meta"] = map[string]int64{"page": page, "pageSize": size, "total": total}
 		httpx.WriteJSON(w, http.StatusOK, answer)
 	}
 }

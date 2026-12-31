@@ -1,6 +1,6 @@
 # M5-11: Invitation history
 
-Status: approved
+Status: implemented
 
 Built after M5-03, so every later action is recorded from the start.
 
@@ -62,3 +62,19 @@ Log the cause of a `500`. Never log an entry.
 | AC-1 to AC-8 | HTTP with the local database; made-up rows for the later actions | `internal/invitations` |
 | AC-9 | Migration with old rows | By hand |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-6 | `404`, no such endpoint | pass |
+| AC-3 to AC-5, AC-7, AC-8 | Passed at once, because the view was written as a whole. With the rule for AC-4, AC-5 or AC-8 broken on purpose, a test failed | pass |
+| AC-9 | Not run before the migration | pass, by hand: up with an old invitation, down, and up again |
+
+Decided while building:
+
+- What each side may read is in one view, `invitation_history`, also for the actions of the later slices.
+- Blocked, unblocked, hidden from and shown to keep the name of the other person, because only the candidate sees them, and the list of blocked people shows it too (M5-08). All other entries follow AC-5.
+- `invitation_closed` is only in the history of the person who found their match.
+- An accepted invitation is in both histories. An expired one too, with `by` as `null`.
+- `relationship_events` got `undone_account_id`, because a representative's invitation can undo a hide (M5-05). Without it, the history would name the wrong person.

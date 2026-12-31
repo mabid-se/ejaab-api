@@ -4,7 +4,15 @@
 SELECT 1 FROM candidates WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR NO KEY UPDATE;
 
 -- name: SendInvitation :one
-INSERT INTO invitations (sender_id, recipient_id, account_id, note) VALUES ($1, $2, $3, $4) RETURNING id;
+-- Also adds it to the history. It is one statement, so both are saved or neither.
+WITH sent AS (
+    INSERT INTO invitations (sender_id, recipient_id, account_id, note) VALUES ($1, $2, $3, $4)
+    RETURNING id, status, account_id, created_at
+), recorded AS (
+    INSERT INTO invitation_events (invitation_id, new_status, account_id, created_at)
+    SELECT id, status, account_id, created_at FROM sent
+)
+SELECT id FROM sent;
 
 -- name: CountInvitationsSince :one
 -- How many this candidate and the representatives sent from this moment on. Withdrawn and
@@ -57,3 +65,32 @@ FROM invitations
 JOIN viewable_candidates AS viewable
     ON viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id
 WHERE invitations.recipient_id = $1 AND invitations.status = 'pending';
+
+-- name: ListInvitationHistory :many
+-- One page of the history of this candidate, the newest first. account_id is who reads it:
+-- only the candidate sees whom they blocked or hid from. Those people keep their name, as in
+-- the list of blocked people. Anyone else who is not available now has no ID and an empty name.
+SELECT history.created_at, history.action::text AS action,
+    -- The person of this side who did it. The name is empty for the other side and the system.
+    coalesce(history.account_id = me.account_id, false)::boolean AS by_candidate,
+    (CASE WHEN history.account_id = me.account_id THEN concat_ws(' ', me.first_name, me.last_name)
+        ELSE concat_ws(' ', representatives.first_name, representatives.last_name) END)::text AS by_name,
+    other.id AS other_id, coalesce(other.first_name, '')::text AS other_name
+FROM invitation_history AS history
+JOIN candidates AS me ON me.id = history.candidate_id
+LEFT JOIN representatives ON representatives.account_id = history.account_id
+LEFT JOIN candidates AS other ON other.id = history.other_candidate_id AND other.deleted_at IS NULL
+    AND (history.action IN ('blocked', 'unblocked', 'hidden_from', 'shown_to')
+        OR EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+            WHERE viewable.viewer_id = me.id AND viewable.candidate_id = other.id))
+WHERE history.candidate_id = @candidate_id::uuid
+    AND (me.account_id = @account_id::uuid OR history.action NOT IN ('blocked', 'unblocked', 'hidden_from', 'shown_to'))
+ORDER BY history.created_at DESC, history.id, history.action
+LIMIT @page_size::bigint OFFSET @skip::bigint;
+
+-- name: CountInvitationHistory :one
+SELECT count(*)
+FROM invitation_history AS history
+JOIN candidates AS me ON me.id = history.candidate_id
+WHERE history.candidate_id = @candidate_id::uuid
+    AND (me.account_id = @account_id::uuid OR history.action NOT IN ('blocked', 'unblocked', 'hidden_from', 'shown_to'));

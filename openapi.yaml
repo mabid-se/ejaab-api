@@ -6813,7 +6813,9 @@ components:
             isCandidate:
               type: boolean
         candidate:
-          description: The other person. Null when they are not available to this user any more
+          description: >-
+            The other person. Null when they are not available to this user any more, except in
+            blocked, unblocked, hidden_from and shown_to
           type: object
           nullable: true
           required: [id, firstName]

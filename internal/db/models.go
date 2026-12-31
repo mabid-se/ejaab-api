@@ -235,6 +235,24 @@ type Invitation struct {
 	Note        pgtype.Text
 }
 
+type InvitationEvent struct {
+	ID           pgtype.UUID
+	InvitationID pgtype.UUID
+	OldStatus    pgtype.Text
+	NewStatus    string
+	AccountID    pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+}
+
+type InvitationHistory struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+	Action           any
+	AccountID        any
+}
+
 type Job struct {
 	Name        string
 	NextRun     pgtype.Timestamptz
@@ -347,6 +365,7 @@ type RelationshipEvent struct {
 	AccountID        pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
 	UndoneAt         pgtype.Timestamptz
+	UndoneAccountID  pgtype.UUID
 }
 
 type Representative struct {

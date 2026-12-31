@@ -78,6 +78,7 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	mux.HandleFunc("POST "+sendURL, login.ForUser(Send(notifier, photos, now)))
 	mux.HandleFunc("GET "+sentURL, login.ForUser(ListSent(pool, photos, now)))
 	mux.HandleFunc("GET "+receivedURL, login.ForUser(ListReceived(pool, photos)))
+	mux.HandleFunc("GET "+historyURL, login.ForUser(ListHistory(pool)))
 	mux.HandleFunc("GET /api/v1/candidates/{id}", login.ForUser(matching.OpenProfile(pool, photos)))
 	a.handler = httpx.Wrap(mux)
 	return a
@@ -392,7 +393,7 @@ func TestTheLastInvitationOfTheDayIsSentOnce(t *testing.T) {
 		if !slices.Equal(statuses, []int{http.StatusCreated, http.StatusTooManyRequests}) {
 			t.Fatalf("expected one invitation and one refusal, got %v", statuses)
 		}
-		a.exec(t, "DELETE FROM invitations")
+		a.exec(t, "TRUNCATE invitations CASCADE")
 	}
 }
 
@@ -562,7 +563,7 @@ func TestInvitationsAtTheSameMomentAreOne(t *testing.T) {
 		if count[http.StatusCreated] != 1 || count[http.StatusConflict] != 3 {
 			t.Fatalf("expected one invitation and three refusals, got %v", count)
 		}
-		a.exec(t, "DELETE FROM invitations")
+		a.exec(t, "TRUNCATE invitations CASCADE")
 	}
 }
 
@@ -608,7 +609,7 @@ func TestEveryInvitationIsOnExactlyOnePage(t *testing.T) {
 		{sentURL, "INSERT INTO invitations (sender_id, recipient_id, account_id) "},
 		{receivedURL, "INSERT INTO invitations (recipient_id, sender_id, account_id) "},
 	} {
-		a.exec(t, "DELETE FROM invitations")
+		a.exec(t, "TRUNCATE invitations CASCADE")
 		a.exec(t, c.insert+pair)
 		seen := map[string]bool{}
 		for page, size := range []int{20, 5, 0} {

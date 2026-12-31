@@ -49,7 +49,7 @@ func TestBothSidesReadTheNote(t *testing.T) {
 	}
 	a.expectNote(t, ali, hafsa, want)
 
-	a.exec(t, "DELETE FROM invitations")
+	a.exec(t, "TRUNCATE invitations CASCADE")
 	if res := a.inviteWithNote(t, farhan, "Hafsa", "السلام علیکم"); res.Code != http.StatusCreated {
 		t.Errorf("expected 201, got %d %s", res.Code, res.Body)
 	}
@@ -65,7 +65,7 @@ func TestAnInvitationNeedsNoNote(t *testing.T) {
 	a.invite(t, ali, "Hafsa") // left out
 	a.expectNote(t, ali, hafsa, "null")
 	for _, empty := range []any{nil, "", " \n\t "} {
-		a.exec(t, "DELETE FROM invitations")
+		a.exec(t, "TRUNCATE invitations CASCADE")
 		if res := a.inviteWithNote(t, ali, "Hafsa", empty); res.Code != http.StatusCreated {
 			t.Errorf("%q: expected 201, got %d %s", empty, res.Code, res.Body)
 		}

@@ -74,6 +74,7 @@ Update this file at the end of every slice.
 - **M5-01:** Send an invitation. A verified candidate with a live profile, or a representative who may send invitations, invites someone, if that person's "Who can send me invitations" allows it. The refusal never says why. Both sides have a list, which shows the representative who sent it. Only one invitation can be pending between two people. Cards and profiles say what there is between the two, and whoever is invited leaves the recommendations. Not yet tried on `ejaab-dev`.
 - **M5-02:** Daily invitation limits. A candidate and the representatives together send at most 30 invitations a day, and the count starts again at midnight in Pakistan. Withdrawn ones count too. The sent list says how many are left today. Admins can change the number, `daily_invitations` (1 to 100). Not yet tried on `ejaab-dev`.
 - **M5-03:** Invitation note. The sender can add a note of up to 300 characters, and both sides read it in their lists. A note with contact details, or a demand about caste or complexion, is refused at once, also in Urdu, and nothing is sent. Not yet tried on `ejaab-dev`.
+- **M5-11:** Invitation history. The candidate and the representatives who may send invitations see who sent, received, answered or ended what, 50 to a page. Nobody reads there that they were rejected, blocked or hidden from, and only the candidate sees whom they blocked or hid from. Later slices only add their events. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -84,7 +85,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 1. M5-01 ✅ Send an invitation
 2. M5-02 ✅ Daily invitation limits
 3. M5-03 ✅ Invitation note
-4. M5-11 Invitation history
+4. M5-11 ✅ Invitation history
 5. M5-04 Accept, reject, withdraw
 6. M5-05 Effects of a rejection
 7. M5-08 End, block, hide
@@ -96,15 +97,17 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
 No slice here waits for another project. `ejaab-mobile` waits for the same slice here, except M5-06 and M5-07, which have no screen of their own. The four new settings (M5-02, M5-06, M5-07) appear in `ejaab-admin` by themselves.
 
+**For the slices after M5-11:** whoever changes the status of an invitation also adds a row to `invitation_events` in the same transaction, with the old and new status and the account, empty for the system. Whoever undoes a block or a hide fills `undone_account_id`. The history then shows it by itself.
+
 M3-06 and M3-07 can still be built when Docker is installed.
 
 ## Owner steps before merging M5
 
 Each slice adds its steps here.
 
-1. Every slice: run `goose up` once, after the last slice. So far it adds one table (`invitations`, with the note) and one setting (`daily_invitations`), so no data can be lost.
+1. Every slice: run `goose up` once, after the last slice. So far it adds two tables (`invitations`, with the note, and `invitation_events`), one empty column (`undone_account_id`) and one setting (`daily_invitations`), so no data can be lost.
 2. Add these decisions of 2026-12-31 to the decisions log in `ejaab-requirements`. They are at the end of the M5 specs. The most important one: at most two invitations to the same person in 30 days, also when withdrawn (DEC-056 and DEC-057 don't say this).
-3. M5-01 to M5-03: try steps 44 to 46 under "Test with the apps".
+3. M5-01 to M5-03 and M5-11: try steps 44 to 47 under "Test with the apps".
 
 ## M4: built and merged
 
@@ -287,6 +290,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 44. M5-01: in `ejaab-mobile`, as the verified man of step 35, invite one of the women: her phone must show "You have a new invitation.", without a name, and he must be in her received list. Invite her again: it must be refused. Let the other woman make "never smokes" Mandatory while he smokes: her profile must not let him invite her, without a reason. Let her choose "anyone verified": now it must work. After M5-09, let the first woman hide her profile: his sent list must say "This profile is no longer available to you."
 45. M5-02: in `ejaab-admin`, change `daily_invitations` from 30 to 1: the audit log must show it. Try 101: it must be refused. In `ejaab-mobile`, as a verified man who sent nothing today, invite one woman: his sent list must say that 0 are left. Invite another one, also as his representative: it must be refused until tomorrow. Then set it back to 30.
 46. M5-03: in `ejaab-mobile`, as a verified man, invite a woman with the note "Call me: 0300 1234567": it must be refused. Try "only Rajput": it must be refused too. Then write "We are a Syed family from Multan": it must be sent, and both must see the note with the invitation.
+47. M5-11: in `ejaab-mobile`, as the man of step 44, open the history: the invitations of steps 44 to 46 must be there, the newest first, with who sent each one, him or his representative. The woman must see that she received it. His representative who may send invitations must see the same list as he does. A Wali must be refused.
 
 **Before the API goes live:**
 
