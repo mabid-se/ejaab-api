@@ -2,8 +2,10 @@
 package invitations
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -13,11 +15,28 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/matching"
 	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
+	"github.com/mabid-se/ejaab-api/internal/settings"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 )
 
+// errNoneLeft means that the candidate has sent all invitations for today.
+var errNoneLeft = errors.New("no invitations left today")
+
+// leftToday returns how many invitations the candidate and the representatives can still
+// send together today (DEC-055). It is never below 0, also when an admin lowers the limit.
+func leftToday(ctx context.Context, database db.DBTX, candidateID pgtype.UUID, now time.Time) (int, error) {
+	limit, err := settings.DailyInvitations(ctx, database)
+	if err != nil {
+		return 0, err
+	}
+	sent, err := db.New(database).CountInvitationsSince(ctx, db.CountInvitationsSinceParams{
+		SenderID: candidateID, Since: pgtype.Timestamptz{Time: matching.DayStartInPakistan(now), Valid: true},
+	})
+	return max(0, limit-int(sent)), err
+}
+
 // Send answers POST /api/v1/invitations (DEC-053). Never log why it was refused.
-func Send(notifier notify.Service, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func Send(notifier notify.Service, bucket storage.Bucket, now func() time.Time) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		var body struct{ CandidateID string }
 		if !httpx.ReadJSON(w, r, &body) {
@@ -36,14 +55,21 @@ func Send(notifier notify.Service, bucket storage.Bucket) func(w http.ResponseWr
 		var sent []map[string]any
 		err := pgx.BeginFunc(r.Context(), notifier.Pool, func(tx pgx.Tx) error {
 			queries := db.New(tx)
-			// Two invitations between the same people wait for each other, so the second one
-			// finds the first.
+			// Two invitations between the same people, or from the same candidate, wait for each
+			// other. So the second one finds the first, and both count for the daily limit.
 			if err := queries.LockPair(r.Context(), []pgtype.UUID{sender.ID, recipientID}); err != nil {
 				return err
 			}
 			var err error
 			if recipientAccount, err = matching.CheckInvitation(r.Context(), queries, sender.ID, recipientID); err != nil {
 				return err
+			}
+			left, err := leftToday(r.Context(), tx, sender.ID, now())
+			if err != nil {
+				return err
+			}
+			if left == 0 {
+				return errNoneLeft
 			}
 			id, err := queries.SendInvitation(r.Context(), db.SendInvitationParams{
 				SenderID: sender.ID, RecipientID: recipientID, AccountID: accountID,
@@ -59,6 +85,8 @@ func Send(notifier notify.Service, bucket storage.Bucket) func(w http.ResponseWr
 		switch {
 		case errors.Is(err, matching.ErrNotAvailable):
 			matching.WriteNotAvailable(w)
+		case errors.Is(err, errNoneLeft):
+			httpx.WriteError(w, http.StatusTooManyRequests, "You have sent all invitations for today. Please try again tomorrow.")
 		case errors.As(err, &refused):
 			httpx.WriteError(w, http.StatusConflict, refused.Error())
 		case err != nil:

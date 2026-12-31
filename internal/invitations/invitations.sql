@@ -6,6 +6,11 @@ SELECT 1 FROM candidates WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR NO KEY UPD
 -- name: SendInvitation :one
 INSERT INTO invitations (sender_id, recipient_id, account_id) VALUES ($1, $2, $3) RETURNING id;
 
+-- name: CountInvitationsSince :one
+-- How many this candidate and the representatives sent from this moment on. Withdrawn and
+-- answered ones count too.
+SELECT count(*) FROM invitations WHERE sender_id = @sender_id AND created_at >= @since;
+
 -- name: ListSentInvitations :many
 -- One page of the pending invitations of this sender, the newest first, or only the one with
 -- this ID. The name and relationship are empty when the candidate sent it. concat_ws leaves

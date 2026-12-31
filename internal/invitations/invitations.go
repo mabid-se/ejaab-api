@@ -3,6 +3,7 @@ package invitations
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -17,33 +18,37 @@ import (
 const pageSize = 20
 
 // ListSent answers GET /api/v1/invitations/sent.
-func ListSent(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-	return list(pool, func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) ([]map[string]any, int64, error) {
+func ListSent(pool *pgxpool.Pool, bucket storage.Bucket, now func() time.Time) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return list(pool, func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) (map[string]any, int64, error) {
 		total, err := queries.CountSentInvitations(ctx, candidateID)
 		if err != nil {
 			return nil, 0, err
 		}
 		invitations, err := readSent(ctx, queries, bucket, db.ListSentInvitationsParams{SenderID: candidateID, PageSize: pageSize, Skip: skip})
-		return invitations, total, err
+		if err != nil {
+			return nil, 0, err
+		}
+		left, err := leftToday(ctx, pool, candidateID, now())
+		return map[string]any{"data": invitations, "leftToday": left}, total, err
 	})
 }
 
 // ListReceived answers GET /api/v1/invitations/received.
 func ListReceived(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-	return list(pool, func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) ([]map[string]any, int64, error) {
+	return list(pool, func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) (map[string]any, int64, error) {
 		total, err := queries.CountReceivedInvitations(ctx, candidateID)
 		if err != nil {
 			return nil, 0, err
 		}
 		invitations, err := readReceived(ctx, queries, bucket, db.ListReceivedInvitationsParams{RecipientID: candidateID, PageSize: pageSize, Skip: skip})
-		return invitations, total, err
+		return map[string]any{"data": invitations}, total, err
 	})
 }
 
-// list answers with one page of invitations. read returns the page and how many there are
-// on all pages.
+// list answers with one page of invitations. read returns the answer without its "meta", and
+// how many invitations there are on all pages.
 func list(pool *pgxpool.Pool,
-	read func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) ([]map[string]any, int64, error),
+	read func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) (map[string]any, int64, error),
 ) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		candidate, ok := matching.ReadVerified(w, r, pool, accountID, profiles.SendInvitations)
@@ -54,14 +59,13 @@ func list(pool *pgxpool.Pool,
 		if !ok {
 			return
 		}
-		invitations, total, err := read(r.Context(), db.New(pool), candidate.ID, (page-1)*pageSize)
+		answer, total, err := read(r.Context(), db.New(pool), candidate.ID, (page-1)*pageSize)
 		if err != nil {
 			matching.WriteReadError(w, err)
 			return
 		}
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"data": invitations, "meta": map[string]int64{"page": page, "pageSize": pageSize, "total": total},
-		})
+		answer["meta"] = map[string]int64{"page": page, "pageSize": pageSize, "total": total}
+		httpx.WriteJSON(w, http.StatusOK, answer)
 	}
 }
 

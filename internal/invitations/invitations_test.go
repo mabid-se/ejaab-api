@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -48,6 +49,7 @@ var (
 	notLive      = refusal("409", "Your profile must be live before you can send invitations.")
 	alreadySent  = refusal("409", "You have already invited this person.")
 	alreadyGot   = refusal("409", "This person has already invited you.")
+	noneLeft     = refusal("429", "You have sent all invitations for today. Please try again tomorrow.")
 	photosOff    = refusal("503", "Photos are not available right now. Please try again.")
 )
 
@@ -56,6 +58,7 @@ type app struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
 	sent    testnotify.Fake
+	now     time.Time // what the API reads as the time
 }
 
 func newApp(t *testing.T) *app {
@@ -69,12 +72,15 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	pool := testdb.New(t)
 	notifier, fake := testnotify.New(t, pool)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
+	a := &app{pool: pool, sent: fake, now: time.Now()}
+	now := func() time.Time { return a.now }
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+sendURL, login.ForUser(Send(notifier, photos)))
-	mux.HandleFunc("GET "+sentURL, login.ForUser(ListSent(pool, photos)))
+	mux.HandleFunc("POST "+sendURL, login.ForUser(Send(notifier, photos, now)))
+	mux.HandleFunc("GET "+sentURL, login.ForUser(ListSent(pool, photos, now)))
 	mux.HandleFunc("GET "+receivedURL, login.ForUser(ListReceived(pool, photos)))
 	mux.HandleFunc("GET /api/v1/candidates/{id}", login.ForUser(matching.OpenProfile(pool, photos)))
-	return &app{handler: httpx.Wrap(mux), pool: pool, sent: fake}
+	a.handler = httpx.Wrap(mux)
+	return a
 }
 
 // query runs SQL that returns one text.
@@ -248,6 +254,145 @@ func (a *app) expectCanInvite(t *testing.T, token, name string, want bool) {
 	var profile map[string]any
 	if err := json.Unmarshal(res.Body.Bytes(), &profile); err != nil || res.Code != http.StatusOK || profile["canInvite"] != want {
 		t.Errorf("%s: expected canInvite %v, got %d %s", name, want, res.Code, res.Body)
+	}
+}
+
+// setLimit changes how many invitations can be sent each day.
+func (a *app) setLimit(t *testing.T, limit string) {
+	t.Helper()
+	a.exec(t, "UPDATE settings SET value = $1 WHERE key = 'daily_invitations'", limit)
+}
+
+// women adds live profiles named Woman1, Woman2 and so on, and returns their IDs.
+func (a *app) women(t *testing.T, count int) []string {
+	t.Helper()
+	var ids []string
+	for i := range count {
+		name := "Woman" + strconv.Itoa(i+1)
+		a.candidate(t, name, "female")
+		ids = append(ids, a.id(t, name))
+	}
+	return ids
+}
+
+// inviteAll invites each of these people and expects that to work.
+func (a *app) inviteAll(t *testing.T, token string, ids []string) {
+	t.Helper()
+	for _, id := range ids {
+		if res := a.inviteID(token, id); res.Code != http.StatusCreated {
+			t.Fatalf("expected 201, got %d %s", res.Code, res.Body)
+		}
+	}
+}
+
+// M5-02, AC-1 and AC-5
+func TestACandidateAndTheRepresentativesShareTheDailyLimit(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali, bilal := a.candidate(t, "Ali", "male"), a.candidate(t, "Bilal", "male")
+	farhan := a.represent(t, "Farhan", "Ali", "full_manager", "send_invitations")
+	mother := a.represent(t, "Nadia", "Ali", "assistant", "send_invitations")
+	women := a.women(t, 11)
+	a.setLimit(t, "10")
+	a.inviteAll(t, farhan, women[:6])
+	a.inviteAll(t, mother, women[6:10])
+	var told []string
+	for i := range 10 {
+		told = append(told, "woman"+strconv.Itoa(i+1)+"@example.com"+newInvitation)
+	}
+
+	for _, token := range []string{ali, farhan, mother} {
+		expect(t, a.inviteID(token, women[10]), http.StatusTooManyRequests, noneLeft)
+	}
+	a.sent.Expect(t, told...)         // and not the eleventh
+	a.inviteAll(t, bilal, women[10:]) // someone else has a limit of their own
+
+	a.setLimit(t, "11") // counts from the next request
+	a.inviteAll(t, ali, women[10:])
+	expect(t, a.inviteID(ali, a.id(t, "Woman11")), http.StatusConflict, alreadySent)
+}
+
+// expectLeft checks how many invitations can still be sent today.
+func (a *app) expectLeft(t *testing.T, token string, want int) {
+	t.Helper()
+	res := a.send("GET", sentURL, token, "")
+	var list struct{ LeftToday *int }
+	if err := json.Unmarshal(res.Body.Bytes(), &list); err != nil || list.LeftToday == nil || *list.LeftToday != want {
+		t.Errorf("expected %d left today, got %d %s", want, res.Code, res.Body)
+	}
+}
+
+// M5-02, AC-2
+func TestTheLimitStartsAgainAtMidnightInPakistan(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.candidate(t, "Ali", "male")
+	women := a.women(t, 2)
+	a.setLimit(t, "1")
+	a.inviteAll(t, ali, women[:1])
+	// The day in Pakistan ends at 19:00 in UTC.
+	a.exec(t, "UPDATE invitations SET created_at = '2027-01-10T18:59:59Z'")
+	a.now = time.Date(2027, 1, 10, 18, 59, 59, 0, time.UTC)
+	a.expectLeft(t, ali, 0)
+	expect(t, a.inviteID(ali, women[1]), http.StatusTooManyRequests, noneLeft)
+
+	a.now = a.now.Add(time.Second)
+	a.expectLeft(t, ali, 1)
+	a.exec(t, "UPDATE invitations SET created_at = '2027-01-10T19:00:00Z'")
+	a.expectLeft(t, ali, 0) // the first moment belongs to the new day
+	a.exec(t, "UPDATE invitations SET created_at = '2027-01-10T18:59:59Z'")
+	a.inviteAll(t, ali, women[1:])
+}
+
+// M5-02, AC-3, AC-7 and AC-8
+func TestTheSentListSaysHowManyAreLeftToday(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.candidate(t, "Ali", "male")
+	hafsa := a.candidate(t, "Hafsa", "female")
+	farhan := a.represent(t, "Farhan", "Ali", "full_manager", "send_invitations")
+	women := a.women(t, 2)
+	a.expectLeft(t, ali, 30)
+	a.setLimit(t, "3")
+	a.inviteAll(t, ali, women[:1])
+	a.expectLeft(t, ali, 2)
+
+	expect(t, a.inviteID(ali, women[0]), http.StatusConflict, alreadySent)
+	expect(t, a.inviteID(ali, nobody), http.StatusNotFound, notAvailable)
+	a.expectLeft(t, ali, 2) // a refused one doesn't count
+
+	a.exec(t, "UPDATE invitations SET status = 'withdrawn', answered_at = now()")
+	a.expectLeft(t, ali, 2) // a withdrawn one does
+	a.invite(t, hafsa, "Ali")
+	a.expectLeft(t, ali, 2) // a received one is not his
+	a.inviteAll(t, farhan, women[1:])
+	a.expectLeft(t, ali, 1)
+	a.expectLeft(t, farhan, 1)
+
+	a.setLimit(t, "1") // lower than what he sent already
+	a.expectLeft(t, ali, 0)
+}
+
+// M5-02, AC-4
+func TestTheLastInvitationOfTheDayIsSentOnce(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	ali := a.candidate(t, "Ali", "male")
+	farhan := a.represent(t, "Farhan", "Ali", "full_manager", "send_invitations")
+	women := a.women(t, 2)
+	a.setLimit(t, "1")
+	for range 5 { // the requests must overlap, so one try could miss a mistake
+		var group sync.WaitGroup
+		statuses := make([]int, 2)
+		for i, token := range []string{ali, farhan} {
+			group.Go(func() { statuses[i] = a.inviteID(token, women[i]).Code })
+		}
+		group.Wait()
+		slices.Sort(statuses)
+		if !slices.Equal(statuses, []int{http.StatusCreated, http.StatusTooManyRequests}) {
+			t.Fatalf("expected one invitation and one refusal, got %v", statuses)
+		}
+		a.exec(t, "DELETE FROM invitations")
 	}
 }
 

@@ -69,6 +69,11 @@ func dayInPakistan(now time.Time) time.Time {
 	return now.UTC().Add(5 * time.Hour).Truncate(24 * time.Hour)
 }
 
+// DayStartInPakistan returns the moment when the current day in Pakistan began.
+func DayStartInPakistan(now time.Time) time.Time {
+	return dayInPakistan(now).Add(-5 * time.Hour)
+}
+
 // setMaker has all that is needed to make the sets of one day.
 type setMaker struct {
 	pool           *pgxpool.Pool

@@ -1,6 +1,6 @@
 # M5-02: Daily invitation limits
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -58,3 +58,18 @@ Log the cause of a `500`.
 | Real use | Owner, from `ejaab-mobile` and `ejaab-admin` | By hand |
 
 Decided by the owner on 2026-12-31: One setting, 30 at first, from 1 to 100. The day is the day in Pakistan, and withdrawn invitations count.
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | The eleventh invitation was sent | pass |
+| AC-2 | Yesterday's invitations still counted | pass |
+| AC-3, AC-7, AC-8 | No `leftToday` in the sent list | pass |
+| AC-4 | Passed at once, with the lock of M5-01. Both were sent when the test ran without the lock | pass |
+| AC-5, AC-6 | "Setting not found." | pass |
+
+Decided while building:
+
+- The daily limit is checked last. So someone who is not available, or already invited, gives that message, also when none are left.
+- If an admin lowers the limit below what was sent today, `leftToday` is 0.

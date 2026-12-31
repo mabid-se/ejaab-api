@@ -99,6 +99,7 @@ func TestABrokenLimitIsAnError(t *testing.T) {
 		"max_mandatory_preferences": MaxMandatoryPreferences, "max_photos": MaxPhotos,
 		"consent_reminder_days": ConsentReminderDays, "document_reminder_days": DocumentReminderDays,
 		"min_match_score": MinMatchScore, "daily_recommendations": DailyRecommendations,
+		"daily_invitations": DailyInvitations,
 	} {
 		for _, change := range []string{
 			"UPDATE settings SET value = '-1' WHERE key = $1",

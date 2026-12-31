@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countInvitationsSince = `-- name: CountInvitationsSince :one
+SELECT count(*) FROM invitations WHERE sender_id = $1 AND created_at >= $2
+`
+
+type CountInvitationsSinceParams struct {
+	SenderID pgtype.UUID
+	Since    pgtype.Timestamptz
+}
+
+// How many this candidate and the representatives sent from this moment on. Withdrawn and
+// answered ones count too.
+func (q *Queries) CountInvitationsSince(ctx context.Context, arg CountInvitationsSinceParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countInvitationsSince, arg.SenderID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countReceivedInvitations = `-- name: CountReceivedInvitations :one
 SELECT count(*)
 FROM invitations
