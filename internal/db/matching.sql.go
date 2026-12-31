@@ -74,6 +74,25 @@ func (q *Queries) CountShortlist(ctx context.Context, candidateID pgtype.UUID) (
 	return count, err
 }
 
+const getPendingSender = `-- name: GetPendingSender :one
+SELECT sender_id FROM invitations
+WHERE status = 'pending' AND ((sender_id = $1::uuid AND recipient_id = $2::uuid)
+    OR (sender_id = $2::uuid AND recipient_id = $1::uuid))
+`
+
+type GetPendingSenderParams struct {
+	OneID   pgtype.UUID
+	OtherID pgtype.UUID
+}
+
+// Who sent the pending invitation between these two people. There is at most one.
+func (q *Queries) GetPendingSender(ctx context.Context, arg GetPendingSenderParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, getPendingSender, arg.OneID, arg.OtherID)
+	var sender_id pgtype.UUID
+	err := row.Scan(&sender_id)
+	return sender_id, err
+}
+
 const isViewable = `-- name: IsViewable :one
 SELECT EXISTS (SELECT 1 FROM viewable_candidates WHERE viewer_id = $1 AND candidate_id = $2)
 `
@@ -174,10 +193,15 @@ func (q *Queries) ListDiscoverable(ctx context.Context, ids []pgtype.UUID) ([]Ca
 }
 
 const listExcluded = `-- name: ListExcluded :many
-SELECT DISTINCT candidate_id FROM exclusions WHERE viewer_id = $1::uuid
+SELECT candidate_id FROM exclusions WHERE viewer_id = $1::uuid
+UNION -- also removes doubles
+SELECT recipient_id FROM invitations WHERE sender_id = $1::uuid AND status = 'pending'
+UNION
+SELECT sender_id FROM invitations WHERE recipient_id = $1::uuid AND status = 'pending'
 `
 
-// Everyone whom this candidate can't find.
+// Everyone whom this candidate must not be recommended: whoever they can't find, and whoever
+// has a pending invitation from or to them. Search still shows those (M5-01).
 func (q *Queries) ListExcluded(ctx context.Context, viewerID pgtype.UUID) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, listExcluded, viewerID)
 	if err != nil {
@@ -412,7 +436,13 @@ SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_
     EXISTS (SELECT 1 FROM selected_users AS selected WHERE selected.candidate_id = candidates.id
         AND selected.selected_id = $1::uuid) AS viewer_is_selected,
     EXISTS (SELECT 1 FROM shortlist WHERE shortlist.candidate_id = $1::uuid
-        AND shortlist.shortlisted_id = candidates.id) AS shortlisted
+        AND shortlist.shortlisted_id = candidates.id) AS shortlisted,
+    -- The pending invitation between the two. There is at most one (M5-01).
+    coalesce((SELECT CASE WHEN invitations.recipient_id = candidates.id THEN 'invited' ELSE 'invitation_received' END
+        FROM invitations WHERE invitations.status = 'pending'
+            AND ((invitations.sender_id = $1::uuid AND invitations.recipient_id = candidates.id)
+                OR (invitations.sender_id = candidates.id AND invitations.recipient_id = $1::uuid))
+    ), 'none')::text AS relation
 FROM candidates
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
 LEFT JOIN options AS professions ON professions.id = candidates.profession_id
@@ -431,6 +461,7 @@ type ListPeopleRow struct {
 	Profession       pgtype.Text
 	ViewerIsSelected bool
 	Shortlisted      bool
+	Relation         string
 }
 
 // These people with all their answers, in the same order as the IDs. What the viewer must
@@ -502,6 +533,7 @@ func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]ListP
 			&i.Profession,
 			&i.ViewerIsSelected,
 			&i.Shortlisted,
+			&i.Relation,
 		); err != nil {
 			return nil, err
 		}

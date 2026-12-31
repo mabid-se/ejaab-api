@@ -21,6 +21,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/config"
 	"github.com/mabid-se/ejaab-api/internal/health"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/invitations"
 	"github.com/mabid-se/ejaab-api/internal/jobs"
 	"github.com/mabid-se/ejaab-api/internal/matching"
 	"github.com/mabid-se/ejaab-api/internal/notify"
@@ -110,6 +111,9 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("GET /api/v1/shortlist", login.ForUser(matching.ListShortlist(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/candidates/{id}/shortlist", login.ForUser(matching.AddToShortlist(pool)))
 	mux.HandleFunc("DELETE /api/v1/candidates/{id}/shortlist", login.ForUser(matching.RemoveFromShortlist(pool)))
+	mux.HandleFunc("POST /api/v1/invitations", login.ForUser(invitations.Send(notifier, photos)))
+	mux.HandleFunc("GET /api/v1/invitations/sent", login.ForUser(invitations.ListSent(pool, photos)))
+	mux.HandleFunc("GET /api/v1/invitations/received", login.ForUser(invitations.ListReceived(pool, photos)))
 	mux.HandleFunc("GET /api/v1/profile/selected-users", login.ForUser(matching.ListSelectedUsers(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/profile/selected-users/{id}", login.ForUser(matching.SelectUser(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/selected-users/{id}", login.ForUser(matching.UnselectUser(pool)))

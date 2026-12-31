@@ -34,7 +34,7 @@ func TestACardHasOnlyWhatTheSearcherMaySee(t *testing.T) {
 		t.Helper()
 		expect(t, a.search(ali, `{}`), http.StatusOK, `{"blurred":false,"data":[{"age":26,"city":`+city+`,"country":`+country+
 			`,"firstName":"Hafsa","id":"`+id+`","lastName":`+lastName+`,"photo":null,"profession":`+profession+
-			`,"shortlisted":false}],"meta":{"page":1,"pageSize":20,"total":1}}`)
+			`,"relation":"none","shortlisted":false}],"meta":{"page":1,"pageSize":20,"total":1}}`)
 	}
 
 	expectCard(`"Khan"`, `"PK"`, `"Lahore"`, `"Doctor"`)

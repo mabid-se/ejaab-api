@@ -21,7 +21,7 @@ const shortlistPageSize = 20
 // representatives saved, in one shared list (DEC-046).
 func ListShortlist(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		candidate, ok := readVerified(w, r, pool, accountID, profiles.Browse)
+		candidate, ok := ReadVerified(w, r, pool, accountID, profiles.Browse)
 		if !ok {
 			return
 		}
@@ -46,9 +46,9 @@ func ListShortlist(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.Respon
 		for _, entry := range entries {
 			ids = append(ids, entry.ShortlistedID)
 		}
-		cards, err := readCards(r.Context(), queries, bucket, candidate.ID, ids)
+		cards, err := ReadCards(r.Context(), queries, bucket, candidate.ID, ids)
 		if err != nil {
-			writeReadError(w, err)
+			WriteReadError(w, err)
 			return
 		}
 		for i, entry := range entries { // the cards have the same order
@@ -80,7 +80,7 @@ func choose(pool *pgxpool.Pool, failure string,
 	save func(ctx context.Context, queries *db.Queries, candidateID, otherID, accountID pgtype.UUID) error,
 ) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		candidate, ok := readVerified(w, r, pool, accountID, profiles.Shortlist)
+		candidate, ok := ReadVerified(w, r, pool, accountID, profiles.Shortlist)
 		if !ok {
 			return
 		}
@@ -97,8 +97,8 @@ func choose(pool *pgxpool.Pool, failure string,
 			return save(r.Context(), queries, candidate.ID, id, accountID)
 		})
 		switch {
-		case errors.Is(err, errNotAvailable):
-			writeNotAvailable(w)
+		case errors.Is(err, ErrNotAvailable):
+			WriteNotAvailable(w)
 		case err != nil:
 			httpx.WriteServerError(w, failure, err)
 		default:
@@ -111,7 +111,7 @@ func choose(pool *pgxpool.Pool, failure string,
 // for someone who is not in it, or no longer available.
 func RemoveFromShortlist(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		candidate, ok := readVerified(w, r, pool, accountID, profiles.Shortlist)
+		candidate, ok := ReadVerified(w, r, pool, accountID, profiles.Shortlist)
 		if !ok {
 			return
 		}

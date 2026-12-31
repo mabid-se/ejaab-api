@@ -1,0 +1,54 @@
+-- name: LockPair :exec
+-- Makes any other request that also locks one of these two people wait until this transaction
+-- ends. Always in the order of the IDs, so two requests can't wait for each other forever.
+SELECT 1 FROM candidates WHERE id = ANY(@ids::uuid[]) ORDER BY id FOR NO KEY UPDATE;
+
+-- name: SendInvitation :one
+INSERT INTO invitations (sender_id, recipient_id, account_id) VALUES ($1, $2, $3) RETURNING id;
+
+-- name: ListSentInvitations :many
+-- One page of the pending invitations of this sender, the newest first, or only the one with
+-- this ID. The name and relationship are empty when the candidate sent it. concat_ws leaves
+-- out an empty surname. The relationship is the one from when it was sent.
+SELECT invitations.id, invitations.recipient_id, invitations.created_at,
+    EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+        WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) AS available,
+    concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative,
+    coalesce((SELECT links.relationship FROM representative_links AS links
+        WHERE links.candidate_id = invitations.sender_id AND links.account_id = invitations.account_id
+            AND links.created_at <= invitations.created_at
+        ORDER BY links.created_at DESC LIMIT 1), '')::text AS relationship
+FROM invitations
+LEFT JOIN representatives ON representatives.account_id = invitations.account_id
+WHERE invitations.sender_id = @sender_id::uuid AND invitations.status = 'pending'
+    AND (sqlc.narg(id)::uuid IS NULL OR invitations.id = sqlc.narg(id)::uuid)
+ORDER BY invitations.created_at DESC, invitations.id
+LIMIT @page_size::bigint OFFSET @skip::bigint;
+
+-- name: CountSentInvitations :one
+SELECT count(*) FROM invitations WHERE sender_id = $1 AND status = 'pending';
+
+-- name: ListReceivedInvitations :many
+-- One page of the pending invitations to this recipient, the newest first. A sender who is
+-- not available now is left out. Only the first name of a representative: the sender may
+-- hide the surname, and it is often the same.
+SELECT invitations.id, invitations.sender_id, invitations.created_at,
+    coalesce(representatives.first_name, '')::text AS representative,
+    coalesce((SELECT links.relationship FROM representative_links AS links
+        WHERE links.candidate_id = invitations.sender_id AND links.account_id = invitations.account_id
+            AND links.created_at <= invitations.created_at
+        ORDER BY links.created_at DESC LIMIT 1), '')::text AS relationship
+FROM invitations
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id
+LEFT JOIN representatives ON representatives.account_id = invitations.account_id
+WHERE invitations.recipient_id = @recipient_id::uuid AND invitations.status = 'pending'
+ORDER BY invitations.created_at DESC, invitations.id
+LIMIT @page_size::bigint OFFSET @skip::bigint;
+
+-- name: CountReceivedInvitations :one
+SELECT count(*)
+FROM invitations
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id
+WHERE invitations.recipient_id = $1 AND invitations.status = 'pending';

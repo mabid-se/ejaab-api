@@ -13,7 +13,7 @@
 
 **1. Send**
 
-- M5-01 Send invitation: Send invitation with eligibility check against "Who can send me invitations" (DEC-053). _(also in `ejaab-mobile`)_ [F5.1]
+- M5-01 ✅ Send invitation: Send invitation with eligibility check against "Who can send me invitations" (DEC-053). _(also in `ejaab-mobile`)_ [F5.1]
 - M5-02 Daily invitation limits: Daily limits shared across representatives (DEC-055); everyone gets the Premium limit, about 30, in the free year (DEC-117). _(also in `ejaab-mobile`)_ [F5.1]
 - M5-03 Invitation note: Optional note with moderation and contact-detail blocking (DEC-058). _(also in `ejaab-mobile`)_ [F5.1]
 

@@ -19,7 +19,7 @@ const notInterestedPageSize = 20
 // representative for them, marked as "Not interested" (DEC-059).
 func ListNotInterested(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		candidate, ok := readVerified(w, r, pool, accountID, profiles.Browse)
+		candidate, ok := ReadVerified(w, r, pool, accountID, profiles.Browse)
 		if !ok {
 			return
 		}
@@ -44,9 +44,9 @@ func ListNotInterested(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.Re
 		for _, mark := range marks {
 			ids = append(ids, mark.OtherCandidateID)
 		}
-		cards, err := readCards(r.Context(), queries, bucket, candidate.ID, ids)
+		cards, err := ReadCards(r.Context(), queries, bucket, candidate.ID, ids)
 		if err != nil {
-			writeReadError(w, err)
+			WriteReadError(w, err)
 			return
 		}
 		for i, mark := range marks { // the cards have the same order
@@ -75,7 +75,7 @@ func MarkNotInterested(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.R
 // for someone who is not marked, or no longer available.
 func UndoNotInterested(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		candidate, ok := readVerified(w, r, pool, accountID, profiles.Shortlist)
+		candidate, ok := ReadVerified(w, r, pool, accountID, profiles.Shortlist)
 		if !ok {
 			return
 		}

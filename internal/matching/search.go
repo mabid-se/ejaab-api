@@ -79,12 +79,12 @@ func Search(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWrite
 		}
 		var cards []map[string]any
 		if verified {
-			cards, err = readCards(r.Context(), queries, bucket, searcher.ID, found.Ids)
+			cards, err = ReadCards(r.Context(), queries, bucket, searcher.ID, found.Ids)
 		} else {
 			cards, err = readBlurredCards(r.Context(), queries, found.Ids)
 		}
 		if err != nil {
-			writeReadError(w, err)
+			WriteReadError(w, err)
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{

@@ -75,7 +75,7 @@ func TestAUserReadsTheRecommendationsOfTheNight(t *testing.T) {
 		t.Fatal(err)
 	}
 	card := func(name, points, summary string) string {
-		return fmt.Sprintf(`{"age":26,"city":"Lahore","country":"PK","explanation":{"points":[%s],"summary":%q},"firstName":%q,"id":%q,"lastName":"Khan","profession":null,"shortlisted":false}`,
+		return fmt.Sprintf(`{"age":26,"city":"Lahore","country":"PK","explanation":{"points":[%s],"summary":%q},"firstName":%q,"id":%q,"lastName":"Khan","profession":null,"relation":"none","shortlisted":false}`,
 			points, summary, name, a.id(t, name))
 	}
 	want := "[" + card("Hafsa", `{"field":"city","result":"match","text":"Hafsa lives in Lahore, which fits what you prefer."},`+

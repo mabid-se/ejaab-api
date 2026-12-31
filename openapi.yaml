@@ -3552,6 +3552,8 @@ paths:
                 statusCode: 429
                 message: You have sent all invitations for today. Please try again tomorrow.
                 errors: []
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
         "500":
           $ref: "#/components/responses/ServerError"
   /api/v1/invitations/sent:

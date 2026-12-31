@@ -30,7 +30,7 @@ func ListCloseMatches(pool *pgxpool.Pool, bucket storage.Bucket, now func() time
 // listToday answers with one of the two lists of today.
 func listToday(pool *pgxpool.Pool, bucket storage.Bucket, now func() time.Time, list string) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		candidate, ok := readVerified(w, r, pool, accountID, profiles.Browse)
+		candidate, ok := ReadVerified(w, r, pool, accountID, profiles.Browse)
 		if !ok {
 			return
 		}
@@ -50,7 +50,7 @@ func listToday(pool *pgxpool.Pool, bucket storage.Bucket, now func() time.Time, 
 				return
 			}
 			if cards, err = explainedCards(r.Context(), queries, bucket, self[0], fitting, today.UTC()); err != nil {
-				writeReadError(w, err)
+				WriteReadError(w, err)
 				return
 			}
 		}

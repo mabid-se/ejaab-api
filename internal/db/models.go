@@ -224,6 +224,16 @@ type IdentityFile struct {
 	RepresentativeID pgtype.UUID
 }
 
+type Invitation struct {
+	ID          pgtype.UUID
+	SenderID    pgtype.UUID
+	RecipientID pgtype.UUID
+	AccountID   pgtype.UUID
+	Status      string
+	CreatedAt   pgtype.Timestamptz
+	AnsweredAt  pgtype.Timestamptz
+}
+
 type Job struct {
 	Name        string
 	NextRun     pgtype.Timestamptz

@@ -1,0 +1,129 @@
+package invitations
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mabid-se/ejaab-api/internal/db"
+	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/matching"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
+	"github.com/mabid-se/ejaab-api/internal/storage"
+)
+
+const pageSize = 20
+
+// ListSent answers GET /api/v1/invitations/sent.
+func ListSent(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return list(pool, func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) ([]map[string]any, int64, error) {
+		total, err := queries.CountSentInvitations(ctx, candidateID)
+		if err != nil {
+			return nil, 0, err
+		}
+		invitations, err := readSent(ctx, queries, bucket, db.ListSentInvitationsParams{SenderID: candidateID, PageSize: pageSize, Skip: skip})
+		return invitations, total, err
+	})
+}
+
+// ListReceived answers GET /api/v1/invitations/received.
+func ListReceived(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return list(pool, func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) ([]map[string]any, int64, error) {
+		total, err := queries.CountReceivedInvitations(ctx, candidateID)
+		if err != nil {
+			return nil, 0, err
+		}
+		invitations, err := readReceived(ctx, queries, bucket, db.ListReceivedInvitationsParams{RecipientID: candidateID, PageSize: pageSize, Skip: skip})
+		return invitations, total, err
+	})
+}
+
+// list answers with one page of invitations. read returns the page and how many there are
+// on all pages.
+func list(pool *pgxpool.Pool,
+	read func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) ([]map[string]any, int64, error),
+) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		candidate, ok := matching.ReadVerified(w, r, pool, accountID, profiles.SendInvitations)
+		if !ok {
+			return
+		}
+		page, ok := httpx.ReadPage(w, r)
+		if !ok {
+			return
+		}
+		invitations, total, err := read(r.Context(), db.New(pool), candidate.ID, (page-1)*pageSize)
+		if err != nil {
+			matching.WriteReadError(w, err)
+			return
+		}
+		httpx.WriteJSON(w, http.StatusOK, map[string]any{
+			"data": invitations, "meta": map[string]int64{"page": page, "pageSize": pageSize, "total": total},
+		})
+	}
+}
+
+// readSent returns invitations as their sender sees them. Someone who is not available to
+// the sender any more has no card, and nothing says why.
+func readSent(ctx context.Context, queries *db.Queries, bucket storage.Bucket, which db.ListSentInvitationsParams) ([]map[string]any, error) {
+	rows, err := queries.ListSentInvitations(ctx, which)
+	if err != nil {
+		return nil, err
+	}
+	var ids []pgtype.UUID
+	for _, row := range rows {
+		if row.Available {
+			ids = append(ids, row.RecipientID)
+		}
+	}
+	cards, err := matching.ReadCards(ctx, queries, bucket, which.SenderID, ids)
+	if err != nil {
+		return nil, err
+	}
+	invitations := []map[string]any{} // not nil, so the apps never receive null
+	for _, row := range rows {
+		status, card := "unavailable", map[string]any(nil)
+		if row.Available { // the cards have the same order as these rows
+			status, card, cards = "pending", cards[0], cards[1:]
+		}
+		invitations = append(invitations, map[string]any{
+			"id": row.ID, "status": status, "candidate": card,
+			"sentBy": sentBy(row.Representative, row.Relationship), "sentAt": row.CreatedAt.Time.UTC(),
+		})
+	}
+	return invitations, nil
+}
+
+// readReceived returns invitations as their recipient sees them.
+func readReceived(ctx context.Context, queries *db.Queries, bucket storage.Bucket, which db.ListReceivedInvitationsParams) ([]map[string]any, error) {
+	rows, err := queries.ListReceivedInvitations(ctx, which)
+	if err != nil {
+		return nil, err
+	}
+	var ids []pgtype.UUID
+	for _, row := range rows {
+		ids = append(ids, row.SenderID)
+	}
+	cards, err := matching.ReadCards(ctx, queries, bucket, which.RecipientID, ids)
+	if err != nil {
+		return nil, err
+	}
+	invitations := []map[string]any{}
+	for i, row := range rows { // the cards have the same order
+		invitations = append(invitations, map[string]any{
+			"id": row.ID, "status": "pending", "candidate": cards[i],
+			"sentBy": sentBy(row.Representative, row.Relationship), "sentAt": row.CreatedAt.Time.UTC(),
+		})
+	}
+	return invitations, nil
+}
+
+// sentBy describes the representative who sent an invitation. It is null for the candidate.
+func sentBy(name, relationship string) any {
+	if name == "" {
+		return nil
+	}
+	return map[string]string{"name": name, "relationship": relationship}
+}

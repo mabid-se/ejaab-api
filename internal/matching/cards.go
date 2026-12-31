@@ -31,9 +31,9 @@ func readBlurredCards(ctx context.Context, queries *db.Queries, ids []pgtype.UUI
 	return cards, nil
 }
 
-// readCards returns the cards of these candidates as a verified viewer sees them. A card has
+// ReadCards returns the cards of these candidates as a verified viewer sees them. A card has
 // the age, never the date of birth.
-func readCards(ctx context.Context, queries *db.Queries, bucket storage.Bucket, viewerID pgtype.UUID, ids []pgtype.UUID) ([]map[string]any, error) {
+func ReadCards(ctx context.Context, queries *db.Queries, bucket storage.Bucket, viewerID pgtype.UUID, ids []pgtype.UUID) ([]map[string]any, error) {
 	people, err := listPeople(ctx, queries, viewerID, ids)
 	if err != nil {
 		return nil, err
@@ -56,14 +56,14 @@ func cardsOf(ctx context.Context, bucket storage.Bucket, people []person) ([]map
 			"id": one.ID, "firstName": one.FirstName, "lastName": one.LastName,
 			"age":     profiles.AgeOn(time.Now().UTC(), one.DateOfBirth.Time),
 			"country": one.Country, "city": one.city, "profession": one.profession, "photo": photo,
-			"shortlisted": one.shortlisted,
+			"shortlisted": one.shortlisted, "relation": one.relation,
 		})
 	}
 	return cards, nil
 }
 
-// writeReadError answers when cards or a profile could not be read.
-func writeReadError(w http.ResponseWriter, err error) {
+// WriteReadError answers when cards or a profile could not be read.
+func WriteReadError(w http.ResponseWriter, err error) {
 	if errors.Is(err, errNoLink) {
 		profiles.WriteStorageError(w, "photos not shown", err)
 		return

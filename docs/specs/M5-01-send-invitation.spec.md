@@ -1,6 +1,6 @@
 # M5-01: Send an invitation
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -76,3 +76,24 @@ Log the cause of a `500`. Never log who invited whom, or why it was refused.
 | Real use | Owner, from `ejaab-mobile` | By hand |
 
 Decided by the owner on 2026-12-31: The sender's own profile must be live. A representative with the permission sends and sees the invitations. The other side sees the representative's first name and relationship. Invited people stay in search, but not in recommendations.
+
+Results (2026-12-31):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | No list and no invitation | pass |
+| AC-2 to AC-4 | The invitation was sent, and `canInvite` was true (seen by switching the rule off) | pass |
+| AC-5, AC-6 | Passed at once: the checks are shared with M4, and AC-6 came with the lists of AC-1 | pass |
+| AC-7 | The invitation was sent | pass |
+| AC-8 | `500` instead of `409` | pass |
+| AC-9 | The card was still there | pass |
+| AC-10 | No `relation` in a profile, and invited people were recommended | pass |
+
+Decided while building:
+
+- If the photo storage doesn't answer, `POST /api/v1/invitations` gives `503` and nothing is sent, so the user can try again. This answer is new in `openapi.yaml`.
+- An ID that doesn't exist, or a missing one, gives the same `404` as a person who is not available.
+- If the sender's own profile is not live, they read that first, whoever they invite.
+- `canInvite` is also false while an invitation is pending between the two.
+- The representative's name and relationship stay with the invitation after their access ended.
+- Only the candidate is notified, not their representatives.
