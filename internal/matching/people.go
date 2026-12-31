@@ -49,14 +49,18 @@ func listPeople(ctx context.Context, queries *db.Queries, viewerID pgtype.UUID, 
 	var people []person
 	for _, row := range rows {
 		one := person{Candidate: row.Candidate, city: row.City, profession: row.Profession, shortlisted: row.Shortlisted, relation: row.Relation}
-		one.hidden = profiles.HideAnswers(&one.Candidate, choicesOf[row.Candidate.ID], row.ViewerIsSelected)
+		viewer := profiles.Viewer{Selected: row.ViewerIsSelected, Connected: row.Relation == "connected"}
+		if viewer.Connected {
+			one.BlurUntilAccepted = false // their photos are clear for this viewer
+		}
+		one.hidden = profiles.HideAnswers(&one.Candidate, choicesOf[row.Candidate.ID], viewer)
 		if one.hidden["residence"] {
 			one.city = pgtype.Text{} // empty, so null in the JSON
 		}
 		if one.hidden["profession"] {
 			one.profession = pgtype.Text{}
 		}
-		one.photos = shownPhotos(row.Candidate, photosOf[row.Candidate.ID], row.ViewerIsSelected)
+		one.photos = shownPhotos(one.Candidate, photosOf[row.Candidate.ID], viewer)
 		people = append(people, one)
 	}
 	return people, nil
@@ -64,11 +68,11 @@ func listPeople(ctx context.Context, queries *db.Queries, viewerID pgtype.UUID, 
 
 // shownPhotos returns the photos that a viewer may see: the album and the photo must both
 // allow it. While the candidate blurs their photos, one without a blurred copy is left out.
-func shownPhotos(candidate db.Candidate, photos []db.ListPhotosOfRow, selected bool) []pgtype.UUID {
+func shownPhotos(candidate db.Candidate, photos []db.ListPhotosOfRow, viewer profiles.Viewer) []pgtype.UUID {
 	var shown []pgtype.UUID
 	for _, photo := range photos {
-		if profiles.MaySee(candidate.AlbumVisibility, selected) &&
-			(!photo.Visibility.Valid || profiles.MaySee(photo.Visibility.String, selected)) &&
+		if viewer.MaySee(candidate.AlbumVisibility) &&
+			(!photo.Visibility.Valid || viewer.MaySee(photo.Visibility.String)) &&
 			(photo.HasBlurredCopy || !candidate.BlurUntilAccepted) {
 			shown = append(shown, photo.ID)
 		}
@@ -92,4 +96,21 @@ func (p person) photo(ctx context.Context, bucket storage.Bucket, id pgtype.UUID
 		return nil, errors.Join(errNoLink, err)
 	}
 	return map[string]any{"url": link, "blurred": p.BlurUntilAccepted}, nil
+}
+
+// ReadChatReaders returns who else can read the chats of each of these candidates: "wali",
+// "representative" or both, never a name (FR-PRV-041).
+func ReadChatReaders(ctx context.Context, queries *db.Queries, ids []pgtype.UUID) (map[pgtype.UUID][]string, error) {
+	rows, err := queries.ListChatReaders(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	readersOf := map[pgtype.UUID][]string{}
+	for _, id := range ids {
+		readersOf[id] = []string{} // not nil, so the apps never receive null
+	}
+	for _, row := range rows {
+		readersOf[row.CandidateID] = append(readersOf[row.CandidateID], row.Reader)
+	}
+	return readersOf, nil
 }

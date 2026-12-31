@@ -135,7 +135,7 @@ func TestAVerifiedUserOpensAProfileWithTheDefaultPrivacy(t *testing.T) {
 	expect(t, a.send("GET", profileURL(a.id(t, "Hafsa")), ali, ""), http.StatusOK,
 		`{"basics":{"age":26,"city":{"id":"`+a.option(t, "city", "Lahore")+`","name":"Lahore"},"country":"PK",`+
 			`"firstName":"Hafsa","gender":"female","lastName":"Khan","nationalities":["PK","GB"],"origin":"PK"},`+
-			`"canInvite":false,"careerAndLifestyle":{"careerPlan":"flexible","marriageTimeline":"not_sure","partnerCareer":"continue","revert":false,"smoking":"never"},`+
+			`"canInvite":false,"careerAndLifestyle":{"careerPlan":"flexible","marriageTimeline":"not_sure","partnerCareer":"continue","revert":false,"smoking":"never"},"chatReaders":[],`+
 			`"educationAndWork":{"educationLevel":`+chosen("education_level", "Bachelor's", parentOf("education_level", "Bachelor's"))+
 			`,"fieldOfStudy":`+chosen("field_of_study", "Medicine", parentOf("field_of_study", "Medicine"))+
 			`,"jobTitle":"Senior doctor","profession":`+chosen("profession", "Doctor", parentOf("profession", "Doctor"))+`},`+

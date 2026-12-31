@@ -35,6 +35,7 @@ var (
 	ConsentReminder       = Notification{"consent_reminder", "A profile you manage is still waiting for the candidate."}
 	DocumentExpiry        = Notification{"document_expiry", "Please check your ID document in Ejaab."}
 	InvitationReceived    = Notification{"invitation_received", "You have a new invitation."}
+	InvitationAccepted    = Notification{"invitation_accepted", "An invitation was accepted."}
 )
 
 // Service sends notifications to users.

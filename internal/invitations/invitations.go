@@ -115,12 +115,16 @@ func readReceived(ctx context.Context, queries *db.Queries, bucket storage.Bucke
 	if err != nil {
 		return nil, err
 	}
+	chatReaders, err := matching.ReadChatReaders(ctx, queries, ids)
+	if err != nil {
+		return nil, err
+	}
 	invitations := []map[string]any{}
 	for i, row := range rows { // the cards have the same order
 		invitations = append(invitations, map[string]any{
 			"id": row.ID, "status": "pending", "candidate": cards[i],
 			"sentBy": sentBy(row.Representative, row.Relationship), "sentAt": row.CreatedAt.Time.UTC(),
-			"note": row.Note,
+			"note": row.Note, "chatReaders": chatReaders[row.SenderID],
 		})
 	}
 	return invitations, nil

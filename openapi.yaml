@@ -3530,9 +3530,9 @@ paths:
         "409":
           description: >-
             Also "Your profile must be live before you can send invitations.", "You have already
-            invited this person.", "This person has already invited you.", "You can invite the same
-            person twice in 30 days. Please try again later." and "There is no profile yet." The
-            message in the example never says why
+            invited this person.", "This person has already invited you.", "You are already connected
+            with this person.", "You can invite the same person twice in 30 days. Please try again
+            later." and "There is no profile yet." The message in the example never says why
           content:
             application/json:
               schema:
@@ -3739,7 +3739,7 @@ paths:
                 errors: []
         "409":
           description: >-
-            Answered, withdrawn, expired or closed already
+            Answered, withdrawn, expired or closed already, or "There is no profile yet."
           content:
             application/json:
               schema:
@@ -3799,7 +3799,7 @@ paths:
                 errors: []
         "409":
           description: >-
-            Answered, withdrawn, expired or closed already
+            Answered, withdrawn, expired or closed already, or "There is no profile yet."
           content:
             application/json:
               schema:
@@ -3848,7 +3848,7 @@ paths:
                 errors: []
         "409":
           description: >-
-            Answered, withdrawn, expired or closed already
+            Answered, withdrawn, expired or closed already, or "There is no profile yet."
           content:
             application/json:
               schema:

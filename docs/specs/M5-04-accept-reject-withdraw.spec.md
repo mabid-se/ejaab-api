@@ -1,6 +1,6 @@
 # M5-04: Accept, reject, withdraw
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -72,5 +72,22 @@ Log the cause of a `500`. Never log who answered whom.
 | AC-1, AC-2, AC-4 to AC-7, AC-10 | HTTP with the local database; AC-6 sends two together | `internal/invitations` |
 | AC-3, AC-8, AC-9 | HTTP, every level for a connected viewer | `internal/matching` |
 | Real use | Owner, with two accounts, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-4 to AC-7, AC-10 | `404`, no such endpoint | pass |
+| AC-3 | No surname, and answers for accepted connections were empty | pass, for all 29 answers and the photos |
+| AC-8 | `chatReaders` was missing | pass |
+| AC-9 | Relation `none`, and still recommended | pass |
+
+Decided while building:
+
+- Inviting a connected person gives `409` "You are already connected with this person."
+- A representative who sent the invitation but has no access any more is not told that it was accepted.
+- Whether the other person is available is checked before the status, so the status tells nothing about someone who is not.
+- "Twice in 30 days" is a fixed rule in the code, not a setting, because no setting was approved for it.
+- The view `connected_candidates` has every open connection from both sides. M5-08 only fills `ended_at`.
 
 Decided by the owner on 2026-12-31: Only the candidate accepts or rejects. A representative with the permission can withdraw. The other side is told about every kind of representative who can read the chats, not only a wali. At most two invitations to the same person in 30 days.

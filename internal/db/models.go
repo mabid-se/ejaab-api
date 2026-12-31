@@ -135,6 +135,22 @@ type CandidateLanguage struct {
 	Level       string
 }
 
+type ConnectedCandidate struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+}
+
+type Connection struct {
+	ID           pgtype.UUID
+	InvitationID pgtype.UUID
+	SenderID     pgtype.UUID
+	RecipientID  pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+	EndedAt      pgtype.Timestamptz
+}
+
 type Consent struct {
 	ID               pgtype.UUID
 	CandidateID      pgtype.UUID

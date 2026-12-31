@@ -27,6 +27,25 @@ func (q *Queries) AddToShortlist(ctx context.Context, arg AddToShortlistParams) 
 	return err
 }
 
+const countInvitationsTo = `-- name: CountInvitationsTo :one
+SELECT count(*) FROM invitations
+WHERE sender_id = $1::uuid AND recipient_id = $2::uuid AND created_at > now() - make_interval(days => $3::int)
+`
+
+type CountInvitationsToParams struct {
+	SenderID    pgtype.UUID
+	RecipientID pgtype.UUID
+	Days        int32
+}
+
+// How many this candidate sent to one person in the last days. Withdrawn ones count too.
+func (q *Queries) CountInvitationsTo(ctx context.Context, arg CountInvitationsToParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countInvitationsTo, arg.SenderID, arg.RecipientID, arg.Days)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countNotInterested = `-- name: CountNotInterested :one
 SELECT count(*)
 FROM relationship_events AS events
@@ -93,6 +112,22 @@ func (q *Queries) GetPendingSender(ctx context.Context, arg GetPendingSenderPara
 	return sender_id, err
 }
 
+const isConnected = `-- name: IsConnected :one
+SELECT EXISTS (SELECT 1 FROM connected_candidates WHERE candidate_id = $1::uuid AND other_candidate_id = $2::uuid)
+`
+
+type IsConnectedParams struct {
+	OneID   pgtype.UUID
+	OtherID pgtype.UUID
+}
+
+func (q *Queries) IsConnected(ctx context.Context, arg IsConnectedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, isConnected, arg.OneID, arg.OtherID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const isViewable = `-- name: IsViewable :one
 SELECT EXISTS (SELECT 1 FROM viewable_candidates WHERE viewer_id = $1 AND candidate_id = $2)
 `
@@ -107,6 +142,40 @@ func (q *Queries) IsViewable(ctx context.Context, arg IsViewableParams) (bool, e
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const listChatReaders = `-- name: ListChatReaders :many
+SELECT DISTINCT candidate_id, (CASE role WHEN 'wali' THEN role ELSE 'representative' END)::text AS reader
+FROM representative_links
+WHERE candidate_id = ANY($1::uuid[]) AND status = 'active' AND 'read_conversations' = ANY(permissions)
+ORDER BY candidate_id, reader DESC
+`
+
+type ListChatReadersRow struct {
+	CandidateID pgtype.UUID
+	Reader      string
+}
+
+// Which kinds of people besides the candidate can read the chats of these candidates now. A
+// wali always can, and another representative with the permission.
+func (q *Queries) ListChatReaders(ctx context.Context, ids []pgtype.UUID) ([]ListChatReadersRow, error) {
+	rows, err := q.db.Query(ctx, listChatReaders, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListChatReadersRow
+	for rows.Next() {
+		var i ListChatReadersRow
+		if err := rows.Scan(&i.CandidateID, &i.Reader); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listDiscoverable = `-- name: ListDiscoverable :many
@@ -198,10 +267,13 @@ UNION -- also removes doubles
 SELECT recipient_id FROM invitations WHERE sender_id = $1::uuid AND status = 'pending'
 UNION
 SELECT sender_id FROM invitations WHERE recipient_id = $1::uuid AND status = 'pending'
+UNION
+SELECT other_candidate_id FROM connected_candidates WHERE candidate_id = $1::uuid
 `
 
 // Everyone whom this candidate must not be recommended: whoever they can't find, and whoever
-// has a pending invitation from or to them. Search still shows those (M5-01).
+// has a pending invitation from or to them or is connected with them. Search still shows
+// those (M5-01, M5-04).
 func (q *Queries) ListExcluded(ctx context.Context, viewerID pgtype.UUID) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, listExcluded, viewerID)
 	if err != nil {
@@ -437,12 +509,15 @@ SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_
         AND selected.selected_id = $1::uuid) AS viewer_is_selected,
     EXISTS (SELECT 1 FROM shortlist WHERE shortlist.candidate_id = $1::uuid
         AND shortlist.shortlisted_id = candidates.id) AS shortlisted,
-    -- The pending invitation between the two. There is at most one (M5-01).
-    coalesce((SELECT CASE WHEN invitations.recipient_id = candidates.id THEN 'invited' ELSE 'invitation_received' END
+    -- What there is between the two: an open connection, or a pending invitation. There is at
+    -- most one of each, and nobody can invite a connected person (M5-01, M5-04).
+    CASE WHEN EXISTS (SELECT 1 FROM connected_candidates AS connected
+        WHERE connected.candidate_id = $1::uuid AND connected.other_candidate_id = candidates.id)
+    THEN 'connected' ELSE coalesce((SELECT CASE WHEN invitations.recipient_id = candidates.id THEN 'invited' ELSE 'invitation_received' END
         FROM invitations WHERE invitations.status = 'pending'
             AND ((invitations.sender_id = $1::uuid AND invitations.recipient_id = candidates.id)
                 OR (invitations.sender_id = candidates.id AND invitations.recipient_id = $1::uuid))
-    ), 'none')::text AS relation
+    ), 'none') END::text AS relation
 FROM candidates
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
 LEFT JOIN options AS professions ON professions.id = candidates.profession_id
@@ -756,9 +831,11 @@ func (q *Queries) ListShortlist(ctx context.Context, arg ListShortlistParams) ([
 }
 
 const lockViewer = `-- name: LockViewer :exec
+
 SELECT 1 FROM candidates WHERE id = $1 FOR NO KEY UPDATE
 `
 
+// the wali first
 // Makes any other request or job that also locks this candidate wait until this transaction
 // ends, for example one that makes a set. NO KEY lets others still save rows that point to the candidate.
 func (q *Queries) LockViewer(ctx context.Context, id pgtype.UUID) error {

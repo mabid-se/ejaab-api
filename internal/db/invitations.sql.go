@@ -11,6 +11,60 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const answerInvitation = `-- name: AnswerInvitation :execrows
+WITH answered AS (
+    UPDATE invitations SET status = $1::text, answered_at = now()
+    WHERE invitations.id = $2 AND invitations.status = 'pending' RETURNING invitations.id
+)
+INSERT INTO invitation_events (invitation_id, old_status, new_status, account_id)
+SELECT answered.id, 'pending', $1::text, $3::uuid FROM answered
+`
+
+type AnswerInvitationParams struct {
+	Status    string
+	ID        pgtype.UUID
+	AccountID pgtype.UUID
+}
+
+// Gives a pending invitation its new status, and adds that to the history. Returns 0 when it
+// was not pending any more.
+func (q *Queries) AnswerInvitation(ctx context.Context, arg AnswerInvitationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, answerInvitation, arg.Status, arg.ID, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const connect = `-- name: Connect :one
+INSERT INTO connections (invitation_id, sender_id, recipient_id)
+SELECT invitations.id, invitations.sender_id, invitations.recipient_id FROM invitations WHERE invitations.id = $1
+RETURNING connections.id
+`
+
+// Connects the two people of an invitation.
+func (q *Queries) Connect(ctx context.Context, id pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, connect, id)
+	var id_2 pgtype.UUID
+	err := row.Scan(&id_2)
+	return id_2, err
+}
+
+const countConnections = `-- name: CountConnections :one
+SELECT count(*)
+FROM connected_candidates AS connected
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = connected.candidate_id AND viewable.candidate_id = connected.other_candidate_id
+WHERE connected.candidate_id = $1
+`
+
+func (q *Queries) CountConnections(ctx context.Context, candidateID pgtype.UUID) (int64, error) {
+	row := q.db.QueryRow(ctx, countConnections, candidateID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countInvitationHistory = `-- name: CountInvitationHistory :one
 SELECT count(*)
 FROM invitation_history AS history
@@ -73,6 +127,106 @@ func (q *Queries) CountSentInvitations(ctx context.Context, senderID pgtype.UUID
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const getInvitation = `-- name: GetInvitation :one
+SELECT sender_id, recipient_id FROM invitations WHERE id = $1
+`
+
+type GetInvitationRow struct {
+	SenderID    pgtype.UUID
+	RecipientID pgtype.UUID
+}
+
+func (q *Queries) GetInvitation(ctx context.Context, id pgtype.UUID) (GetInvitationRow, error) {
+	row := q.db.QueryRow(ctx, getInvitation, id)
+	var i GetInvitationRow
+	err := row.Scan(&i.SenderID, &i.RecipientID)
+	return i, err
+}
+
+const listAccountsToTell = `-- name: ListAccountsToTell :many
+SELECT candidates.account_id::uuid
+FROM invitations JOIN candidates ON candidates.id = invitations.sender_id
+WHERE invitations.id = $1 AND candidates.account_id IS NOT NULL
+UNION
+SELECT links.account_id::uuid
+FROM invitations JOIN representative_links AS links
+    ON links.candidate_id = invitations.sender_id AND links.account_id = invitations.account_id
+WHERE invitations.id = $1 AND links.status = 'active'
+`
+
+// Who hears that an invitation was accepted: the candidate who sent it, and the
+// representative who did it for them, if they still have access.
+func (q *Queries) ListAccountsToTell(ctx context.Context, id pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listAccountsToTell, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var candidates_account_id pgtype.UUID
+		if err := rows.Scan(&candidates_account_id); err != nil {
+			return nil, err
+		}
+		items = append(items, candidates_account_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listConnections = `-- name: ListConnections :many
+SELECT connected.id, connected.other_candidate_id, connected.created_at
+FROM connected_candidates AS connected
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = connected.candidate_id AND viewable.candidate_id = connected.other_candidate_id
+WHERE connected.candidate_id = $1::uuid
+    AND ($2::uuid IS NULL OR connected.id = $2::uuid)
+ORDER BY connected.created_at DESC, connected.id
+LIMIT $3::bigint OFFSET $4::bigint
+`
+
+type ListConnectionsParams struct {
+	CandidateID pgtype.UUID
+	ID          pgtype.UUID
+	PageSize    int64
+	Skip        int64
+}
+
+type ListConnectionsRow struct {
+	ID               pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+}
+
+// One page of the open connections of this candidate, the newest first, or only the one with
+// this ID. Whoever is not available now is left out.
+func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams) ([]ListConnectionsRow, error) {
+	rows, err := q.db.Query(ctx, listConnections,
+		arg.CandidateID,
+		arg.ID,
+		arg.PageSize,
+		arg.Skip,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListConnectionsRow
+	for rows.Next() {
+		var i ListConnectionsRow
+		if err := rows.Scan(&i.ID, &i.OtherCandidateID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listInvitationHistory = `-- name: ListInvitationHistory :many

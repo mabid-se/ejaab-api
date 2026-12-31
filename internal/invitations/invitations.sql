@@ -19,6 +19,56 @@ SELECT id FROM sent;
 -- answered ones count too.
 SELECT count(*) FROM invitations WHERE sender_id = @sender_id AND created_at >= @since;
 
+-- name: GetInvitation :one
+SELECT sender_id, recipient_id FROM invitations WHERE id = $1;
+
+-- name: AnswerInvitation :execrows
+-- Gives a pending invitation its new status, and adds that to the history. Returns 0 when it
+-- was not pending any more.
+WITH answered AS (
+    UPDATE invitations SET status = @status::text, answered_at = now()
+    WHERE invitations.id = @id AND invitations.status = 'pending' RETURNING invitations.id
+)
+INSERT INTO invitation_events (invitation_id, old_status, new_status, account_id)
+SELECT answered.id, 'pending', @status::text, @account_id::uuid FROM answered;
+
+-- name: Connect :one
+-- Connects the two people of an invitation.
+INSERT INTO connections (invitation_id, sender_id, recipient_id)
+SELECT invitations.id, invitations.sender_id, invitations.recipient_id FROM invitations WHERE invitations.id = $1
+RETURNING connections.id;
+
+-- name: ListAccountsToTell :many
+-- Who hears that an invitation was accepted: the candidate who sent it, and the
+-- representative who did it for them, if they still have access.
+SELECT candidates.account_id::uuid
+FROM invitations JOIN candidates ON candidates.id = invitations.sender_id
+WHERE invitations.id = @id AND candidates.account_id IS NOT NULL
+UNION
+SELECT links.account_id::uuid
+FROM invitations JOIN representative_links AS links
+    ON links.candidate_id = invitations.sender_id AND links.account_id = invitations.account_id
+WHERE invitations.id = @id AND links.status = 'active';
+
+-- name: ListConnections :many
+-- One page of the open connections of this candidate, the newest first, or only the one with
+-- this ID. Whoever is not available now is left out.
+SELECT connected.id, connected.other_candidate_id, connected.created_at
+FROM connected_candidates AS connected
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = connected.candidate_id AND viewable.candidate_id = connected.other_candidate_id
+WHERE connected.candidate_id = @candidate_id::uuid
+    AND (sqlc.narg(id)::uuid IS NULL OR connected.id = sqlc.narg(id)::uuid)
+ORDER BY connected.created_at DESC, connected.id
+LIMIT @page_size::bigint OFFSET @skip::bigint;
+
+-- name: CountConnections :one
+SELECT count(*)
+FROM connected_candidates AS connected
+JOIN viewable_candidates AS viewable
+    ON viewable.viewer_id = connected.candidate_id AND viewable.candidate_id = connected.other_candidate_id
+WHERE connected.candidate_id = $1;
+
 -- name: ListSentInvitations :many
 -- One page of the pending invitations of this sender, the newest first, or only the one with
 -- this ID. The name and relationship are empty when the candidate sent it. concat_ws leaves
