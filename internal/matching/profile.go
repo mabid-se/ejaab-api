@@ -65,9 +65,14 @@ func OpenProfile(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.Response
 			httpx.WriteServerError(w, "profile not read", err)
 			return
 		}
+		phone, err := readPhone(r.Context(), queries, viewer.ID, one)
+		if err != nil {
+			httpx.WriteServerError(w, "profile not read", err)
+			return
+		}
 		profile["id"], profile["photos"], profile["shortlisted"] = one.ID, photos, one.shortlisted
 		profile["relation"], profile["canInvite"] = one.relation, canInvite
-		profile["chatReaders"] = chatReaders[one.ID]
+		profile["chatReaders"], profile["phone"] = chatReaders[one.ID], phone
 		httpx.WriteJSON(w, http.StatusOK, profile)
 	}
 }

@@ -143,7 +143,7 @@ func TestAVerifiedUserOpensAProfileWithTheDefaultPrivacy(t *testing.T) {
 			`"id":"`+a.id(t, "Hafsa")+`",`+
 			`"languagesAndHeight":{"heightCm":163,"languages":[{"languageId":"`+a.option(t, "language", "Urdu")+`","level":"native","name":"Urdu"}]},`+
 			`"maritalStatusAndChildren":{"childrenLiveWithMe":null,"futureChildren":"want","hasChildren":null,"maritalStatus":"divorced"},`+
-			`"photos":[],`+
+			`"phone":null,"photos":[],`+
 			`"relation":"none","religion":{"beard":null,"halalDiet":"mostly","hijab":"hijab","madhhab":null,"movement":null,"practice":"practising","prayer":"usually","sect":"sunni"},`+
 			`"shortlisted":false,"texts":{"aboutMe":"About me.","aboutMyFamily":"My family.","lookingFor":"Someone kind."}}`)
 }

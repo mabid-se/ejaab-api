@@ -200,6 +200,11 @@ func listDiscoverable(ctx context.Context, queries *db.Queries, ids []pgtype.UUI
 	if err != nil {
 		return nil, err
 	}
+	return withPreferences(ctx, queries, candidates)
+}
+
+// withPreferences adds what these candidates chose from the lists, and their preferences.
+func withPreferences(ctx context.Context, queries *db.Queries, candidates []db.Candidate) ([]matchable, error) {
 	people, err := withOptions(ctx, queries, candidates)
 	if err != nil {
 		return nil, err

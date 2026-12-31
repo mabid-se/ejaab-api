@@ -1,6 +1,6 @@
 # M5-12: Phone number visibility
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -53,3 +53,12 @@ Never log a phone number, or who saw it.
 | --- | --- | --- |
 | AC-1 to AC-9 | HTTP with the local database, a table of settings and viewers | `internal/matching` |
 | Real use | Owner, with two accounts, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First | Now |
+| --- | --- | --- |
+| AC-1 to AC-7, AC-9 | failed, because the profile had no `phone` | pass |
+| AC-8 | passed from the start: it only guards that cards stay without a number | pass |
+
+Built like this, where the spec left it open: a connected person sees an Open number too, also when they fail the candidate's Mandatory preferences. The lists of invitations and connections are tested in `internal/invitations`.
