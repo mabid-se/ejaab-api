@@ -27,7 +27,7 @@
 
 - M5-08 ✅ End, block, hide: End connection; block; hide from a specific user. _(also in `ejaab-mobile`)_ [F5.4: DEC-016, DEC-057]
 - M5-09 ✅ Hide my profile: Hide my profile from everyone, and show it again (DEC-061). _(also in `ejaab-mobile`)_ [F5.4: DEC-016, DEC-057]
-- M5-10 Found my match: Closing status; close pending invitations; optional success consent. _(also in `ejaab-mobile`)_ [F5.5: DEC-059]
+- M5-10 ✅ Found my match: Closing status; close pending invitations; optional success consent. _(also in `ejaab-mobile`)_ [F5.5: DEC-059]
 - M5-12 Phone number visibility: Private: accepted connections only. Open: verified users who pass the invitation filter (DEC-175). _(also in `ejaab-mobile`)_ [F5.7: DEC-175, DEC-085]
 
 **4. Timed**

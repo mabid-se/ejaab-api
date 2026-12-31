@@ -79,6 +79,7 @@ Update this file at the end of every slice.
 - **M5-05:** Effects of a rejection. Whoever is rejected no longer finds the person who rejected them, and everything looks exactly as if that person hid their profile. The one who rejected still finds the other and can invite them later, which undoes the rejection. Inviting or accepting someone also undoes "Not interested". Not yet tried on `ejaab-dev`.
 - **M5-08:** End, block, hide. Only the candidate can do it, also when not verified, and the other person is never told. After ending a connection or hiding, the other one no longer finds the candidate. A block works both ways. Both also answer a pending invitation, and a block ends the connection. Two lists show who is blocked or hidden from, to undo it. Not yet tried on `ejaab-dev`.
 - **M5-09:** Hide my profile. Only the candidate can hide the profile from everyone new, and show it again without a new review. People they are connected with still open it. While hidden, they can still search and accept invitations, but not send any, and the ones they sent are not shown. Not yet tried on `ejaab-dev`.
+- **M5-10:** Found my match. The candidate says that they found their match, and their profile is hidden. All pending invitations close, in both directions, and the other side reads "This candidate is no longer looking", without a name. Connections stay. The candidate can say that they met on Ejaab and agree to be contacted about their story, and take that back. Showing or hiding the profile ends the match and the consent. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -94,7 +95,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 6. M5-05 ✅ Effects of a rejection
 7. M5-08 ✅ End, block, hide
 8. M5-09 ✅ Hide my profile
-9. M5-10 Found my match
+9. M5-10 ✅ Found my match
 10. M5-12 Phone number visibility
 11. M5-06 Invitation reminders
 12. M5-07 Expiry and second invitation
@@ -109,9 +110,9 @@ M3-06 and M3-07 can still be built when Docker is installed.
 
 Each slice adds its steps here.
 
-1. Every slice: run `goose up` once, after the last slice. So far it adds three tables (`invitations`, with the note, `invitation_events` and `connections`), one empty column (`undone_account_id`) and one setting (`daily_invitations`), and changes who can open a hidden profile, so no data can be lost.
+1. Every slice: run `goose up` once, after the last slice. So far it adds four tables (`invitations`, with the note, `invitation_events`, `connections` and `found_matches`), one empty column (`undone_account_id`) and one setting (`daily_invitations`), and changes who can open a hidden profile, so no data can be lost.
 2. Add these decisions of 2026-12-31 to the decisions log in `ejaab-requirements`. They are at the end of the M5 specs. The most important one: at most two invitations to the same person in 30 days, also when withdrawn (DEC-056 and DEC-057 don't say this).
-3. M5-01 to M5-05, M5-08, M5-09 and M5-11: try steps 44 to 51 under "Test with the apps".
+3. M5-01 to M5-05 and M5-08 to M5-11: try steps 44 to 52 under "Test with the apps".
 
 ## M4: built and merged
 
@@ -299,6 +300,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 49. M5-05: in `ejaab-mobile`, as the verified man of step 35, save a woman in the shortlist and invite her. Let her reject it: his phone must show nothing, she must be gone from his search and shortlist, and his sent list must say "This profile is no longer available to you." She must still find him. Let her invite him: he must see the invitation and open her profile again, and the old line must be gone from his sent list.
 50. M5-08: in `ejaab-mobile`, as the woman who is connected with the man of step 35, try to hide from him: it must be refused, because you are connected. End the connection: his phone must show nothing, he must no longer find her, and she must still find him. Then block him: neither must find the other, and he must be in her blocked list. Unblock him: she must find him again, but he must not find her. As another woman without an invitation from him, hide from him and undo it: he must find her again. His representative must not be able to do any of this.
 51. M5-09: in `ejaab-mobile`, as a woman who is connected with one man and has a pending invitation from another, hide your profile in the privacy settings. The connected man must still open her profile. The other one must not find her, and his sent list must say "This profile is no longer available to you." She must still find people, but not be able to invite them, and her recommendations must be empty. Accept the pending invitation: both must be connected, and he must open her profile again. Show the profile again: everyone must find her at once.
+52. M5-10: in `ejaab-mobile`, as a woman who is connected with one man, let another man invite her, and let her invite a third one. Then mark "Found my match", say that you met on Ejaab and agree to be contacted. Both open invitations must say "This candidate is no longer looking" on the phones of the two men, without her name, and must be gone from her own lists. The connected man must still open her profile, and nobody new must find her. Take the consent back: it must stay off when you open the settings again. Then show the profile again: she must be found, and the second man must be able to invite her again.
 
 **Before the API goes live:**
 

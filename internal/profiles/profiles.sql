@@ -130,6 +130,27 @@ UPDATE candidates SET first_name_only = $2 WHERE id = $1;
 -- name: SaveProfileVisibility :exec
 UPDATE candidates SET profile_visibility = $2 WHERE id = $1;
 
+-- name: SaveFoundMatch :exec
+-- Saves a new match, or changes the answers of the one that counts. The time of a consent
+-- stays when the same answer is sent again.
+INSERT INTO found_matches (candidate_id, met_on_ejaab, consented_at)
+VALUES (@candidate_id, @met_on_ejaab, CASE WHEN @story_consent::boolean THEN now() END)
+ON CONFLICT (candidate_id) WHERE came_back_at IS NULL DO UPDATE SET met_on_ejaab = excluded.met_on_ejaab,
+    consented_at = CASE WHEN @story_consent::boolean AND (found_matches.consented_at IS NULL OR found_matches.consent_ended_at IS NOT NULL)
+        THEN now() ELSE found_matches.consented_at END,
+    consent_ended_at = CASE WHEN NOT @story_consent::boolean AND found_matches.consented_at IS NOT NULL
+        THEN coalesce(found_matches.consent_ended_at, now()) END;
+
+-- name: GetFoundMatch :one
+SELECT met_on_ejaab, (consented_at IS NOT NULL AND consent_ended_at IS NULL)::boolean AS story_consent
+FROM found_matches WHERE candidate_id = $1 AND came_back_at IS NULL;
+
+-- name: EndFoundMatch :exec
+-- The candidate looks for someone again, so a consent ends too. Does nothing without a match.
+UPDATE found_matches SET came_back_at = now(),
+    consent_ended_at = CASE WHEN consented_at IS NOT NULL THEN coalesce(consent_ended_at, now()) END
+WHERE candidate_id = $1 AND came_back_at IS NULL;
+
 -- name: SavePhone :exec
 -- The same number stays verified. A new one, or none, is not verified.
 UPDATE candidates

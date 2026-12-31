@@ -32,6 +32,16 @@ WITH answered AS (
 INSERT INTO invitation_events (invitation_id, old_status, new_status, account_id)
 SELECT answered.id, 'pending', @status::text, @account_id::uuid FROM answered;
 
+-- name: CloseInvitations :exec
+-- Closes every pending invitation from or to a candidate who found a match, and adds that to
+-- the history.
+WITH closed AS (
+    UPDATE invitations SET status = 'closed', answered_at = now()
+    WHERE status = 'pending' AND (sender_id = @candidate_id::uuid OR recipient_id = @candidate_id::uuid) RETURNING invitations.id
+)
+INSERT INTO invitation_events (invitation_id, old_status, new_status, account_id)
+SELECT closed.id, 'pending', 'closed', @account_id::uuid FROM closed;
+
 -- name: SaveRelationshipEvent :exec
 -- Saves a rejection, a block or a hide. From now on, the other person can't find who did it:
 -- the view exclusions reads this. What counts already stays as it is.
@@ -135,12 +145,15 @@ WHERE connected.candidate_id = $1;
 -- name: ListSentInvitations :many
 -- One page of the pending invitations of this sender, the newest first, or only the one with
 -- this ID. A rejected one stays in the list while that rejection counts, and is then never
--- available, so it looks like a pending one to somebody who hid their profile. The name and
+-- available, so it looks like a pending one to somebody who hid their profile. One that the
+-- other side closed stays too, also when they look for someone again. The name and
 -- relationship are empty when the candidate sent it. concat_ws leaves out an empty surname.
 -- The relationship is the one from when it was sent.
 SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitations.note,
-    EXISTS (SELECT 1 FROM viewable_candidates AS viewable
-        WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) AS available,
+    (CASE WHEN invitations.status = 'closed' THEN 'closed'
+        WHEN EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+            WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) THEN 'pending'
+        ELSE 'unavailable' END)::text AS shown_status,
     concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative,
     coalesce((SELECT links.relationship FROM representative_links AS links
         WHERE links.candidate_id = invitations.sender_id AND links.account_id = invitations.account_id
@@ -153,7 +166,9 @@ WHERE invitations.sender_id = @sender_id::uuid
         SELECT 1 FROM relationship_events AS events
         WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
             AND events.kind = 'rejected' AND events.undone_at IS NULL
-            AND events.created_at <= invitations.answered_at))) -- not an older one, which was undone
+            AND events.created_at <= invitations.answered_at)) -- not an older one, which was undone
+        OR EXISTS (SELECT 1 FROM closed_invitations AS closed
+            WHERE closed.invitation_id = invitations.id AND closed.candidate_id = invitations.sender_id))
     AND (sqlc.narg(id)::uuid IS NULL OR invitations.id = sqlc.narg(id)::uuid)
 ORDER BY invitations.created_at DESC, invitations.id
 LIMIT @page_size::bigint OFFSET @skip::bigint;
@@ -166,32 +181,38 @@ WHERE invitations.sender_id = $1
         SELECT 1 FROM relationship_events AS events
         WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
             AND events.kind = 'rejected' AND events.undone_at IS NULL
-            AND events.created_at <= invitations.answered_at)));
+            AND events.created_at <= invitations.answered_at))
+        OR EXISTS (SELECT 1 FROM closed_invitations AS closed
+            WHERE closed.invitation_id = invitations.id AND closed.candidate_id = invitations.sender_id));
 
 -- name: ListReceivedInvitations :many
--- One page of the pending invitations to this recipient, the newest first. A sender who is
--- not available now is left out. Only the first name of a representative: the sender may
--- hide the surname, and it is often the same.
-SELECT invitations.id, invitations.sender_id, invitations.created_at, invitations.note,
+-- One page of the pending invitations to this recipient, the newest first, and of those that
+-- the sender closed. A pending one from a sender who is not available now is left out. Only
+-- the first name of a representative: the sender may hide the surname, and it is often the same.
+SELECT invitations.id, invitations.sender_id, invitations.status, invitations.created_at, invitations.note,
     coalesce(representatives.first_name, '')::text AS representative,
     coalesce((SELECT links.relationship FROM representative_links AS links
         WHERE links.candidate_id = invitations.sender_id AND links.account_id = invitations.account_id
             AND links.created_at <= invitations.created_at
         ORDER BY links.created_at DESC LIMIT 1), '')::text AS relationship
 FROM invitations
-JOIN viewable_candidates AS viewable
-    ON viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id
 LEFT JOIN representatives ON representatives.account_id = invitations.account_id
-WHERE invitations.recipient_id = @recipient_id::uuid AND invitations.status = 'pending'
+WHERE invitations.recipient_id = @recipient_id::uuid
+    AND ((invitations.status = 'pending' AND EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+            WHERE viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id))
+        OR EXISTS (SELECT 1 FROM closed_invitations AS closed
+            WHERE closed.invitation_id = invitations.id AND closed.candidate_id = invitations.recipient_id))
 ORDER BY invitations.created_at DESC, invitations.id
 LIMIT @page_size::bigint OFFSET @skip::bigint;
 
 -- name: CountReceivedInvitations :one
-SELECT count(*)
-FROM invitations
-JOIN viewable_candidates AS viewable
-    ON viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id
-WHERE invitations.recipient_id = $1 AND invitations.status = 'pending';
+-- The same invitations as in ListReceivedInvitations.
+SELECT count(*) FROM invitations
+WHERE invitations.recipient_id = $1
+    AND ((invitations.status = 'pending' AND EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+            WHERE viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id))
+        OR EXISTS (SELECT 1 FROM closed_invitations AS closed
+            WHERE closed.invitation_id = invitations.id AND closed.candidate_id = invitations.recipient_id));
 
 -- name: ListInvitationHistory :many
 -- One page of the history of this candidate, the newest first. account_id is who reads it:

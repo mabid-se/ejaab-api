@@ -29,7 +29,8 @@ func (q *Queries) AddToShortlist(ctx context.Context, arg AddToShortlistParams) 
 
 const countInvitationsTo = `-- name: CountInvitationsTo :one
 SELECT count(*) FROM invitations
-WHERE sender_id = $1::uuid AND recipient_id = $2::uuid AND created_at > now() - make_interval(days => $3::int)
+WHERE sender_id = $1::uuid AND recipient_id = $2::uuid AND status <> 'closed'
+    AND created_at > now() - make_interval(days => $3::int)
 `
 
 type CountInvitationsToParams struct {
@@ -38,7 +39,8 @@ type CountInvitationsToParams struct {
 	Days        int32
 }
 
-// How many this candidate sent to one person in the last days. Withdrawn ones count too.
+// How many this candidate sent to one person in the last days. Withdrawn ones count too, but
+// not those that were closed because one of the two found a match.
 func (q *Queries) CountInvitationsTo(ctx context.Context, arg CountInvitationsToParams) (int64, error) {
 	row := q.db.QueryRow(ctx, countInvitationsTo, arg.SenderID, arg.RecipientID, arg.Days)
 	var count int64

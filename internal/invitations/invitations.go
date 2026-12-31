@@ -77,7 +77,7 @@ func writePage(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, size 
 }
 
 // readSent returns invitations as their sender sees them. Someone who is not available to
-// the sender any more has no card, and nothing says why.
+// the sender any more has no card. Nothing says why, unless they found a match.
 func readSent(ctx context.Context, queries *db.Queries, bucket storage.Bucket, which db.ListSentInvitationsParams) ([]map[string]any, error) {
 	rows, err := queries.ListSentInvitations(ctx, which)
 	if err != nil {
@@ -85,7 +85,7 @@ func readSent(ctx context.Context, queries *db.Queries, bucket storage.Bucket, w
 	}
 	var ids []pgtype.UUID
 	for _, row := range rows {
-		if row.Available {
+		if row.ShownStatus == "pending" {
 			ids = append(ids, row.RecipientID)
 		}
 	}
@@ -95,12 +95,12 @@ func readSent(ctx context.Context, queries *db.Queries, bucket storage.Bucket, w
 	}
 	invitations := []map[string]any{} // not nil, so the apps never receive null
 	for _, row := range rows {
-		status, card := "unavailable", map[string]any(nil)
-		if row.Available { // the cards have the same order as these rows
-			status, card, cards = "pending", cards[0], cards[1:]
+		card := map[string]any(nil)
+		if row.ShownStatus == "pending" { // the cards have the same order as these rows
+			card, cards = cards[0], cards[1:]
 		}
 		invitations = append(invitations, map[string]any{
-			"id": row.ID, "status": status, "candidate": card,
+			"id": row.ID, "status": row.ShownStatus, "candidate": card,
 			"sentBy": sentBy(row.Representative, row.Relationship), "sentAt": row.CreatedAt.Time.UTC(),
 			"note": row.Note,
 		})
@@ -108,7 +108,8 @@ func readSent(ctx context.Context, queries *db.Queries, bucket storage.Bucket, w
 	return invitations, nil
 }
 
-// readReceived returns invitations as their recipient sees them.
+// readReceived returns invitations as their recipient sees them. A closed one has no card, and
+// doesn't say who reads the chats.
 func readReceived(ctx context.Context, queries *db.Queries, bucket storage.Bucket, which db.ListReceivedInvitationsParams) ([]map[string]any, error) {
 	rows, err := queries.ListReceivedInvitations(ctx, which)
 	if err != nil {
@@ -116,7 +117,9 @@ func readReceived(ctx context.Context, queries *db.Queries, bucket storage.Bucke
 	}
 	var ids []pgtype.UUID
 	for _, row := range rows {
-		ids = append(ids, row.SenderID)
+		if row.Status == "pending" {
+			ids = append(ids, row.SenderID)
+		}
 	}
 	cards, err := matching.ReadCards(ctx, queries, bucket, which.RecipientID, ids)
 	if err != nil {
@@ -127,11 +130,16 @@ func readReceived(ctx context.Context, queries *db.Queries, bucket storage.Bucke
 		return nil, err
 	}
 	invitations := []map[string]any{}
-	for i, row := range rows { // the cards have the same order
+	for _, row := range rows {
+		card, readers := map[string]any(nil), []string{}
+		if row.Status == "pending" { // the cards have the same order as these rows
+			card, cards = cards[0], cards[1:]
+			readers = chatReaders[row.SenderID]
+		}
 		invitations = append(invitations, map[string]any{
-			"id": row.ID, "status": "pending", "candidate": cards[i],
+			"id": row.ID, "status": row.Status, "candidate": card,
 			"sentBy": sentBy(row.Representative, row.Relationship), "sentAt": row.CreatedAt.Time.UTC(),
-			"note": row.Note, "chatReaders": chatReaders[row.SenderID],
+			"note": row.Note, "chatReaders": readers,
 		})
 	}
 	return invitations, nil

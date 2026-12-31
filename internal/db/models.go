@@ -135,6 +135,11 @@ type CandidateLanguage struct {
 	Level       string
 }
 
+type ClosedInvitation struct {
+	InvitationID pgtype.UUID
+	CandidateID  pgtype.UUID
+}
+
 type ConnectedCandidate struct {
 	ID               pgtype.UUID
 	CandidateID      pgtype.UUID
@@ -190,6 +195,16 @@ type FieldVisibility struct {
 	CandidateID pgtype.UUID
 	Field       string
 	Level       string
+}
+
+type FoundMatch struct {
+	ID             pgtype.UUID
+	CandidateID    pgtype.UUID
+	MetOnEjaab     pgtype.Bool
+	CreatedAt      pgtype.Timestamptz
+	ConsentedAt    pgtype.Timestamptz
+	ConsentEndedAt pgtype.Timestamptz
+	CameBackAt     pgtype.Timestamptz
 }
 
 type IdentityChange struct {

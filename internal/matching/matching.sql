@@ -162,9 +162,11 @@ WHERE status = 'pending' AND ((sender_id = @one_id::uuid AND recipient_id = @oth
 SELECT EXISTS (SELECT 1 FROM connected_candidates WHERE candidate_id = @one_id::uuid AND other_candidate_id = @other_id::uuid);
 
 -- name: CountInvitationsTo :one
--- How many this candidate sent to one person in the last days. Withdrawn ones count too.
+-- How many this candidate sent to one person in the last days. Withdrawn ones count too, but
+-- not those that were closed because one of the two found a match.
 SELECT count(*) FROM invitations
-WHERE sender_id = @sender_id::uuid AND recipient_id = @recipient_id::uuid AND created_at > now() - make_interval(days => @days::int);
+WHERE sender_id = @sender_id::uuid AND recipient_id = @recipient_id::uuid AND status <> 'closed'
+    AND created_at > now() - make_interval(days => @days::int);
 
 -- name: ListChatReaders :many
 -- Which kinds of people besides the candidate can read the chats of these candidates now. A

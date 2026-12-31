@@ -1,6 +1,6 @@
 # M5-10: Found my match
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -62,5 +62,13 @@ Log the cause of a `500`. Never log who found a match.
 | --- | --- | --- |
 | AC-1 to AC-9 | HTTP with the local database; also an invitation sent at the same moment | `internal/invitations` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First | Now |
+| --- | --- | --- |
+| AC-1 to AC-9 | failed, because the endpoint did not exist | pass |
+
+Built like this, where the spec left it open: hiding the profile instead of showing it (M5-09) also ends the match and the consent. A closed invitation stays in the list of the other side, also after the candidate comes back.
 
 Decided by the owner on 2026-12-31: The candidate can come back. Invitations in both directions close. The consent only allows us to contact them, with the text above.

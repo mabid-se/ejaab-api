@@ -168,6 +168,7 @@ func TestAccountAddressesAreConnectedAndNeedALogin(t *testing.T) {
 		{"PUT", "/api/v1/profile/privacy/fields"},
 		{"PUT", "/api/v1/profile/privacy/name"},
 		{"PUT", "/api/v1/profile/privacy/visibility"},
+		{"PUT", "/api/v1/profile/found-match"},
 		{"PUT", "/api/v1/profile/phone"},
 		{"DELETE", "/api/v1/profile/phone"},
 		{"POST", "/api/v1/profile/phone/verification"},

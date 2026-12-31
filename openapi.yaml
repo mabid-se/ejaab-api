@@ -1301,7 +1301,7 @@ paths:
           description: Saved
         "400":
           description: >-
-            Consent without having met on Ejaab
+            storyConsent is missing, or true without having met on Ejaab
           content:
             application/json:
               schema:

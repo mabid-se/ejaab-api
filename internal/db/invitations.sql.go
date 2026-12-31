@@ -36,6 +36,27 @@ func (q *Queries) AnswerInvitation(ctx context.Context, arg AnswerInvitationPara
 	return result.RowsAffected(), nil
 }
 
+const closeInvitations = `-- name: CloseInvitations :exec
+WITH closed AS (
+    UPDATE invitations SET status = 'closed', answered_at = now()
+    WHERE status = 'pending' AND (sender_id = $1::uuid OR recipient_id = $1::uuid) RETURNING invitations.id
+)
+INSERT INTO invitation_events (invitation_id, old_status, new_status, account_id)
+SELECT closed.id, 'pending', 'closed', $2::uuid FROM closed
+`
+
+type CloseInvitationsParams struct {
+	CandidateID pgtype.UUID
+	AccountID   pgtype.UUID
+}
+
+// Closes every pending invitation from or to a candidate who found a match, and adds that to
+// the history.
+func (q *Queries) CloseInvitations(ctx context.Context, arg CloseInvitationsParams) error {
+	_, err := q.db.Exec(ctx, closeInvitations, arg.CandidateID, arg.AccountID)
+	return err
+}
+
 const connect = `-- name: Connect :one
 INSERT INTO connections (invitation_id, sender_id, recipient_id)
 SELECT invitations.id, invitations.sender_id, invitations.recipient_id FROM invitations WHERE invitations.id = $1
@@ -123,13 +144,15 @@ func (q *Queries) CountInvitationsSince(ctx context.Context, arg CountInvitation
 }
 
 const countReceivedInvitations = `-- name: CountReceivedInvitations :one
-SELECT count(*)
-FROM invitations
-JOIN viewable_candidates AS viewable
-    ON viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id
-WHERE invitations.recipient_id = $1 AND invitations.status = 'pending'
+SELECT count(*) FROM invitations
+WHERE invitations.recipient_id = $1
+    AND ((invitations.status = 'pending' AND EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+            WHERE viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id))
+        OR EXISTS (SELECT 1 FROM closed_invitations AS closed
+            WHERE closed.invitation_id = invitations.id AND closed.candidate_id = invitations.recipient_id))
 `
 
+// The same invitations as in ListReceivedInvitations.
 func (q *Queries) CountReceivedInvitations(ctx context.Context, recipientID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countReceivedInvitations, recipientID)
 	var count int64
@@ -144,7 +167,9 @@ WHERE invitations.sender_id = $1
         SELECT 1 FROM relationship_events AS events
         WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
             AND events.kind = 'rejected' AND events.undone_at IS NULL
-            AND events.created_at <= invitations.answered_at)))
+            AND events.created_at <= invitations.answered_at))
+        OR EXISTS (SELECT 1 FROM closed_invitations AS closed
+            WHERE closed.invitation_id = invitations.id AND closed.candidate_id = invitations.sender_id))
 `
 
 // The same invitations as in ListSentInvitations.
@@ -424,17 +449,19 @@ func (q *Queries) ListInvitationHistory(ctx context.Context, arg ListInvitationH
 }
 
 const listReceivedInvitations = `-- name: ListReceivedInvitations :many
-SELECT invitations.id, invitations.sender_id, invitations.created_at, invitations.note,
+SELECT invitations.id, invitations.sender_id, invitations.status, invitations.created_at, invitations.note,
     coalesce(representatives.first_name, '')::text AS representative,
     coalesce((SELECT links.relationship FROM representative_links AS links
         WHERE links.candidate_id = invitations.sender_id AND links.account_id = invitations.account_id
             AND links.created_at <= invitations.created_at
         ORDER BY links.created_at DESC LIMIT 1), '')::text AS relationship
 FROM invitations
-JOIN viewable_candidates AS viewable
-    ON viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id
 LEFT JOIN representatives ON representatives.account_id = invitations.account_id
-WHERE invitations.recipient_id = $1::uuid AND invitations.status = 'pending'
+WHERE invitations.recipient_id = $1::uuid
+    AND ((invitations.status = 'pending' AND EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+            WHERE viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id))
+        OR EXISTS (SELECT 1 FROM closed_invitations AS closed
+            WHERE closed.invitation_id = invitations.id AND closed.candidate_id = invitations.recipient_id))
 ORDER BY invitations.created_at DESC, invitations.id
 LIMIT $2::bigint OFFSET $3::bigint
 `
@@ -448,15 +475,16 @@ type ListReceivedInvitationsParams struct {
 type ListReceivedInvitationsRow struct {
 	ID             pgtype.UUID
 	SenderID       pgtype.UUID
+	Status         string
 	CreatedAt      pgtype.Timestamptz
 	Note           pgtype.Text
 	Representative string
 	Relationship   string
 }
 
-// One page of the pending invitations to this recipient, the newest first. A sender who is
-// not available now is left out. Only the first name of a representative: the sender may
-// hide the surname, and it is often the same.
+// One page of the pending invitations to this recipient, the newest first, and of those that
+// the sender closed. A pending one from a sender who is not available now is left out. Only
+// the first name of a representative: the sender may hide the surname, and it is often the same.
 func (q *Queries) ListReceivedInvitations(ctx context.Context, arg ListReceivedInvitationsParams) ([]ListReceivedInvitationsRow, error) {
 	rows, err := q.db.Query(ctx, listReceivedInvitations, arg.RecipientID, arg.PageSize, arg.Skip)
 	if err != nil {
@@ -469,6 +497,7 @@ func (q *Queries) ListReceivedInvitations(ctx context.Context, arg ListReceivedI
 		if err := rows.Scan(
 			&i.ID,
 			&i.SenderID,
+			&i.Status,
 			&i.CreatedAt,
 			&i.Note,
 			&i.Representative,
@@ -486,8 +515,10 @@ func (q *Queries) ListReceivedInvitations(ctx context.Context, arg ListReceivedI
 
 const listSentInvitations = `-- name: ListSentInvitations :many
 SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitations.note,
-    EXISTS (SELECT 1 FROM viewable_candidates AS viewable
-        WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) AS available,
+    (CASE WHEN invitations.status = 'closed' THEN 'closed'
+        WHEN EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+            WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) THEN 'pending'
+        ELSE 'unavailable' END)::text AS shown_status,
     concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative,
     coalesce((SELECT links.relationship FROM representative_links AS links
         WHERE links.candidate_id = invitations.sender_id AND links.account_id = invitations.account_id
@@ -500,7 +531,9 @@ WHERE invitations.sender_id = $1::uuid
         SELECT 1 FROM relationship_events AS events
         WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
             AND events.kind = 'rejected' AND events.undone_at IS NULL
-            AND events.created_at <= invitations.answered_at))) -- not an older one, which was undone
+            AND events.created_at <= invitations.answered_at)) -- not an older one, which was undone
+        OR EXISTS (SELECT 1 FROM closed_invitations AS closed
+            WHERE closed.invitation_id = invitations.id AND closed.candidate_id = invitations.sender_id))
     AND ($2::uuid IS NULL OR invitations.id = $2::uuid)
 ORDER BY invitations.created_at DESC, invitations.id
 LIMIT $3::bigint OFFSET $4::bigint
@@ -518,14 +551,15 @@ type ListSentInvitationsRow struct {
 	RecipientID    pgtype.UUID
 	CreatedAt      pgtype.Timestamptz
 	Note           pgtype.Text
-	Available      bool
+	ShownStatus    string
 	Representative string
 	Relationship   string
 }
 
 // One page of the pending invitations of this sender, the newest first, or only the one with
 // this ID. A rejected one stays in the list while that rejection counts, and is then never
-// available, so it looks like a pending one to somebody who hid their profile. The name and
+// available, so it looks like a pending one to somebody who hid their profile. One that the
+// other side closed stays too, also when they look for someone again. The name and
 // relationship are empty when the candidate sent it. concat_ws leaves out an empty surname.
 // The relationship is the one from when it was sent.
 func (q *Queries) ListSentInvitations(ctx context.Context, arg ListSentInvitationsParams) ([]ListSentInvitationsRow, error) {
@@ -547,7 +581,7 @@ func (q *Queries) ListSentInvitations(ctx context.Context, arg ListSentInvitatio
 			&i.RecipientID,
 			&i.CreatedAt,
 			&i.Note,
-			&i.Available,
+			&i.ShownStatus,
 			&i.Representative,
 			&i.Relationship,
 		); err != nil {

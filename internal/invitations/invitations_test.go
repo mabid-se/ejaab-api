@@ -91,6 +91,8 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	mux.HandleFunc("GET "+blockedURL, login.ForUser(ListExcluded(pool, Blocked)))
 	mux.HandleFunc("GET "+hiddenFromURL, login.ForUser(ListExcluded(pool, HiddenFrom)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/visibility", login.ForUser(profiles.SetProfileVisibility(pool)))
+	mux.HandleFunc("PUT "+foundMatchURL, login.ForUser(profiles.SetFoundMatch(pool)))
+	mux.HandleFunc("GET "+privacyURL, login.ForUser(profiles.GetPrivacy(pool)))
 	mux.HandleFunc("GET "+historyURL, login.ForUser(ListHistory(pool)))
 	mux.HandleFunc("GET /api/v1/candidates/{id}", login.ForUser(matching.OpenProfile(pool, photos)))
 	mux.HandleFunc("POST "+searchURL, login.ForUser(matching.Search(pool, photos)))
