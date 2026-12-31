@@ -1,6 +1,6 @@
 # M5-08: End, block, hide
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -65,5 +65,21 @@ Log the cause of a `500`. Never log who blocked, hid from or left whom.
 | --- | --- | --- |
 | AC-1 to AC-11 | HTTP with the local database; also a block and an accept together | `internal/invitations` |
 | Real use | Owner, with two accounts, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01). Every test failed first, because the endpoints did not exist:
+
+| Criterion | Now |
+| --- | --- |
+| AC-1 to AC-3 | pass |
+| AC-4 to AC-10 | pass, also a block, an accept and an invitation at the same moment, 10 times |
+| AC-11 | pass |
+| Real use | not yet run |
+
+Decided while building:
+
+- A pending invitation that counts as rejected (AC-6) is a real rejection, as in M5-05. So after she unblocks him or shows herself again, he still doesn't find her until she invites him. He sees his invitation as `unavailable`, as for a hidden profile.
+- When the other person already ended the connection, ending it again saves nothing.
+- Hiding follows the same rule as blocking (AC-10): it also works for everyone with whom she ever had an invitation.
+- The two lists also show people who are not available now, so she can undo it, but nobody who deleted their profile.
 
 Decided by the owner on 2026-12-31: Only the candidate ends, blocks and hides.

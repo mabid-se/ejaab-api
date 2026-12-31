@@ -69,7 +69,9 @@ func Reject(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, acc
 			return
 		}
 		err := change(r, pool, candidate.ID, accountID, "rejected", func(ctx context.Context, queries *db.Queries, _, senderID pgtype.UUID) error {
-			return queries.SaveRejection(ctx, db.SaveRejectionParams{CandidateID: candidate.ID, OtherCandidateID: senderID, AccountID: accountID})
+			return queries.SaveRelationshipEvent(ctx, db.SaveRelationshipEventParams{
+				CandidateID: candidate.ID, OtherCandidateID: senderID, Kind: "rejected", AccountID: accountID,
+			})
 		})
 		if err != nil {
 			writeAnswerError(w, err)

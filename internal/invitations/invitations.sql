@@ -32,9 +32,43 @@ WITH answered AS (
 INSERT INTO invitation_events (invitation_id, old_status, new_status, account_id)
 SELECT answered.id, 'pending', @status::text, @account_id::uuid FROM answered;
 
--- name: SaveRejection :exec
--- From now on, the other person can't find who rejected them: the view exclusions reads this.
-INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id) VALUES ($1, $2, 'rejected', $3);
+-- name: SaveRelationshipEvent :exec
+-- Saves a rejection, a block or a hide. From now on, the other person can't find who did it:
+-- the view exclusions reads this. What counts already stays as it is.
+INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id) VALUES ($1, $2, $3, $4)
+ON CONFLICT (candidate_id, other_candidate_id, kind) WHERE undone_at IS NULL DO NOTHING;
+
+-- name: UndoRelationshipEvent :exec
+-- Undoes a block or a hide. The row stays as history.
+UPDATE relationship_events SET undone_at = now(), undone_account_id = @account_id::uuid
+WHERE candidate_id = @candidate_id AND other_candidate_id = @other_candidate_id AND kind = @kind AND undone_at IS NULL;
+
+-- name: ListExcludedPeople :many
+-- One page of the people whom this candidate blocked or hides from, the newest first. Also
+-- whoever is not available now, so the candidate can undo it. The app shows only the first name.
+SELECT events.other_candidate_id, events.created_at, coalesce(other.first_name, '')::text AS first_name
+FROM relationship_events AS events
+JOIN candidates AS other ON other.id = events.other_candidate_id AND other.deleted_at IS NULL
+WHERE events.candidate_id = @candidate_id AND events.kind = @kind AND events.undone_at IS NULL
+ORDER BY events.created_at DESC, events.id
+LIMIT @page_size::bigint OFFSET @skip::bigint;
+
+-- name: CountExcludedPeople :one
+SELECT count(*)
+FROM relationship_events AS events
+JOIN candidates AS other ON other.id = events.other_candidate_id AND other.deleted_at IS NULL
+WHERE events.candidate_id = @candidate_id AND events.kind = @kind AND events.undone_at IS NULL;
+
+-- name: MayExclude :one
+-- Whether this candidate may block or hide from someone: whom they can open, with whom they
+-- ever had an invitation, or whom they blocked or hide from already.
+SELECT (EXISTS (SELECT 1 FROM viewable_candidates WHERE viewer_id = @candidate_id::uuid AND viewable_candidates.candidate_id = @other_candidate_id::uuid)
+    OR EXISTS (SELECT 1 FROM invitations
+        WHERE (sender_id = @candidate_id::uuid AND recipient_id = @other_candidate_id::uuid)
+            OR (sender_id = @other_candidate_id::uuid AND recipient_id = @candidate_id::uuid))
+    OR EXISTS (SELECT 1 FROM relationship_events AS events
+        WHERE events.candidate_id = @candidate_id::uuid AND events.other_candidate_id = @other_candidate_id::uuid
+            AND events.kind = @kind::text AND events.undone_at IS NULL))::boolean;
 
 -- name: UndoBeforeInviting :exec
 -- Whoever invites someone wants to be found by them again, so everything the sender did about
@@ -49,6 +83,23 @@ WHERE candidate_id = @sender_id AND other_candidate_id = @recipient_id AND undon
 INSERT INTO connections (invitation_id, sender_id, recipient_id)
 SELECT invitations.id, invitations.sender_id, invitations.recipient_id FROM invitations WHERE invitations.id = $1
 RETURNING connections.id;
+
+-- name: GetConnection :one
+-- The two people of a connection, also when it ended.
+SELECT sender_id, recipient_id FROM connections WHERE id = $1;
+
+-- name: EndConnection :exec
+-- Ends the open connection between these two people, or only the one with this ID, and saves
+-- who ended it: the view exclusions reads that. Does nothing when there is none.
+WITH ended AS (
+    UPDATE connections SET ended_at = now()
+    WHERE ended_at IS NULL AND (sqlc.narg(id)::uuid IS NULL OR connections.id = sqlc.narg(id)::uuid)
+        AND ((sender_id = @candidate_id::uuid AND recipient_id = @other_candidate_id::uuid)
+            OR (sender_id = @other_candidate_id::uuid AND recipient_id = @candidate_id::uuid))
+    RETURNING connections.id
+)
+INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id)
+SELECT @candidate_id::uuid, @other_candidate_id::uuid, 'connection_ended', @account_id::uuid FROM ended;
 
 -- name: ListAccountsToTell :many
 -- Who hears that an invitation was accepted: the candidate who sent it, and the

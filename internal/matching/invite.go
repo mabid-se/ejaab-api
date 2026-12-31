@@ -45,12 +45,12 @@ func CheckInvitation(ctx context.Context, queries *db.Queries, senderID, recipie
 	if recipient < 0 || !viewable {
 		return recipientAccount, ErrNotAvailable
 	}
-	pendingFrom, err := queries.GetPendingSender(ctx, db.GetPendingSenderParams{OneID: senderID, OtherID: recipientID})
+	pending, err := queries.GetPendingInvitation(ctx, db.GetPendingInvitationParams{OneID: senderID, OtherID: recipientID})
 	switch {
 	case errors.Is(err, pgx.ErrNoRows): // nothing is pending
 	case err != nil:
 		return recipientAccount, err
-	case pendingFrom == senderID:
+	case pending.SenderID == senderID:
 		return recipientAccount, CannotInvite("You have already invited this person.")
 	default:
 		return recipientAccount, CannotInvite("This person has already invited you.")

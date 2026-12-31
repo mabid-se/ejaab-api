@@ -152,9 +152,9 @@ SELECT sender_id FROM invitations WHERE recipient_id = @viewer_id::uuid AND stat
 UNION
 SELECT other_candidate_id FROM connected_candidates WHERE candidate_id = @viewer_id::uuid;
 
--- name: GetPendingSender :one
--- Who sent the pending invitation between these two people. There is at most one.
-SELECT sender_id FROM invitations
+-- name: GetPendingInvitation :one
+-- The pending invitation between these two people. There is at most one.
+SELECT id, sender_id FROM invitations
 WHERE status = 'pending' AND ((sender_id = @one_id::uuid AND recipient_id = @other_id::uuid)
     OR (sender_id = @other_id::uuid AND recipient_id = @one_id::uuid));
 

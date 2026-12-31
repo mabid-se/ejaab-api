@@ -93,23 +93,28 @@ func (q *Queries) CountShortlist(ctx context.Context, candidateID pgtype.UUID) (
 	return count, err
 }
 
-const getPendingSender = `-- name: GetPendingSender :one
-SELECT sender_id FROM invitations
+const getPendingInvitation = `-- name: GetPendingInvitation :one
+SELECT id, sender_id FROM invitations
 WHERE status = 'pending' AND ((sender_id = $1::uuid AND recipient_id = $2::uuid)
     OR (sender_id = $2::uuid AND recipient_id = $1::uuid))
 `
 
-type GetPendingSenderParams struct {
+type GetPendingInvitationParams struct {
 	OneID   pgtype.UUID
 	OtherID pgtype.UUID
 }
 
-// Who sent the pending invitation between these two people. There is at most one.
-func (q *Queries) GetPendingSender(ctx context.Context, arg GetPendingSenderParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, getPendingSender, arg.OneID, arg.OtherID)
-	var sender_id pgtype.UUID
-	err := row.Scan(&sender_id)
-	return sender_id, err
+type GetPendingInvitationRow struct {
+	ID       pgtype.UUID
+	SenderID pgtype.UUID
+}
+
+// The pending invitation between these two people. There is at most one.
+func (q *Queries) GetPendingInvitation(ctx context.Context, arg GetPendingInvitationParams) (GetPendingInvitationRow, error) {
+	row := q.db.QueryRow(ctx, getPendingInvitation, arg.OneID, arg.OtherID)
+	var i GetPendingInvitationRow
+	err := row.Scan(&i.ID, &i.SenderID)
+	return i, err
 }
 
 const isConnected = `-- name: IsConnected :one

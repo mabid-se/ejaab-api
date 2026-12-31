@@ -65,6 +65,25 @@ func (q *Queries) CountConnections(ctx context.Context, candidateID pgtype.UUID)
 	return count, err
 }
 
+const countExcludedPeople = `-- name: CountExcludedPeople :one
+SELECT count(*)
+FROM relationship_events AS events
+JOIN candidates AS other ON other.id = events.other_candidate_id AND other.deleted_at IS NULL
+WHERE events.candidate_id = $1 AND events.kind = $2 AND events.undone_at IS NULL
+`
+
+type CountExcludedPeopleParams struct {
+	CandidateID pgtype.UUID
+	Kind        string
+}
+
+func (q *Queries) CountExcludedPeople(ctx context.Context, arg CountExcludedPeopleParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countExcludedPeople, arg.CandidateID, arg.Kind)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countInvitationHistory = `-- name: CountInvitationHistory :one
 SELECT count(*)
 FROM invitation_history AS history
@@ -134,6 +153,54 @@ func (q *Queries) CountSentInvitations(ctx context.Context, senderID pgtype.UUID
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const endConnection = `-- name: EndConnection :exec
+WITH ended AS (
+    UPDATE connections SET ended_at = now()
+    WHERE ended_at IS NULL AND ($1::uuid IS NULL OR connections.id = $1::uuid)
+        AND ((sender_id = $2::uuid AND recipient_id = $3::uuid)
+            OR (sender_id = $3::uuid AND recipient_id = $2::uuid))
+    RETURNING connections.id
+)
+INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id)
+SELECT $2::uuid, $3::uuid, 'connection_ended', $4::uuid FROM ended
+`
+
+type EndConnectionParams struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	AccountID        pgtype.UUID
+}
+
+// Ends the open connection between these two people, or only the one with this ID, and saves
+// who ended it: the view exclusions reads that. Does nothing when there is none.
+func (q *Queries) EndConnection(ctx context.Context, arg EndConnectionParams) error {
+	_, err := q.db.Exec(ctx, endConnection,
+		arg.ID,
+		arg.CandidateID,
+		arg.OtherCandidateID,
+		arg.AccountID,
+	)
+	return err
+}
+
+const getConnection = `-- name: GetConnection :one
+SELECT sender_id, recipient_id FROM connections WHERE id = $1
+`
+
+type GetConnectionRow struct {
+	SenderID    pgtype.UUID
+	RecipientID pgtype.UUID
+}
+
+// The two people of a connection, also when it ended.
+func (q *Queries) GetConnection(ctx context.Context, id pgtype.UUID) (GetConnectionRow, error) {
+	row := q.db.QueryRow(ctx, getConnection, id)
+	var i GetConnectionRow
+	err := row.Scan(&i.SenderID, &i.RecipientID)
+	return i, err
 }
 
 const getInvitation = `-- name: GetInvitation :one
@@ -226,6 +293,55 @@ func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams
 	for rows.Next() {
 		var i ListConnectionsRow
 		if err := rows.Scan(&i.ID, &i.OtherCandidateID, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listExcludedPeople = `-- name: ListExcludedPeople :many
+SELECT events.other_candidate_id, events.created_at, coalesce(other.first_name, '')::text AS first_name
+FROM relationship_events AS events
+JOIN candidates AS other ON other.id = events.other_candidate_id AND other.deleted_at IS NULL
+WHERE events.candidate_id = $1 AND events.kind = $2 AND events.undone_at IS NULL
+ORDER BY events.created_at DESC, events.id
+LIMIT $3::bigint OFFSET $4::bigint
+`
+
+type ListExcludedPeopleParams struct {
+	CandidateID pgtype.UUID
+	Kind        string
+	PageSize    int64
+	Skip        int64
+}
+
+type ListExcludedPeopleRow struct {
+	OtherCandidateID pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+	FirstName        string
+}
+
+// One page of the people whom this candidate blocked or hides from, the newest first. Also
+// whoever is not available now, so the candidate can undo it. The app shows only the first name.
+func (q *Queries) ListExcludedPeople(ctx context.Context, arg ListExcludedPeopleParams) ([]ListExcludedPeopleRow, error) {
+	rows, err := q.db.Query(ctx, listExcludedPeople,
+		arg.CandidateID,
+		arg.Kind,
+		arg.PageSize,
+		arg.Skip,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListExcludedPeopleRow
+	for rows.Next() {
+		var i ListExcludedPeopleRow
+		if err := rows.Scan(&i.OtherCandidateID, &i.CreatedAt, &i.FirstName); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -456,19 +572,52 @@ func (q *Queries) LockPair(ctx context.Context, ids []pgtype.UUID) error {
 	return err
 }
 
-const saveRejection = `-- name: SaveRejection :exec
-INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id) VALUES ($1, $2, 'rejected', $3)
+const mayExclude = `-- name: MayExclude :one
+SELECT (EXISTS (SELECT 1 FROM viewable_candidates WHERE viewer_id = $1::uuid AND viewable_candidates.candidate_id = $2::uuid)
+    OR EXISTS (SELECT 1 FROM invitations
+        WHERE (sender_id = $1::uuid AND recipient_id = $2::uuid)
+            OR (sender_id = $2::uuid AND recipient_id = $1::uuid))
+    OR EXISTS (SELECT 1 FROM relationship_events AS events
+        WHERE events.candidate_id = $1::uuid AND events.other_candidate_id = $2::uuid
+            AND events.kind = $3::text AND events.undone_at IS NULL))::boolean
 `
 
-type SaveRejectionParams struct {
+type MayExcludeParams struct {
 	CandidateID      pgtype.UUID
 	OtherCandidateID pgtype.UUID
+	Kind             string
+}
+
+// Whether this candidate may block or hide from someone: whom they can open, with whom they
+// ever had an invitation, or whom they blocked or hide from already.
+func (q *Queries) MayExclude(ctx context.Context, arg MayExcludeParams) (bool, error) {
+	row := q.db.QueryRow(ctx, mayExclude, arg.CandidateID, arg.OtherCandidateID, arg.Kind)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const saveRelationshipEvent = `-- name: SaveRelationshipEvent :exec
+INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id) VALUES ($1, $2, $3, $4)
+ON CONFLICT (candidate_id, other_candidate_id, kind) WHERE undone_at IS NULL DO NOTHING
+`
+
+type SaveRelationshipEventParams struct {
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	Kind             string
 	AccountID        pgtype.UUID
 }
 
-// From now on, the other person can't find who rejected them: the view exclusions reads this.
-func (q *Queries) SaveRejection(ctx context.Context, arg SaveRejectionParams) error {
-	_, err := q.db.Exec(ctx, saveRejection, arg.CandidateID, arg.OtherCandidateID, arg.AccountID)
+// Saves a rejection, a block or a hide. From now on, the other person can't find who did it:
+// the view exclusions reads this. What counts already stays as it is.
+func (q *Queries) SaveRelationshipEvent(ctx context.Context, arg SaveRelationshipEventParams) error {
+	_, err := q.db.Exec(ctx, saveRelationshipEvent,
+		arg.CandidateID,
+		arg.OtherCandidateID,
+		arg.Kind,
+		arg.AccountID,
+	)
 	return err
 }
 
@@ -520,5 +669,28 @@ type UndoBeforeInvitingParams struct {
 // which needs no account for "Not interested".
 func (q *Queries) UndoBeforeInviting(ctx context.Context, arg UndoBeforeInvitingParams) error {
 	_, err := q.db.Exec(ctx, undoBeforeInviting, arg.AccountID, arg.SenderID, arg.RecipientID)
+	return err
+}
+
+const undoRelationshipEvent = `-- name: UndoRelationshipEvent :exec
+UPDATE relationship_events SET undone_at = now(), undone_account_id = $1::uuid
+WHERE candidate_id = $2 AND other_candidate_id = $3 AND kind = $4 AND undone_at IS NULL
+`
+
+type UndoRelationshipEventParams struct {
+	AccountID        pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	Kind             string
+}
+
+// Undoes a block or a hide. The row stays as history.
+func (q *Queries) UndoRelationshipEvent(ctx context.Context, arg UndoRelationshipEventParams) error {
+	_, err := q.db.Exec(ctx, undoRelationshipEvent,
+		arg.AccountID,
+		arg.CandidateID,
+		arg.OtherCandidateID,
+		arg.Kind,
+	)
 	return err
 }

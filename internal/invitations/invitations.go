@@ -55,18 +55,25 @@ func list(pool *pgxpool.Pool, size int64,
 		if !ok {
 			return
 		}
-		page, ok := httpx.ReadPage(w, r)
-		if !ok {
-			return
-		}
-		answer, total, err := read(r.Context(), db.New(pool), candidate.ID, (page-1)*size)
-		if err != nil {
-			matching.WriteReadError(w, err)
-			return
-		}
-		answer["meta"] = map[string]int64{"page": page, "pageSize": size, "total": total}
-		httpx.WriteJSON(w, http.StatusOK, answer)
+		writePage(w, r, pool, size, candidate.ID, read)
 	}
+}
+
+// writePage answers with the page in the address, for a candidate who may read it.
+func writePage(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, size int64, candidateID pgtype.UUID,
+	read func(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID, skip int64) (map[string]any, int64, error),
+) {
+	page, ok := httpx.ReadPage(w, r)
+	if !ok {
+		return
+	}
+	answer, total, err := read(r.Context(), db.New(pool), candidateID, (page-1)*size)
+	if err != nil {
+		matching.WriteReadError(w, err)
+		return
+	}
+	answer["meta"] = map[string]int64{"page": page, "pageSize": size, "total": total}
+	httpx.WriteJSON(w, http.StatusOK, answer)
 }
 
 // readSent returns invitations as their sender sees them. Someone who is not available to
