@@ -77,6 +77,10 @@ func Send(notifier notify.Service, bucket storage.Bucket, now func() time.Time) 
 			if left == 0 {
 				return errNoneLeft
 			}
+			err = queries.UndoBeforeInviting(r.Context(), db.UndoBeforeInvitingParams{SenderID: sender.ID, RecipientID: recipientID, AccountID: accountID})
+			if err != nil {
+				return err
+			}
 			id, err := queries.SendInvitation(r.Context(), db.SendInvitationParams{
 				SenderID: sender.ID, RecipientID: recipientID, AccountID: accountID, Note: note,
 			})

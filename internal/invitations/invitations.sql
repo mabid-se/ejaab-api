@@ -32,6 +32,18 @@ WITH answered AS (
 INSERT INTO invitation_events (invitation_id, old_status, new_status, account_id)
 SELECT answered.id, 'pending', @status::text, @account_id::uuid FROM answered;
 
+-- name: SaveRejection :exec
+-- From now on, the other person can't find who rejected them: the view exclusions reads this.
+INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id) VALUES ($1, $2, 'rejected', $3);
+
+-- name: UndoBeforeInviting :exec
+-- Whoever invites someone wants to be found by them again, so everything the sender did about
+-- that person stops counting. A block must be undone by hand first. The rows stay as history,
+-- which needs no account for "Not interested".
+UPDATE relationship_events SET undone_at = now(),
+    undone_account_id = CASE WHEN kind <> 'not_interested' THEN @account_id::uuid END
+WHERE candidate_id = @sender_id AND other_candidate_id = @recipient_id AND undone_at IS NULL AND kind <> 'blocked';
+
 -- name: Connect :one
 -- Connects the two people of an invitation.
 INSERT INTO connections (invitation_id, sender_id, recipient_id)
@@ -71,8 +83,10 @@ WHERE connected.candidate_id = $1;
 
 -- name: ListSentInvitations :many
 -- One page of the pending invitations of this sender, the newest first, or only the one with
--- this ID. The name and relationship are empty when the candidate sent it. concat_ws leaves
--- out an empty surname. The relationship is the one from when it was sent.
+-- this ID. A rejected one stays in the list while that rejection counts, and is then never
+-- available, so it looks like a pending one to somebody who hid their profile. The name and
+-- relationship are empty when the candidate sent it. concat_ws leaves out an empty surname.
+-- The relationship is the one from when it was sent.
 SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitations.note,
     EXISTS (SELECT 1 FROM viewable_candidates AS viewable
         WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) AS available,
@@ -83,13 +97,25 @@ SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitat
         ORDER BY links.created_at DESC LIMIT 1), '')::text AS relationship
 FROM invitations
 LEFT JOIN representatives ON representatives.account_id = invitations.account_id
-WHERE invitations.sender_id = @sender_id::uuid AND invitations.status = 'pending'
+WHERE invitations.sender_id = @sender_id::uuid
+    AND (invitations.status = 'pending' OR (invitations.status = 'rejected' AND EXISTS (
+        SELECT 1 FROM relationship_events AS events
+        WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
+            AND events.kind = 'rejected' AND events.undone_at IS NULL
+            AND events.created_at <= invitations.answered_at))) -- not an older one, which was undone
     AND (sqlc.narg(id)::uuid IS NULL OR invitations.id = sqlc.narg(id)::uuid)
 ORDER BY invitations.created_at DESC, invitations.id
 LIMIT @page_size::bigint OFFSET @skip::bigint;
 
 -- name: CountSentInvitations :one
-SELECT count(*) FROM invitations WHERE sender_id = $1 AND status = 'pending';
+-- The same invitations as in ListSentInvitations.
+SELECT count(*) FROM invitations
+WHERE invitations.sender_id = $1
+    AND (invitations.status = 'pending' OR (invitations.status = 'rejected' AND EXISTS (
+        SELECT 1 FROM relationship_events AS events
+        WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
+            AND events.kind = 'rejected' AND events.undone_at IS NULL
+            AND events.created_at <= invitations.answered_at)));
 
 -- name: ListReceivedInvitations :many
 -- One page of the pending invitations to this recipient, the newest first. A sender who is

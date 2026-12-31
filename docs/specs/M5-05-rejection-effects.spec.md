@@ -1,6 +1,6 @@
 # M5-05: Effects of a rejection
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -54,3 +54,20 @@ Never log that someone was rejected.
 | --- | --- | --- |
 | AC-1 to AC-8 | HTTP with the local database. AC-2 to AC-4 compare the whole answer with that for a hidden profile | `internal/invitations` |
 | Real use | Owner, with accounts for Ali and Shanza, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | Whoever rejected him was still in all four lists | pass |
+| AC-2 to AC-4 | Her profile opened, a new invitation was sent, and `409` for withdrawing | pass, the same answers as for a hidden profile |
+| AC-5 | Passed from the start: the rule works one way | pass |
+| AC-6, AC-7 | He still didn't find her, and the old invitation stayed in his list | pass |
+| AC-8 | The mark stayed | pass, for inviting and for accepting |
+
+Decided while building:
+
+- A rejected invitation stays in the sent list as `unavailable` only while that rejection counts. After a second rejection, only the newest one is there.
+- An invitation that is refused, for example because of the daily limit, undoes nothing.
+- If somebody withdraws at the same moment as the other one rejects, they get "no longer available" (AC-4) and not "can no longer be changed" (M5-04).
+- Accepting only undoes "Not interested" of the one who accepts. If the sender marked the other person after inviting them, that mark stays.

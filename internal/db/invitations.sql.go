@@ -119,9 +119,16 @@ func (q *Queries) CountReceivedInvitations(ctx context.Context, recipientID pgty
 }
 
 const countSentInvitations = `-- name: CountSentInvitations :one
-SELECT count(*) FROM invitations WHERE sender_id = $1 AND status = 'pending'
+SELECT count(*) FROM invitations
+WHERE invitations.sender_id = $1
+    AND (invitations.status = 'pending' OR (invitations.status = 'rejected' AND EXISTS (
+        SELECT 1 FROM relationship_events AS events
+        WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
+            AND events.kind = 'rejected' AND events.undone_at IS NULL
+            AND events.created_at <= invitations.answered_at)))
 `
 
+// The same invitations as in ListSentInvitations.
 func (q *Queries) CountSentInvitations(ctx context.Context, senderID pgtype.UUID) (int64, error) {
 	row := q.db.QueryRow(ctx, countSentInvitations, senderID)
 	var count int64
@@ -372,7 +379,12 @@ SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitat
         ORDER BY links.created_at DESC LIMIT 1), '')::text AS relationship
 FROM invitations
 LEFT JOIN representatives ON representatives.account_id = invitations.account_id
-WHERE invitations.sender_id = $1::uuid AND invitations.status = 'pending'
+WHERE invitations.sender_id = $1::uuid
+    AND (invitations.status = 'pending' OR (invitations.status = 'rejected' AND EXISTS (
+        SELECT 1 FROM relationship_events AS events
+        WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
+            AND events.kind = 'rejected' AND events.undone_at IS NULL
+            AND events.created_at <= invitations.answered_at))) -- not an older one, which was undone
     AND ($2::uuid IS NULL OR invitations.id = $2::uuid)
 ORDER BY invitations.created_at DESC, invitations.id
 LIMIT $3::bigint OFFSET $4::bigint
@@ -396,8 +408,10 @@ type ListSentInvitationsRow struct {
 }
 
 // One page of the pending invitations of this sender, the newest first, or only the one with
-// this ID. The name and relationship are empty when the candidate sent it. concat_ws leaves
-// out an empty surname. The relationship is the one from when it was sent.
+// this ID. A rejected one stays in the list while that rejection counts, and is then never
+// available, so it looks like a pending one to somebody who hid their profile. The name and
+// relationship are empty when the candidate sent it. concat_ws leaves out an empty surname.
+// The relationship is the one from when it was sent.
 func (q *Queries) ListSentInvitations(ctx context.Context, arg ListSentInvitationsParams) ([]ListSentInvitationsRow, error) {
 	rows, err := q.db.Query(ctx, listSentInvitations,
 		arg.SenderID,
@@ -442,6 +456,22 @@ func (q *Queries) LockPair(ctx context.Context, ids []pgtype.UUID) error {
 	return err
 }
 
+const saveRejection = `-- name: SaveRejection :exec
+INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id) VALUES ($1, $2, 'rejected', $3)
+`
+
+type SaveRejectionParams struct {
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	AccountID        pgtype.UUID
+}
+
+// From now on, the other person can't find who rejected them: the view exclusions reads this.
+func (q *Queries) SaveRejection(ctx context.Context, arg SaveRejectionParams) error {
+	_, err := q.db.Exec(ctx, saveRejection, arg.CandidateID, arg.OtherCandidateID, arg.AccountID)
+	return err
+}
+
 const sendInvitation = `-- name: SendInvitation :one
 WITH sent AS (
     INSERT INTO invitations (sender_id, recipient_id, account_id, note) VALUES ($1, $2, $3, $4)
@@ -471,4 +501,24 @@ func (q *Queries) SendInvitation(ctx context.Context, arg SendInvitationParams) 
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const undoBeforeInviting = `-- name: UndoBeforeInviting :exec
+UPDATE relationship_events SET undone_at = now(),
+    undone_account_id = CASE WHEN kind <> 'not_interested' THEN $1::uuid END
+WHERE candidate_id = $2 AND other_candidate_id = $3 AND undone_at IS NULL AND kind <> 'blocked'
+`
+
+type UndoBeforeInvitingParams struct {
+	AccountID   pgtype.UUID
+	SenderID    pgtype.UUID
+	RecipientID pgtype.UUID
+}
+
+// Whoever invites someone wants to be found by them again, so everything the sender did about
+// that person stops counting. A block must be undone by hand first. The rows stay as history,
+// which needs no account for "Not interested".
+func (q *Queries) UndoBeforeInviting(ctx context.Context, arg UndoBeforeInvitingParams) error {
+	_, err := q.db.Exec(ctx, undoBeforeInviting, arg.AccountID, arg.SenderID, arg.RecipientID)
+	return err
 }

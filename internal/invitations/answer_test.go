@@ -231,10 +231,11 @@ func TestOnlyTheFirstOfTwoAnswersCounts(t *testing.T) {
 		}
 		group.Wait()
 		worked := 0
-		for _, status := range statuses {
+		for i, status := range statuses {
 			if status == http.StatusOK || status == http.StatusNoContent {
 				worked++
-			} else if status != http.StatusConflict {
+			} else if status != http.StatusConflict && (i != 3 || statuses[2] != http.StatusNoContent || status != http.StatusNotFound) {
+				// Once she rejected him, she is not available to him any more (M5-05).
 				t.Errorf("expected 409 for the others, got %v", statuses)
 			}
 		}
@@ -244,7 +245,7 @@ func TestOnlyTheFirstOfTwoAnswersCounts(t *testing.T) {
 		if worked != 1 || events != "1" || matches != "true" {
 			t.Fatalf("expected one answer, got %v, %s events, connected only if accepted: %s", statuses, events, matches)
 		}
-		a.exec(t, "TRUNCATE invitations CASCADE")
+		a.exec(t, "TRUNCATE invitations, relationship_events CASCADE")
 	}
 }
 

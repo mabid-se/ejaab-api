@@ -84,6 +84,13 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	mux.HandleFunc("GET "+connectionsURL, login.ForUser(ListConnections(pool, photos)))
 	mux.HandleFunc("GET "+historyURL, login.ForUser(ListHistory(pool)))
 	mux.HandleFunc("GET /api/v1/candidates/{id}", login.ForUser(matching.OpenProfile(pool, photos)))
+	mux.HandleFunc("POST "+searchURL, login.ForUser(matching.Search(pool, photos)))
+	mux.HandleFunc("GET "+recommendationsURL, login.ForUser(matching.ListRecommendations(pool, photos, now)))
+	mux.HandleFunc("GET "+closeMatchesURL, login.ForUser(matching.ListCloseMatches(pool, photos, now)))
+	mux.HandleFunc("GET "+shortlistURL, login.ForUser(matching.ListShortlist(pool, photos)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/shortlist", login.ForUser(matching.AddToShortlist(pool)))
+	mux.HandleFunc("GET "+notInterestedURL, login.ForUser(matching.ListNotInterested(pool, photos)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/not-interested", login.ForUser(matching.MarkNotInterested(pool)))
 	a.handler = httpx.Wrap(mux)
 	return a
 }

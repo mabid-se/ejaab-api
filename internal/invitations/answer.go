@@ -32,7 +32,12 @@ func Accept(notifier notify.Service, bucket storage.Bucket) func(w http.Response
 		}
 		var accepted []map[string]any
 		var toTell []pgtype.UUID
-		err := change(r, notifier.Pool, candidate.ID, accountID, "accepted", func(ctx context.Context, queries *db.Queries, invitationID pgtype.UUID) error {
+		err := change(r, notifier.Pool, candidate.ID, accountID, "accepted", func(ctx context.Context, queries *db.Queries, invitationID, senderID pgtype.UUID) error {
+			// The last choice counts, so accepting undoes "Not interested".
+			err := queries.UndoNotInterested(ctx, db.UndoNotInterestedParams{CandidateID: candidate.ID, OtherCandidateID: senderID})
+			if err != nil {
+				return err
+			}
 			connectionID, err := queries.Connect(ctx, invitationID)
 			if err != nil {
 				return err
@@ -55,14 +60,18 @@ func Accept(notifier notify.Service, bucket storage.Bucket) func(w http.Response
 	}
 }
 
-// Reject answers POST /api/v1/invitations/{id}/reject. The sender is not told. Never log it.
+// Reject answers POST /api/v1/invitations/{id}/reject. The sender is not told, and no longer
+// finds this candidate (DEC-015). Never log it.
 func Reject(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		candidate, ok := readRecipient(w, r, pool, accountID)
 		if !ok {
 			return
 		}
-		if err := change(r, pool, candidate.ID, accountID, "rejected", nil); err != nil {
+		err := change(r, pool, candidate.ID, accountID, "rejected", func(ctx context.Context, queries *db.Queries, _, senderID pgtype.UUID) error {
+			return queries.SaveRejection(ctx, db.SaveRejectionParams{CandidateID: candidate.ID, OtherCandidateID: senderID, AccountID: accountID})
+		})
+		if err != nil {
 			writeAnswerError(w, err)
 			return
 		}
@@ -101,7 +110,7 @@ func readRecipient(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, a
 // must be who sent it to withdraw it, and who received it for the rest. also does what
 // belongs to it in the same transaction, and can be nil.
 func change(r *http.Request, pool *pgxpool.Pool, candidateID, accountID pgtype.UUID, status string,
-	also func(ctx context.Context, queries *db.Queries, invitationID pgtype.UUID) error,
+	also func(ctx context.Context, queries *db.Queries, invitationID, otherID pgtype.UUID) error,
 ) error {
 	ctx := r.Context()
 	var id pgtype.UUID
@@ -146,7 +155,7 @@ func change(r *http.Request, pool *pgxpool.Pool, candidateID, accountID pgtype.U
 		if also == nil {
 			return nil
 		}
-		return also(ctx, queries, id)
+		return also(ctx, queries, id, other)
 	})
 }
 

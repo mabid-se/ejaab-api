@@ -21,7 +21,7 @@
 
 - M5-11 ✅ Invitation history: Invitation and relationship event history, including acting representative. _(also in `ejaab-mobile`)_ [F5.6: DEC-017] **Built early so every later action is recorded.**
 - M5-04 ✅ Accept, reject, withdraw: Accept (candidate only), reject, withdraw (DEC-046, DEC-057). _(also in `ejaab-mobile`)_ [F5.2]
-- M5-05 Rejection effects: Rejection effects and generic "no longer available" message (DEC-015). _(also in `ejaab-mobile`)_ [F5.2]
+- M5-05 ✅ Rejection effects: Rejection effects and generic "no longer available" message (DEC-015). _(also in `ejaab-mobile`)_ [F5.2]
 
 **3. Afterwards**
 

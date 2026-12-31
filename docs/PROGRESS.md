@@ -76,6 +76,7 @@ Update this file at the end of every slice.
 - **M5-03:** Invitation note. The sender can add a note of up to 300 characters, and both sides read it in their lists. A note with contact details, or a demand about caste or complexion, is refused at once, also in Urdu, and nothing is sent. Not yet tried on `ejaab-dev`.
 - **M5-11:** Invitation history. The candidate and the representatives who may send invitations see who sent, received, answered or ended what, 50 to a page. Nobody reads there that they were rejected, blocked or hidden from, and only the candidate sees whom they blocked or hid from. Later slices only add their events. Not yet tried on `ejaab-dev`.
 - **M5-04:** Accept, reject, withdraw. Only the candidate accepts or rejects, and the sender's side can withdraw. Accepting connects the two at once: each sees the surname, clear photos and answers that the other shows to accepted connections. Invitations and profiles say if a wali or another representative reads the chats. The same person can be invited twice in 30 days. Not yet tried on `ejaab-dev`.
+- **M5-05:** Effects of a rejection. Whoever is rejected no longer finds the person who rejected them, and everything looks exactly as if that person hid their profile. The one who rejected still finds the other and can invite them later, which undoes the rejection. Inviting or accepting someone also undoes "Not interested". Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -88,7 +89,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 3. M5-03 ✅ Invitation note
 4. M5-11 ✅ Invitation history
 5. M5-04 ✅ Accept, reject, withdraw
-6. M5-05 Effects of a rejection
+6. M5-05 ✅ Effects of a rejection
 7. M5-08 End, block, hide
 8. M5-09 Hide my profile
 9. M5-10 Found my match
@@ -108,7 +109,7 @@ Each slice adds its steps here.
 
 1. Every slice: run `goose up` once, after the last slice. So far it adds three tables (`invitations`, with the note, `invitation_events` and `connections`), one empty column (`undone_account_id`) and one setting (`daily_invitations`), so no data can be lost.
 2. Add these decisions of 2026-12-31 to the decisions log in `ejaab-requirements`. They are at the end of the M5 specs. The most important one: at most two invitations to the same person in 30 days, also when withdrawn (DEC-056 and DEC-057 don't say this).
-3. M5-01 to M5-04 and M5-11: try steps 44 to 48 under "Test with the apps".
+3. M5-01 to M5-05 and M5-11: try steps 44 to 49 under "Test with the apps".
 
 ## M4: built and merged
 
@@ -293,6 +294,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 46. M5-03: in `ejaab-mobile`, as a verified man, invite a woman with the note "Call me: 0300 1234567": it must be refused. Try "only Rajput": it must be refused too. Then write "We are a Syed family from Multan": it must be sent, and both must see the note with the invitation.
 47. M5-11: in `ejaab-mobile`, as the man of step 44, open the history: the invitations of steps 44 to 46 must be there, the newest first, with who sent each one, him or his representative. The woman must see that she received it. His representative who may send invitations must see the same list as he does. A Wali must be refused.
 48. M5-04: in `ejaab-mobile`, let one woman turn on "Blur until I accept" and "first name only". Invite her as the representative of the man of step 35, who also has a Wali: she must read that a wali can read his chats, without a name. Her own representative must not be able to accept. Let her accept: his phone and his representative's must show "An invitation was accepted.", both must be in each other's connections, and he must see her surname and clear photos. Invite another woman, withdraw it, and do that once more: the third time must be refused.
+49. M5-05: in `ejaab-mobile`, as the verified man of step 35, save a woman in the shortlist and invite her. Let her reject it: his phone must show nothing, she must be gone from his search and shortlist, and his sent list must say "This profile is no longer available to you." She must still find him. Let her invite him: he must see the invitation and open her profile again, and the old line must be gone from his sent list.
 
 **Before the API goes live:**
 
@@ -301,7 +303,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
-- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`. Three groups of packages at the same time, each with `go test -p 1 -parallel 4`, also passed, in about 7 minutes
+- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`. Three groups of packages at the same time, each with `go test -p 1 -parallel 4`, also passed, in about 7 minutes. On 2027-01-01, `internal/verification` failed once with `CloseIdleConnections called`: the fake servers of two tests got in each other's way. Running that package again passed
 - M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
 - M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`. Virtualization is still off in the computer's BIOS (checked 2026-12-30)
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
