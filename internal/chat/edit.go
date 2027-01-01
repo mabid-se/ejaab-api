@@ -93,8 +93,8 @@ func (l *Live) edit(ctx context.Context, me member, otherID pgtype.UUID, message
 		if edited.Text == text {
 			return nil
 		}
-		if !about.canWrite { // readWriter has checked the rest, so the two are not connected
-			return errEnded
+		if err := checkOpen(about.status); err != nil { // readWriter has checked the rest
+			return err
 		}
 		if _, ok := editableUntil(me, edited, about); !ok {
 			return errTooLate

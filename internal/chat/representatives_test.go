@@ -181,7 +181,8 @@ func TestARemovedRepresentativeGetsNoFurtherMessage(t *testing.T) {
 	farhan := a.represent(t, "Farhan", "Ali", "full_manager", "send_messages", "read_conversations")
 	sana := a.represent(t, "Sana", "Ali", "assistant", "browse")
 	server := a.serve(t)
-	his, hers, brother, sister := open(t, server, ali), open(t, server, hafsa), open(t, server, farhan), open(t, server, sana)
+	his, brother := open(t, server, ali), open(t, server, farhan)
+	hers, sister := open(t, server, hafsa), open(t, server, sana)
 
 	// Everyone gets the message as they would read it.
 	sent := a.writeWell(t, farhan, id, 1, "From Farhan")
@@ -196,12 +197,19 @@ func TestARemovedRepresentativeGetsNoFurtherMessage(t *testing.T) {
 	hers.expectEvent(t, messageEvent(t, id, sent))
 
 	// Without a valid ID he may not read, so he gets nothing.
-	for _, table := range []string{"representatives", "candidates"} {
-		a.exec(t, "UPDATE "+table+" SET verification_status = 'expired' WHERE first_name IN ('Farhan', 'Ali')")
-		sent = a.writeWell(t, hafsa, id, len(table), "Not for Farhan")
-		his.expectEvent(t, event(t, id, sent, false))
-		a.exec(t, "UPDATE "+table+" SET verification_status = 'verified'")
-	}
+	a.exec(t, "UPDATE representatives SET verification_status = 'expired' WHERE first_name = 'Farhan'")
+	sent = a.writeWell(t, hafsa, id, 10, "Not for Farhan")
+	his.expectEvent(t, event(t, id, sent, false))
+	a.exec(t, "UPDATE representatives SET verification_status = 'verified'")
+	// The same without Ali's. Nobody can write to Ali then (M6-10), but other events still come.
+	his.expectPresence(t, id, "online")
+	brother.expectPresence(t, id, "online")
+	a.exec(t, "UPDATE candidates SET verification_status = 'expired' WHERE first_name = 'Ali'")
+	expect(t, a.write(hafsa, id, messageID(11), "Salam"), http.StatusConflict, unavailable)
+	a.switchChat(t, hafsa, true, false)
+	his.expectPresence(t, id, "hidden")
+	brother.expectNoPresence(t)
+	a.exec(t, "UPDATE candidates SET verification_status = 'verified'")
 	brother.expectNoEvent(t)
 
 	expect(t, a.send("DELETE", a.linkURL(t, "Farhan"), ali, ""), http.StatusNoContent, "")

@@ -23,6 +23,28 @@ import (
 
 const pageSize = 20
 
+// The status of a chat, as one side sees it. It can be read in every status.
+const (
+	statusOpen    = "open"
+	statusPaused  = "paused"  // the other person is not verified or not approved now
+	statusEnded   = "ended"   // the connection ended, or one blocked the other
+	statusDeleted = "deleted" // the other person is deleted
+)
+
+// statusOf works out the status. The order matters: deleted wins over all others, and after
+// the end nothing says that the other person is unavailable too.
+func statusOf(other db.GetOtherStateRow) string {
+	switch {
+	case other.IsDeleted:
+		return statusDeleted
+	case !other.IsConnected:
+		return statusEnded
+	case !other.IsLive:
+		return statusPaused
+	}
+	return statusOpen
+}
+
 // member is a user of a chat: the candidate, or a representative who may read the chats.
 type member struct {
 	candidateID pgtype.UUID // whose side they are on
@@ -150,7 +172,7 @@ func findChat(w http.ResponseWriter, r *http.Request, queries *db.Queries, me me
 }
 
 // readChats returns chats as this member sees them. There is no card when they can't open the
-// profile now: then only the first name stays, and nothing says why. chatReaders is about the
+// profile now: then only the first name stays, or "Deleted member". chatReaders is about the
 // other side, without names. The last messages count as delivered now.
 func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member, which db.ListChatsParams) ([]map[string]any, error) {
 	queries := db.New(live.pool)
@@ -187,11 +209,14 @@ func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member
 	}
 	chats := []map[string]any{} // not nil, so the apps never receive null
 	for _, row := range rows {
-		status, card, last := "ended", map[string]any(nil), map[string]any(nil)
-		if row.IsOpen {
-			status = "open"
+		status := statusOf(db.GetOtherStateRow{IsDeleted: row.IsDeleted, IsLive: row.IsLive, IsConnected: row.IsConnected})
+		isOpen := status == statusOpen
+		name, readers := row.FirstName, chatReaders[row.OtherCandidateID]
+		if status == statusDeleted {
+			name, readers = "Deleted member", []string{} // their representatives can't read it any more either
 		}
-		canWrite := row.IsOpen && me.canWrite()
+		var card, last map[string]any
+		canWrite := isOpen && me.canWrite()
 		if hasCard(row) { // the cards have the same order as these rows
 			card, cards = cards[0], cards[1:]
 		}
@@ -205,13 +230,13 @@ func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member
 				canWrite: canWrite, now: live.Now(),
 			})
 		}
-		var presence any // null when hidden or not connected, and nothing says which
-		if row.IsOpen && row.OnlineStatus {
+		var presence any // null when hidden or the chat is not open, and nothing says which
+		if isOpen && row.OnlineStatus {
 			presence = live.presenceOf(row.OtherAccountID, row.LastSeenAt)
 		}
 		chats = append(chats, map[string]any{
-			"id": row.ChatID, "status": status, "name": row.FirstName, "candidate": card,
-			"chatReaders": chatReaders[row.OtherCandidateID], "canSend": canWrite,
+			"id": row.ChatID, "status": status, "name": name, "candidate": card,
+			"chatReaders": readers, "canSend": canWrite,
 			"presence": presence, "lastMessage": last, "unread": row.Unread, "archived": row.IsArchived,
 		})
 	}

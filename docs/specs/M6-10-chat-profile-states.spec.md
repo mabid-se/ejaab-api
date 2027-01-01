@@ -1,6 +1,6 @@
 # M6-10: Chat profile states
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -63,5 +63,18 @@ Log the cause of a `500`. Never log the state of a person.
 | --- | --- | --- |
 | AC-1 to AC-8 | HTTP with the local database, a table of every state | `internal/chat` |
 | Real use | Owner, by hiding a profile, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-4, AC-7 | Passed at once, because of M5-09 and M6-01 | pass |
+| AC-3, AC-5, AC-8 | The chat stayed `open`, and the message was sent | pass |
+| AC-6 | Online and typing were still shown | pass |
+
+- A `deleted` chat has an empty `chatReaders`, because the representatives of a deleted person can't read it either.
+- The status is only about the other person. Whoever is not verified sees their own chats as before, and sending gives `403` (M6-01).
+- For M7-07: someone who is verified but not live can still write in their own chats. Nobody is in that state today. Deactivation must refuse it.
+- A test of M6-04 wrote to a person whose ID had expired. That is refused now (AC-3), so the test was changed.
 
 Decided by the owner on 2027-01-01: While someone's ID is expired, the chat is paused, and the other person sees "temporarily unavailable".

@@ -29,7 +29,8 @@ const (
 )
 
 var (
-	errEnded   = errors.New("the two are not connected")
+	errEnded   = errors.New("the two are not connected, or the other is deleted")
+	errPaused  = errors.New("the other is not available now")
 	errTooLate = errors.New("the time to edit the message is over")
 	errUsedID  = errors.New("the ID belongs to another message")
 	errTooFast = errors.New("too many messages in a minute")
@@ -52,6 +53,7 @@ func readSenders(ctx context.Context, queries *db.Queries, messageIDs ...pgtype.
 type details struct {
 	wrote    senders
 	receipts db.ChatReceipt // of the side that sees the message
+	status   string         // of the chat, for the member who sees it. readChats leaves it empty
 	canWrite bool           // the member who sees it may write in this chat now
 	now      time.Time
 }
@@ -60,11 +62,12 @@ type details struct {
 // the side of this member.
 func (l *Live) readDetails(ctx context.Context, queries *db.Queries, me member, chatID, otherID pgtype.UUID, messageIDs ...pgtype.UUID) (details, error) {
 	about := details{now: l.Now()}
-	isOpen, err := queries.IsConnected(ctx, db.IsConnectedParams{OneID: me.candidateID, OtherID: otherID})
+	other, err := queries.GetOtherState(ctx, db.GetOtherStateParams{CandidateID: me.candidateID, OtherID: otherID})
 	if err != nil {
 		return about, err
 	}
-	about.canWrite = isOpen && me.canWrite()
+	about.status = statusOf(other)
+	about.canWrite = about.status == statusOpen && me.canWrite()
 	if about.wrote, err = readSenders(ctx, queries, messageIDs...); err != nil {
 		return about, err
 	}
@@ -199,6 +202,17 @@ func checkText(w http.ResponseWriter, text string) (string, bool) {
 	return text, true
 }
 
+// checkOpen returns an error if nobody can write in a chat with this status.
+func checkOpen(status string) error {
+	switch status {
+	case statusOpen:
+		return nil
+	case statusPaused:
+		return errPaused
+	}
+	return errEnded
+}
+
 // writeSaveError sends the error of a message that was not saved or not edited.
 func writeSaveError(w http.ResponseWriter, err error) {
 	switch {
@@ -206,6 +220,8 @@ func writeSaveError(w http.ResponseWriter, err error) {
 		httpx.WriteFieldError(w, "id", "Please send the message again.")
 	case errors.Is(err, errEnded):
 		httpx.WriteError(w, http.StatusConflict, "This chat has ended.")
+	case errors.Is(err, errPaused):
+		httpx.WriteError(w, http.StatusConflict, "This member is temporarily unavailable.")
 	case errors.Is(err, errTooLate):
 		httpx.WriteError(w, http.StatusConflict, "This message can no longer be edited.")
 	case errors.Is(err, errTooFast):
@@ -306,12 +322,12 @@ func (l *Live) save(ctx context.Context, me member, otherID pgtype.UUID, message
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
-		connected, err := queries.IsConnected(ctx, db.IsConnectedParams{OneID: message.CandidateID, OtherID: otherID})
+		other, err := queries.GetOtherState(ctx, db.GetOtherStateParams{CandidateID: me.candidateID, OtherID: otherID})
 		if err != nil {
 			return err
 		}
-		if !connected {
-			return errEnded
+		if err := checkOpen(statusOf(other)); err != nil {
+			return err
 		}
 		if err := checkLimits(ctx, queries, message.AccountID, l.Now()); err != nil {
 			return err

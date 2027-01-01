@@ -29,7 +29,7 @@
 **3. Access and states**
 
 - M6-09 ✅ Wali chat view: Read-only wali view; disclosure to the other party before accepting. _(also in `ejaab-mobile`)_ [F6.4: DEC-036]
-- M6-10 Chat profile states: Behaviour for hidden, deactivated and deleted profiles. _(also in `ejaab-mobile`)_ [F6.5: DEC-061]
+- M6-10 ✅ Chat profile states: Behaviour for hidden, deactivated and deleted profiles. _(also in `ejaab-mobile`)_ [F6.5: DEC-061]
 
 ## Main rules
 

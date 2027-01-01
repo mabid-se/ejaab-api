@@ -24,13 +24,25 @@ SELECT other_candidate_id FROM chat_sides WHERE chat_id = $1 AND candidate_id = 
 -- The chat of these two people.
 SELECT chat_id FROM chat_sides WHERE candidate_id = @one_id AND other_candidate_id = @other_id;
 
+-- name: GetOtherState :one
+-- What decides the status of the chat of these two people. Live means verified, approved and not
+-- deleted. Whoever is only hidden or found a match is still live (M5-09).
+SELECT (other.deleted_at IS NOT NULL OR accounts.deleted_at IS NOT NULL)::boolean AS is_deleted,
+    EXISTS (SELECT 1 FROM live_candidates AS live WHERE live.id = other.id) AS is_live,
+    EXISTS (SELECT 1 FROM connected_candidates AS connected
+        WHERE connected.candidate_id = @candidate_id::uuid AND connected.other_candidate_id = other.id) AS is_connected
+FROM candidates AS other JOIN accounts ON accounts.id = other.account_id
+WHERE other.id = @other_id;
+
 -- name: ListChats :many
 -- One page of the chats of this candidate, the newest activity first, or only the one with
 -- this ID. They are those in the inbox of this account, or those that it archived, but the one
 -- with an ID is found in both. An ended one stays. The last message is empty before the first one.
 SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::text AS first_name,
     EXISTS (SELECT 1 FROM connected_candidates AS connected
-        WHERE connected.candidate_id = sides.candidate_id AND connected.other_candidate_id = sides.other_candidate_id) AS is_open,
+        WHERE connected.candidate_id = sides.candidate_id AND connected.other_candidate_id = sides.other_candidate_id) AS is_connected,
+    (other.deleted_at IS NOT NULL OR accounts.deleted_at IS NOT NULL)::boolean AS is_deleted,
+    EXISTS (SELECT 1 FROM live_candidates AS live WHERE live.id = other.id) AS is_live,
     EXISTS (SELECT 1 FROM viewable_candidates AS viewable
         WHERE viewable.viewer_id = sides.candidate_id AND viewable.candidate_id = sides.other_candidate_id) AS is_viewable,
     (SELECT count(*) FROM messages WHERE messages.chat_id = sides.chat_id
@@ -45,6 +57,7 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
 FROM chat_sides AS sides
 LEFT JOIN chat_members AS mine ON mine.chat_id = sides.chat_id AND mine.account_id = @account_id::uuid
 JOIN candidates AS other ON other.id = sides.other_candidate_id
+JOIN accounts ON accounts.id = other.account_id
 JOIN chat_receipts AS receipts ON receipts.chat_id = sides.chat_id AND receipts.candidate_id = sides.candidate_id
 LEFT JOIN messages AS newest ON newest.chat_id = sides.chat_id
     AND newest.position = (SELECT max(messages.position) FROM messages WHERE messages.chat_id = sides.chat_id)
@@ -208,13 +221,14 @@ UPDATE candidates SET last_seen_at = now() WHERE account_id = $1 AND deleted_at 
 
 -- name: ListPresenceChats :many
 -- The open chats of the candidate with this account, and what the other side may see there. A
--- representative has none, because only their typing is shown.
+-- representative has none, because only their typing is shown. Nor has a candidate who is not live.
 SELECT sides.chat_id, sides.candidate_id, candidates.online_status, candidates.last_seen_at
 FROM candidates
+JOIN live_candidates AS live ON live.id = candidates.id
 JOIN chat_sides AS sides ON sides.candidate_id = candidates.id
 JOIN connected_candidates AS connected ON connected.candidate_id = sides.candidate_id
     AND connected.other_candidate_id = sides.other_candidate_id
-WHERE candidates.account_id = $1 AND candidates.deleted_at IS NULL;
+WHERE candidates.account_id = $1;
 
 -- name: ListOwnChats :many
 -- Every chat of the candidate with this account, also an ended one.
@@ -224,13 +238,14 @@ WHERE candidates.account_id = $1 AND candidates.deleted_at IS NULL;
 
 -- name: GetTypist :one
 -- Who types in this chat, if they may write there now and don't hide it. The name is empty for
--- the candidate. The switch is only about the candidate's own typing.
+-- the candidate. The switch is only about the candidate's own typing. Both candidates must be live.
 SELECT sides.candidate_id, representatives.first_name, links.relationship
 FROM chat_sides AS sides
 JOIN connected_candidates AS connected ON connected.candidate_id = sides.candidate_id
     AND connected.other_candidate_id = sides.other_candidate_id
-JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
-    AND candidates.verification_status = 'verified'
+JOIN live_candidates AS live ON live.id = sides.candidate_id
+JOIN live_candidates AS other_live ON other_live.id = sides.other_candidate_id
+JOIN candidates ON candidates.id = sides.candidate_id
 JOIN accounts ON accounts.id = @account_id::uuid AND accounts.deleted_at IS NULL
 LEFT JOIN representative_links AS links ON links.candidate_id = candidates.id AND links.account_id = accounts.id
     AND links.status = 'active' AND 'send_messages' = ANY(links.permissions)
