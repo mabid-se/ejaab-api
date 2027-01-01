@@ -242,3 +242,30 @@ FROM invitation_history AS history
 JOIN candidates AS me ON me.id = history.candidate_id
 WHERE history.candidate_id = @candidate_id::uuid
     AND (me.account_id = @account_id::uuid OR history.action NOT IN ('blocked', 'unblocked', 'hidden_from', 'shown_to'));
+
+-- name: ListPeopleToRemind :many
+-- Everyone with a pending invitation that is due for a reminder, with those invitations,
+-- whoever waits longest first. Left out are senders who are not available to them now, and
+-- people who were already reminded today.
+SELECT recipients.account_id::uuid AS account_id, array_agg(invitations.id)::uuid[] AS invitation_ids
+FROM invitations
+JOIN candidates AS recipients ON recipients.id = invitations.recipient_id
+JOIN accounts ON accounts.id = recipients.account_id
+WHERE invitations.status = 'pending' AND invitations.second_reminded_at IS NULL
+    AND ((invitations.reminded_at IS NULL AND invitations.created_at <= @first_before)
+        OR invitations.created_at <= @second_before)
+    AND recipients.deleted_at IS NULL AND accounts.deleted_at IS NULL
+    AND EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+        WHERE viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id)
+    AND NOT EXISTS (SELECT 1 FROM invitations AS others
+        WHERE others.recipient_id = invitations.recipient_id
+            AND greatest(others.reminded_at, others.second_reminded_at) >= @day_start)
+GROUP BY recipients.account_id
+ORDER BY min(invitations.created_at);
+
+-- name: SaveReminders :execrows
+-- Saves that the recipient is reminded of these invitations. Returns 0 when none of them is
+-- pending any more. When the second reminder is due, no other one follows.
+UPDATE invitations SET reminded_at = coalesce(reminded_at, @now),
+    second_reminded_at = CASE WHEN created_at <= @second_before THEN @now::timestamptz END
+WHERE id = ANY(@ids::uuid[]) AND status = 'pending';

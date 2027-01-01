@@ -448,6 +448,58 @@ func (q *Queries) ListInvitationHistory(ctx context.Context, arg ListInvitationH
 	return items, nil
 }
 
+const listPeopleToRemind = `-- name: ListPeopleToRemind :many
+SELECT recipients.account_id::uuid AS account_id, array_agg(invitations.id)::uuid[] AS invitation_ids
+FROM invitations
+JOIN candidates AS recipients ON recipients.id = invitations.recipient_id
+JOIN accounts ON accounts.id = recipients.account_id
+WHERE invitations.status = 'pending' AND invitations.second_reminded_at IS NULL
+    AND ((invitations.reminded_at IS NULL AND invitations.created_at <= $1)
+        OR invitations.created_at <= $2)
+    AND recipients.deleted_at IS NULL AND accounts.deleted_at IS NULL
+    AND EXISTS (SELECT 1 FROM viewable_candidates AS viewable
+        WHERE viewable.viewer_id = invitations.recipient_id AND viewable.candidate_id = invitations.sender_id)
+    AND NOT EXISTS (SELECT 1 FROM invitations AS others
+        WHERE others.recipient_id = invitations.recipient_id
+            AND greatest(others.reminded_at, others.second_reminded_at) >= $3)
+GROUP BY recipients.account_id
+ORDER BY min(invitations.created_at)
+`
+
+type ListPeopleToRemindParams struct {
+	FirstBefore  pgtype.Timestamptz
+	SecondBefore pgtype.Timestamptz
+	DayStart     pgtype.Timestamptz
+}
+
+type ListPeopleToRemindRow struct {
+	AccountID     pgtype.UUID
+	InvitationIds []pgtype.UUID
+}
+
+// Everyone with a pending invitation that is due for a reminder, with those invitations,
+// whoever waits longest first. Left out are senders who are not available to them now, and
+// people who were already reminded today.
+func (q *Queries) ListPeopleToRemind(ctx context.Context, arg ListPeopleToRemindParams) ([]ListPeopleToRemindRow, error) {
+	rows, err := q.db.Query(ctx, listPeopleToRemind, arg.FirstBefore, arg.SecondBefore, arg.DayStart)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPeopleToRemindRow
+	for rows.Next() {
+		var i ListPeopleToRemindRow
+		if err := rows.Scan(&i.AccountID, &i.InvitationIds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listReceivedInvitations = `-- name: ListReceivedInvitations :many
 SELECT invitations.id, invitations.sender_id, invitations.status, invitations.created_at, invitations.note,
     coalesce(representatives.first_name, '')::text AS representative,
@@ -653,6 +705,28 @@ func (q *Queries) SaveRelationshipEvent(ctx context.Context, arg SaveRelationshi
 		arg.AccountID,
 	)
 	return err
+}
+
+const saveReminders = `-- name: SaveReminders :execrows
+UPDATE invitations SET reminded_at = coalesce(reminded_at, $1),
+    second_reminded_at = CASE WHEN created_at <= $2 THEN $1::timestamptz END
+WHERE id = ANY($3::uuid[]) AND status = 'pending'
+`
+
+type SaveRemindersParams struct {
+	Now          pgtype.Timestamptz
+	SecondBefore pgtype.Timestamptz
+	Ids          []pgtype.UUID
+}
+
+// Saves that the recipient is reminded of these invitations. Returns 0 when none of them is
+// pending any more. When the second reminder is due, no other one follows.
+func (q *Queries) SaveReminders(ctx context.Context, arg SaveRemindersParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveReminders, arg.Now, arg.SecondBefore, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const sendInvitation = `-- name: SendInvitation :one

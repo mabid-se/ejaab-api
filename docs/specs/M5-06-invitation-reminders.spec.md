@@ -1,6 +1,6 @@
 # M5-06: Invitation reminders
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -56,3 +56,18 @@ Log how many people were reminded. Never log who.
 | AC-1 to AC-6 | The job with the local database, a set date and a fake Expo | `internal/invitations` |
 | AC-7 | HTTP | `internal/admin` |
 | Real use | Owner sets 1 day and waits a day | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-4 to AC-7 (the job) | failed, because the job did nothing yet | pass |
+| AC-3 | The answer during the job failed. The rest passed from the start: it only guards that nobody is reminded after an answer | pass |
+| AC-7 (the settings) | `404`, no such setting | pass |
+
+Built like this, where the spec left it open:
+
+- "The same day" is a day in Pakistan. An invitation that becomes due after she was already reminded that day waits until the next day.
+- An invitation of someone who is not available now keeps its reminder. She gets it when he is available again.
+- If an admin makes the second period shorter than the first, or the same, there is only one reminder.
+- After 3 minutes of sending the job stops, and whoever is left is reminded the next day.

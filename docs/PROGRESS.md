@@ -81,6 +81,7 @@ Update this file at the end of every slice.
 - **M5-09:** Hide my profile. Only the candidate can hide the profile from everyone new, and show it again without a new review. People they are connected with still open it. While hidden, they can still search and accept invitations, but not send any, and the ones they sent are not shown. Not yet tried on `ejaab-dev`.
 - **M5-10:** Found my match. The candidate says that they found their match, and their profile is hidden. All pending invitations close, in both directions, and the other side reads "This candidate is no longer looking", without a name. Connections stay. The candidate can say that they met on Ejaab and agree to be contacted about their story, and take that back. Showing or hiding the profile ends the match and the consent. Not yet tried on `ejaab-dev`.
 - **M5-12:** Phone number visibility. A profile shows the phone number, and if it was verified. Connected people always see it. An Open number is also for verified users who pass "Who can send me invitations". For everyone else it looks like there is no number, and cards never have one. Not yet tried on `ejaab-dev`.
+- **M5-06:** Invitation reminders. Whoever has not answered an invitation is reminded after 7 and after 30 days, at 10:00 in Pakistan, without a name and at most once a day. Nobody is reminded about someone who is not available to them now. Admins can change both periods, `invitation_reminder_days` and `invitation_second_reminder_days` (1 to 90). Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -98,7 +99,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 8. M5-09 ✅ Hide my profile
 9. M5-10 ✅ Found my match
 10. M5-12 ✅ Phone number visibility
-11. M5-06 Invitation reminders
+11. M5-06 ✅ Invitation reminders
 12. M5-07 Expiry and second invitation
 
 No slice here waits for another project. `ejaab-mobile` waits for the same slice here, except M5-06 and M5-07, which have no screen of their own. The four new settings (M5-02, M5-06, M5-07) appear in `ejaab-admin` by themselves.
@@ -111,9 +112,9 @@ M3-06 and M3-07 can still be built when Docker is installed.
 
 Each slice adds its steps here.
 
-1. Every slice: run `goose up` once, after the last slice. So far it adds four tables (`invitations`, with the note, `invitation_events`, `connections` and `found_matches`), one empty column (`undone_account_id`) and one setting (`daily_invitations`), and changes who can open a hidden profile, so no data can be lost.
+1. Every slice: run `goose up` once, after the last slice. So far it adds four tables (`invitations`, with the note, `invitation_events`, `connections` and `found_matches`), one empty column (`undone_account_id`), two columns with the times of the reminders, and three settings (`daily_invitations`, `invitation_reminder_days` and `invitation_second_reminder_days`), and changes who can open a hidden profile, so no data can be lost.
 2. Add these decisions of 2026-12-31 to the decisions log in `ejaab-requirements`. They are at the end of the M5 specs. The most important one: at most two invitations to the same person in 30 days, also when withdrawn (DEC-056 and DEC-057 don't say this).
-3. M5-01 to M5-05 and M5-08 to M5-12: try steps 44 to 53 under "Test with the apps".
+3. M5-01 to M5-06 and M5-08 to M5-12: try steps 44 to 54 under "Test with the apps".
 
 ## M4: built and merged
 
@@ -303,6 +304,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 51. M5-09: in `ejaab-mobile`, as a woman who is connected with one man and has a pending invitation from another, hide your profile in the privacy settings. The connected man must still open her profile. The other one must not find her, and his sent list must say "This profile is no longer available to you." She must still find people, but not be able to invite them, and her recommendations must be empty. Accept the pending invitation: both must be connected, and he must open her profile again. Show the profile again: everyone must find her at once.
 52. M5-10: in `ejaab-mobile`, as a woman who is connected with one man, let another man invite her, and let her invite a third one. Then mark "Found my match", say that you met on Ejaab and agree to be contacted. Both open invitations must say "This candidate is no longer looking" on the phones of the two men, without her name, and must be gone from her own lists. The connected man must still open her profile, and nobody new must find her. Take the consent back: it must stay off when you open the settings again. Then show the profile again: she must be found, and the second man must be able to invite her again.
 53. M5-12: in `ejaab-mobile`, let a woman add a phone number as Private and invite a man: her profile must not show him the number. After he accepts, it must, with "Not verified". End the connection: it must be gone. Let her change it to Open: another verified man must see it. Let her make "never smokes" Mandatory while he smokes: it must be gone, without a reason. Let her choose "anyone verified": he must see it again.
+54. M5-06: in `ejaab-admin`, set `invitation_reminder_days` to 1. In `ejaab-mobile`, as a verified man, invite a woman, and don't answer. Keep the server running, or start it again later. At the first 10:00 (Pakistan time) that is more than 24 hours later, her phone must show "An invitation is waiting for your answer.", and not again the next day. Then set it back to 7.
 
 **Before the API goes live:**
 

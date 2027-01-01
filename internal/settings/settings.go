@@ -35,7 +35,8 @@ func Problem(key, value string) string {
 	if (key == "max_mandatory_preferences" || key == "max_photos" || key == "daily_recommendations") && !oneToTwenty.MatchString(value) {
 		return "Please enter a whole number from 1 to 20."
 	}
-	if (key == "consent_reminder_days" || key == "document_reminder_days") && !oneToNinety.MatchString(value) {
+	if (key == "consent_reminder_days" || key == "document_reminder_days" || key == "invitation_reminder_days" ||
+		key == "invitation_second_reminder_days") && !oneToNinety.MatchString(value) {
 		return "Please enter a whole number from 1 to 90."
 	}
 	if key == "daily_invitations" && !oneToHundred.MatchString(value) {
@@ -106,6 +107,18 @@ func DailyRecommendations(ctx context.Context, database db.DBTX) (int, error) {
 // send together each day (DEC-055).
 func DailyInvitations(ctx context.Context, database db.DBTX) (int, error) {
 	return readNumber(ctx, database, "daily_invitations", oneToHundred)
+}
+
+// InvitationReminderDays returns after how many days without an answer the recipient of an
+// invitation is reminded (DEC-066).
+func InvitationReminderDays(ctx context.Context, database db.DBTX) (int, error) {
+	return readNumber(ctx, database, "invitation_reminder_days", oneToNinety)
+}
+
+// InvitationSecondReminderDays returns after how many days, counted from when the invitation
+// was sent, they are reminded for the last time (DEC-066).
+func InvitationSecondReminderDays(ctx context.Context, database db.DBTX) (int, error) {
+	return readNumber(ctx, database, "invitation_second_reminder_days", oneToNinety)
 }
 
 // readNumber reads a setting that holds a whole number. allowed says which ones.

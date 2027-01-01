@@ -256,14 +256,16 @@ type IdentityFile struct {
 }
 
 type Invitation struct {
-	ID          pgtype.UUID
-	SenderID    pgtype.UUID
-	RecipientID pgtype.UUID
-	AccountID   pgtype.UUID
-	Status      string
-	CreatedAt   pgtype.Timestamptz
-	AnsweredAt  pgtype.Timestamptz
-	Note        pgtype.Text
+	ID               pgtype.UUID
+	SenderID         pgtype.UUID
+	RecipientID      pgtype.UUID
+	AccountID        pgtype.UUID
+	Status           string
+	CreatedAt        pgtype.Timestamptz
+	AnsweredAt       pgtype.Timestamptz
+	Note             pgtype.Text
+	RemindedAt       pgtype.Timestamptz
+	SecondRemindedAt pgtype.Timestamptz
 }
 
 type InvitationEvent struct {

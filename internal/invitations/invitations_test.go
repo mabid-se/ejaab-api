@@ -17,6 +17,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/matching"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
@@ -56,10 +57,11 @@ var (
 
 // app is the invitations part of the API with its own database.
 type app struct {
-	handler http.Handler
-	pool    *pgxpool.Pool
-	sent    testnotify.Fake
-	now     time.Time // what the API reads as the time
+	handler  http.Handler
+	pool     *pgxpool.Pool
+	notifier notify.Service
+	sent     testnotify.Fake
+	now      time.Time // what the API reads as the time
 }
 
 func newApp(t *testing.T) *app {
@@ -73,7 +75,7 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	pool := testdb.New(t)
 	notifier, fake := testnotify.New(t, pool)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
-	a := &app{pool: pool, sent: fake, now: time.Now()}
+	a := &app{pool: pool, notifier: notifier, sent: fake, now: time.Now()}
 	now := func() time.Time { return a.now }
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+sendURL, login.ForUser(Send(notifier, photos, now)))
