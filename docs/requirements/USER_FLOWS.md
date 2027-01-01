@@ -39,7 +39,7 @@ Step-by-step journeys for the main MVP scenarios. Each step references the decis
 2. He invites his mother with the Assistant role (browse and shortlist only) (DEC-046).
 3. He confirms with one tap (DEC-048).
 4. Hafsa, on her own profile, adds her brother as Wali (DEC-036); only she can do this.
-5. Anyone who invites Hafsa or receives an invitation from her is told a wali is present before accepting.
+5. Anyone who invites Hafsa or receives an invitation from her is told before accepting that a wali can read the chats. The same goes for every other representative who can read them (DEC-213).
 
 **Limits:** maximum 3 representatives (DEC-050). Hafsa can remove her wali anytime; removal is immediate (DEC-047).
 
@@ -54,7 +54,7 @@ Step-by-step journeys for the main MVP scenarios. Each step references the decis
 
 1. Ali opens Hafsa's profile and taps Send invitation.
 2. The app checks Hafsa's "Who can send me invitations" setting. If Ali fails her Mandatory preferences, he sees a generic message (DEC-053).
-3. Ali adds an optional note (max ~300 characters, no contact details) (DEC-058).
+3. Ali adds an optional note (max ~300 characters, no contact details, no demands about caste or complexion) (DEC-058, DEC-212).
 4. The invitation counts towards Ali's daily limit, shared with his representatives (DEC-055).
 5. Hafsa is notified; reminders follow at 7 and 30 days if she doesn't respond (DEC-066).
 6. Hafsa accepts → a chat opens for both (DEC-046).
@@ -62,17 +62,18 @@ Step-by-step journeys for the main MVP scenarios. Each step references the decis
 **Alternative paths:**
 - Hafsa rejects → Ali can no longer discover her and sees the generic message on old links; Hafsa may invite Ali later (DEC-015).
 - No response in 90 days → expires; Ali can send one more; a second expiry hides Hafsa from him (DEC-056).
-- Ali withdraws while pending (DEC-057).
-- Farhan (Full manager) opens an invitation sent to Ali → he cannot accept; Ali must confirm (DEC-046).
+- Ali withdraws while pending (DEC-057). He can invite her at most twice in 30 days, also when he withdraws (DEC-211).
+- Farhan (Full manager) opens an invitation sent to Ali → he cannot accept or reject; only Ali can (DEC-046, DEC-210).
 
 ## UF-06: Chatting
 
 1. Ali and Hafsa chat in real time: text and images, typing, online, delivered and read indicators (DEC-064).
 2. An image is checked before delivery; rejected images are never delivered (DEC-018).
-3. Ali edits a typo within the edit window (3 hours if unread, 15 minutes after opened); Hafsa sees "Edited" (DEC-074).
+3. Ali edits a typo within the edit window (3 hours if unread, 15 minutes after opened, or 15 minutes after sending if one of them has read receipts off); Hafsa sees "Edited" (DEC-074, DEC-207).
 4. Farhan writes in the chat; his messages are labelled with his name (DEC-046).
 5. Hafsa's wali reads the conversation (read-only) (DEC-036).
-6. Hafsa archives the chat to tidy her inbox; Ali's view is unaffected (DEC-075).
+6. Hafsa archives the chat to tidy her inbox; Ali's view is unaffected (DEC-075). A new message brings it back (DEC-207).
+7. Hafsa's ID expires → the chat is paused until a new document is verified (DEC-208).
 
 ## UF-07: Ending, blocking and reporting
 
@@ -93,7 +94,7 @@ Step-by-step journeys for the main MVP scenarios. Each step references the decis
 
 1. Laiba taps "Found my match".
 2. She optionally says the match was made on the platform and consents to a success story (DEC-059).
-3. Her profile is hidden; pending invitations close with "This candidate is no longer looking".
+3. Her profile is hidden; pending invitations, sent and received, close with "This candidate is no longer looking". She can come back later (DEC-214).
 
 ## UF-10: Deactivate, delete and restore
 

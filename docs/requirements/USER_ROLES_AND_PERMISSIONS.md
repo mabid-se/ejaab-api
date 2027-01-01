@@ -30,7 +30,7 @@ Preset roles. The candidate may customise each one.
 | Browse and search | ✓ | ✓ | — |
 | Shortlist candidates | ✓ | ✓ | — |
 | Send invitations | ✓ | — | — |
-| **Accept invitations** | **Never** (candidate only) | Never | Never |
+| **Accept or reject invitations** | **Never** (candidate only) | Never | Never |
 | Send chat messages (shown under own name) | ✓ | — | — |
 | Read conversations | ✓ | — | ✓ (read-only) |
 

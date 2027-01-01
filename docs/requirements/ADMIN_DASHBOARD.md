@@ -25,6 +25,7 @@ Web dashboard that manages both mobile apps (DEC-001). Decision references point
 | View ID documents (logged) | ✓ | ✓ | — | — | ✓ | — |
 | Approve/reject identity | ✓ | ✓ | — | — | ✓ | — |
 | Approve/reject profiles | ✓ | ✓ | ✓ | ✓ | — | — |
+| Review chat images, without the chat (logged, DEC-206) | ✓ | ✓ | ✓ | ✓ | — | — |
 | View reported chats (logged) | ✓ | ✓ | ✓ | ✓ | — | — |
 | Sensitive sect reports (DEC-071) | ✓ | ✓ | ✓ | — | — | — |
 | Warnings and restrictions | ✓ | ✓ | ✓ | ✓ | — | — |
@@ -48,7 +49,7 @@ The matrix is the approved starting configuration (DEC-133), based on DEC-103, D
 ## 3. Screens (MVP)
 
 ### 3.1 Home
-- Queue counts: pending verifications, pending profile approvals, open reports, appeals.
+- Queue counts: pending verifications, pending profile approvals, waiting chat images, open reports, appeals.
 
 ### 3.2 Verification queue (DEC-096, DEC-097)
 - ID image, live selfie, main photo, entered name, gender and DOB side by side.
@@ -80,7 +81,7 @@ The matrix is the approved starting configuration (DEC-133), based on DEC-103, D
 - Account state (active, hidden, deactivated, deleted, banned).
 
 ### 3.7 Platform settings
-- Daily invitation limits (free / premium) (DEC-055).
+- Daily invitation limit, from 1 to 100: one for everyone in the free year, later free / premium (DEC-055, DEC-211).
 - Invitation expiry and reminder periods (DEC-056, DEC-066).
 - Consent reminder period (DEC-048).
 - Days before an ID document expires when the user is reminded (DEC-196).
@@ -100,6 +101,11 @@ The matrix is the approved starting configuration (DEC-133), based on DEC-103, D
 
 ### 3.10 Admin users (Super Admin only)
 - Add, remove and change roles of admin users.
+
+### 3.11 Chat images (DEC-206)
+- Images that the automatic check was not sure about, the oldest first.
+- Only the image: no chat, texts or names. Every view is logged.
+- Approve (the image is delivered) or reject.
 
 ## 4. Post-MVP Screens
 

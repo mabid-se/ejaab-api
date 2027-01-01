@@ -98,7 +98,7 @@ Update this file at the end of every slice.
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**The first ten slices of M6 are merged (2027-01-01). Three are left, for a second pull request.** The owner approved all 11 specs on 2027-01-01, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. M3-06 starts from `M6-Progress`, or from `main` once that is merged.
+**The first ten slices of M6 are merged (2027-01-01). Three are left, for a second pull request.** The owner approved all 11 specs on 2027-01-01, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. M3-06 starts from `main`.
 
 1. M6-01 ✅ Real-time text chat
 2. M6-04 ✅ Sender labels
@@ -152,8 +152,7 @@ No slice here waits for another project. `ejaab-mobile` waits for the same slice
 Each slice adds its steps here.
 
 1. Every slice: run `goose up` once, after the last slice. It adds four tables (`invitations`, with the note, `invitation_events`, `connections` and `found_matches`), one empty column (`undone_account_id`), two columns with the times of the reminders, and four settings (`daily_invitations`, `invitation_reminder_days`, `invitation_second_reminder_days` and `invitation_expiry_days`), changes who can open a hidden profile, and lets the system hide a person after two expired invitations, so no data can be lost.
-2. Add these decisions of 2026-12-31 to the decisions log in `ejaab-requirements`. They are at the end of the M5 specs. The most important one: at most two invitations to the same person in 30 days, also when withdrawn (DEC-056 and DEC-057 don't say this).
-3. M5-01 to M5-12: try steps 44 to 55 under "Test with the apps".
+2. M5-01 to M5-12: try steps 44 to 55 under "Test with the apps".
 
 ## M4: built and merged
 
