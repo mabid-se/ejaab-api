@@ -1,6 +1,6 @@
 # M6-05: Text checks and limits
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -57,5 +57,17 @@ Log the cause of a `500`. Never log the refused text.
 | AC-1 to AC-3 | A table of texts in English, Urdu and Roman Urdu | `internal/profiles` |
 | AC-4 to AC-7 | HTTP with the local database and a fake clock | `internal/chat` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | No link was found, and the message was sent | pass |
+| AC-2, AC-3 | Passed at once, because nothing was refused yet | pass |
+| AC-4 to AC-7 | The message over the limit was sent | pass |
+
+- A link is `http:`, `www.`, or a name with a common ending such as ".com" or ".pk". Endings that are also words, such as ".me" and ".ly", need a "/" after them. Rare endings without `http` or `www`, such as "example.xyz", are not found, or normal text would be refused.
+- Profile texts use the same link check. Only one thing changed for them: "awww.so nice" is no longer refused.
+- Messages of one account wait for each other, so several at the same moment can't pass the limit together.
 
 Decided by the owner on 2027-01-01: Phone numbers and emails are allowed, links are not. 30 messages a minute and 1,000 a day for each person.

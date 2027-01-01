@@ -22,6 +22,30 @@ func (q *Queries) CountChats(ctx context.Context, candidateID pgtype.UUID) (int6
 	return count, err
 }
 
+const countSentMessages = `-- name: CountSentMessages :one
+SELECT count(*) AS since_day, count(*) FILTER (WHERE created_at > $1::timestamptz) AS since_minute
+FROM messages WHERE account_id = $2 AND created_at > $3::timestamptz
+`
+
+type CountSentMessagesParams struct {
+	MinuteAgo pgtype.Timestamptz
+	AccountID pgtype.UUID
+	DayAgo    pgtype.Timestamptz
+}
+
+type CountSentMessagesRow struct {
+	SinceDay    int64
+	SinceMinute int64
+}
+
+// How many messages this account sent since two moments, in all its chats.
+func (q *Queries) CountSentMessages(ctx context.Context, arg CountSentMessagesParams) (CountSentMessagesRow, error) {
+	row := q.db.QueryRow(ctx, countSentMessages, arg.MinuteAgo, arg.AccountID, arg.DayAgo)
+	var i CountSentMessagesRow
+	err := row.Scan(&i.SinceDay, &i.SinceMinute)
+	return i, err
+}
+
 const findChat = `-- name: FindChat :one
 SELECT chat_id FROM chat_sides WHERE candidate_id = $1 AND other_candidate_id = $2
 `
@@ -436,6 +460,17 @@ SELECT 1 FROM chats WHERE id = $1 FOR NO KEY UPDATE
 // Makes other messages in this chat wait, and the end or the start of the connection too.
 func (q *Queries) LockChatToSend(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, lockChatToSend, id)
+	return err
+}
+
+const lockSender = `-- name: LockSender :exec
+SELECT pg_advisory_xact_lock(hashtext('messages:' || $1::uuid::text))
+`
+
+// Makes other messages of this account wait, in all its chats, so that they are counted one by
+// one. It is released when the transaction ends.
+func (q *Queries) LockSender(ctx context.Context, accountID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, lockSender, accountID)
 	return err
 }
 

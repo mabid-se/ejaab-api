@@ -60,6 +60,7 @@ type app struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
 	live    *chat.Live
+	later   time.Duration // how far the clock of the message limits is ahead
 }
 
 func newApp(t *testing.T) *app {
@@ -69,11 +70,13 @@ func newApp(t *testing.T) *app {
 	notifier, _ := testnotify.New(t, pool)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
 	live := chat.NewLive(pool)
+	a := &app{pool: pool, live: live}
+	now := func() time.Time { return time.Now().Add(a.later) }
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+chatsURL, login.ForUser(chat.List(live, photos)))
 	mux.HandleFunc("GET "+chatsURL+"/{id}", login.ForUser(chat.Get(live, photos)))
 	mux.HandleFunc("GET "+chatsURL+"/{id}/messages", login.ForUser(chat.ListMessages(live)))
-	mux.HandleFunc("POST "+chatsURL+"/{id}/messages", login.ForUser(chat.Send(live)))
+	mux.HandleFunc("POST "+chatsURL+"/{id}/messages", login.ForUser(chat.Send(live, now)))
 	mux.HandleFunc("POST "+chatsURL+"/{id}/read", login.ForUser(chat.Read(live)))
 	mux.HandleFunc("PUT "+chatPrivacyURL, login.ForUser(profiles.SetChatPrivacy(pool, live.PresenceSwitched)))
 	mux.HandleFunc("GET "+liveURL, login.ForUserUntil(live.Open))
@@ -84,7 +87,8 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("PUT /api/v1/candidates/{id}/block", login.ForUser(invitations.Exclude(pool, live, invitations.Blocked)))
 	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(accounts.ChangeRepresentative(notifier)))
 	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(accounts.RemoveRepresentative(notifier)))
-	return &app{handler: httpx.Wrap(mux), pool: pool, live: live}
+	a.handler = httpx.Wrap(mux)
+	return a
 }
 
 // query runs SQL that returns one text.
@@ -322,6 +326,7 @@ func TestMessagesAreReadLaterInTheRightOrder(t *testing.T) {
 	a.expectMessages(t, hafsa, id, "me: وعلیکم السلام", "Salam,\nHafsa")
 
 	// Older ones come 50 at a time.
+	a.later = time.Hour // the limit of 30 in a minute is not for this test
 	for number := 3; number <= 52; number++ {
 		a.writeWell(t, ali, id, number, fmt.Sprint(number))
 	}

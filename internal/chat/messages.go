@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
@@ -19,11 +20,17 @@ import (
 const (
 	messagesPageSize = 50
 	maxCharacters    = 2000 // the database has the same limit
+
+	// For each account, in all its chats together (M6-05).
+	maxInAMinute = 30
+	maxInADay    = 1000
 )
 
 var (
-	errEnded  = errors.New("the two are not connected")
-	errUsedID = errors.New("the ID belongs to another message")
+	errEnded   = errors.New("the two are not connected")
+	errUsedID  = errors.New("the ID belongs to another message")
+	errTooFast = errors.New("too many messages in a minute")
+	errTooMany = errors.New("too many messages in 24 hours")
 )
 
 // senders has the representative who wrote each message. One of the candidate is not in it.
@@ -134,7 +141,7 @@ func findMessage(w http.ResponseWriter, r *http.Request, queries *db.Queries, ch
 // Send answers POST /api/v1/chats/{id}/messages. The message is saved first, and then sent to
 // the phones that are connected. The sender comes from the login, so nobody can write in the
 // name of someone else.
-func Send(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func Send(live *Live, now func() time.Time) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		me, ok := readMember(w, r, live.pool, accountID)
 		if !ok {
@@ -161,19 +168,27 @@ func Send(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgt
 			httpx.WriteFieldError(w, "text", "Please write a message of up to 2,000 characters.")
 			return
 		}
+		if profiles.HasLink(text) {
+			httpx.WriteFieldError(w, "text", "Please remove the link. Links are not allowed in chats.")
+			return
+		}
 		message := db.SaveMessageParams{ChatID: chatID, CandidateID: me.candidateID, AccountID: accountID, Text: text}
 		err := errUsedID
 		var saved db.Message
 		var wrote senders
 		var isNew bool
 		if message.ID.Scan(body.ID) == nil { // otherwise it is not written like an ID
-			saved, wrote, isNew, err = save(r.Context(), live.pool, message, otherID)
+			saved, wrote, isNew, err = save(r.Context(), live.pool, message, otherID, now())
 		}
 		switch {
 		case errors.Is(err, errUsedID):
 			httpx.WriteFieldError(w, "id", "Please send the message again.")
 		case errors.Is(err, errEnded):
 			httpx.WriteError(w, http.StatusConflict, "This chat has ended.")
+		case errors.Is(err, errTooFast):
+			httpx.WriteError(w, http.StatusTooManyRequests, "You are sending messages too fast. Please wait a moment.")
+		case errors.Is(err, errTooMany):
+			httpx.WriteError(w, http.StatusTooManyRequests, "You have sent too many messages today. Please try again later.")
 		case err != nil:
 			httpx.WriteServerError(w, "message not saved", err)
 		}
@@ -198,7 +213,7 @@ func Send(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgt
 // save saves a message once. isNew is false if it was saved before: the app tries again when
 // it got no answer. Whoever ends the connection at the same moment waits, or this waits for them.
 // wrote has the representative, if one wrote it.
-func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams, otherID pgtype.UUID) (saved db.Message, wrote senders, isNew bool, err error) {
+func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams, otherID pgtype.UUID, now time.Time) (saved db.Message, wrote senders, isNew bool, err error) {
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 		if err := queries.LockChatToSend(ctx, message.ChatID); err != nil {
@@ -222,6 +237,9 @@ func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams,
 		if !connected {
 			return errEnded
 		}
+		if err := checkLimits(ctx, queries, message.AccountID, now); err != nil {
+			return err
+		}
 		saved, err = queries.SaveMessage(ctx, message)
 		if errors.Is(err, pgx.ErrNoRows) { // used in another chat at this moment
 			return errUsedID
@@ -236,4 +254,26 @@ func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams,
 		return err
 	})
 	return saved, wrote, isNew, err
+}
+
+// checkLimits returns an error if this account can't send another message now. Call it in the
+// transaction that saves the message, or two at the same moment could pass the limit together.
+func checkLimits(ctx context.Context, queries *db.Queries, accountID pgtype.UUID, now time.Time) error {
+	if err := queries.LockSender(ctx, accountID); err != nil {
+		return err
+	}
+	sent, err := queries.CountSentMessages(ctx, db.CountSentMessagesParams{
+		AccountID: accountID,
+		MinuteAgo: pgtype.Timestamptz{Time: now.Add(-time.Minute), Valid: true},
+		DayAgo:    pgtype.Timestamptz{Time: now.Add(-24 * time.Hour), Valid: true},
+	})
+	switch {
+	case err != nil:
+		return err
+	case sent.SinceDay >= maxInADay:
+		return errTooMany
+	case sent.SinceMinute >= maxInAMinute:
+		return errTooFast
+	}
+	return nil
 }

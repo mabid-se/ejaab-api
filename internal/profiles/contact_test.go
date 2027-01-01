@@ -31,3 +31,32 @@ func TestOrdinaryTextHasNoContactDetails(t *testing.T) {
 		}
 	}
 }
+
+// M6-05, AC-1
+func TestLinksAreFound(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{
+		"bit.ly/abc", "www.example.com", "WWW.Example.net", "https://example.net", "see example.com.", "example.pk/ali",
+		"یہ دیکھیں www.example.net", "ye dekho t.me/ali", "یہ example.com ہے",
+		"ali@example.com or example.com", // an email address doesn't hide a link
+		"https://ali@example.net", "example.com/@ali",
+	} {
+		if !HasLink(text) {
+			t.Errorf("expected a link in %q", text)
+		}
+	}
+}
+
+// M6-05, AC-2 and AC-3
+func TestOtherContactDetailsAndOrdinaryTextAreNotLinks(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{
+		"0300 1234567", "۰۳۰۰۱۲۳۴۵۶۷", "ali@example.com", "Ali.Khan@example.pk, or call me", "@ali_khan", "I am @ali.pk there",
+		"", "3.5 years", "ok.thanks", "Awww... mashallah", "awww.so nice", "۳.۵ سال", "ٹھیک ہے۔شکریہ", "ٹھیک.شکریہ", "theek hai.shukriya",
+		"M.Phil/PhD", "ASP.NET developer", "Is 5:30 ok?",
+	} {
+		if HasLink(text) {
+			t.Errorf("expected no link in %q", text)
+		}
+	}
+}

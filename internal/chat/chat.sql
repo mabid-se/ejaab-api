@@ -82,6 +82,16 @@ INSERT INTO messages (id, chat_id, candidate_id, account_id, text, created_at)
 VALUES ($1, $2, $3, $4, $5, clock_timestamp())
 ON CONFLICT (id) DO NOTHING RETURNING *;
 
+-- name: LockSender :exec
+-- Makes other messages of this account wait, in all its chats, so that they are counted one by
+-- one. It is released when the transaction ends.
+SELECT pg_advisory_xact_lock(hashtext('messages:' || sqlc.arg(account_id)::uuid::text));
+
+-- name: CountSentMessages :one
+-- How many messages this account sent since two moments, in all its chats.
+SELECT count(*) AS since_day, count(*) FILTER (WHERE created_at > @minute_ago::timestamptz) AS since_minute
+FROM messages WHERE account_id = @account_id AND created_at > @day_ago::timestamptz;
+
 -- name: ListChatAccounts :many
 -- Who gets the live events of this chat now, and on which side each one is: both candidates, and
 -- each representative who may read it, when both the representative and the candidate are verified.
