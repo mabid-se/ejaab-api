@@ -67,7 +67,8 @@ Results on 2027-01-02:
 - **AC-5:** passed. The container started and checked pictures with its network off.
 - **AC-6:** passed. At this computer's network address, port 8000 refused, while port 8080 of the API answered.
 - **Log:** the test first failed (empty log), then passed.
-- **Not tried:** real photos, and explicit pictures. Before real users, the limits chosen in M6-06 and M3-07 (0.2 and 0.9) should be tried with real photos.
+- **Real photo:** the owner tried one normal photo on 2027-01-02. It got 0.0001, far under the limit of 0.2.
+- **Not tried:** explicit pictures. Before real users, the limits chosen in M6-06 and M3-07 (0.2 and 0.9) should be tried with more real photos.
 
 The model checks one picture at a time, to save memory. If more than about 15 large ones come at the same moment (estimated), the last ones get an error, and are then treated as not checked.
 
