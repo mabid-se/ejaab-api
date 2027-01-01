@@ -216,6 +216,12 @@ JOIN connected_candidates AS connected ON connected.candidate_id = sides.candida
     AND connected.other_candidate_id = sides.other_candidate_id
 WHERE candidates.account_id = $1 AND candidates.deleted_at IS NULL;
 
+-- name: ListOwnChats :many
+-- Every chat of the candidate with this account, also an ended one.
+SELECT sides.chat_id, sides.candidate_id FROM candidates
+JOIN chat_sides AS sides ON sides.candidate_id = candidates.id
+WHERE candidates.account_id = $1 AND candidates.deleted_at IS NULL;
+
 -- name: GetTypist :one
 -- Who types in this chat, if they may write there now and don't hide it. The name is empty for
 -- the candidate. The switch is only about the candidate's own typing.

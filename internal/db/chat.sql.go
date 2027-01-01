@@ -498,6 +498,38 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]M
 	return items, nil
 }
 
+const listOwnChats = `-- name: ListOwnChats :many
+SELECT sides.chat_id, sides.candidate_id FROM candidates
+JOIN chat_sides AS sides ON sides.candidate_id = candidates.id
+WHERE candidates.account_id = $1 AND candidates.deleted_at IS NULL
+`
+
+type ListOwnChatsRow struct {
+	ChatID      pgtype.UUID
+	CandidateID pgtype.UUID
+}
+
+// Every chat of the candidate with this account, also an ended one.
+func (q *Queries) ListOwnChats(ctx context.Context, accountID pgtype.UUID) ([]ListOwnChatsRow, error) {
+	rows, err := q.db.Query(ctx, listOwnChats, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListOwnChatsRow
+	for rows.Next() {
+		var i ListOwnChatsRow
+		if err := rows.Scan(&i.ChatID, &i.CandidateID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPresenceChats = `-- name: ListPresenceChats :many
 SELECT sides.chat_id, sides.candidate_id, candidates.online_status, candidates.last_seen_at
 FROM candidates

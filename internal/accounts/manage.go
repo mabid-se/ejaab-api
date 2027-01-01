@@ -114,12 +114,30 @@ func acceptInvitation(
 	return queries.UseLink(ctx, link.ID)
 }
 
+// ReadersChanged is called after a candidate gave someone the right to read the chats, or took it
+// away. It gets the candidate's account. The package chat uses this one, so it can't be used here.
+type ReadersChanged func(ctx context.Context, accountID pgtype.UUID)
+
+// chatReader says as what the other side sees this representative in the chats: "wali" or
+// "representative", or "" for someone who can't read them. ListChatReaders has the same rule.
+func chatReader(person db.ListRepresentativesRow) string {
+	switch {
+	case person.Status != "active" || !slices.Contains(person.Permissions, profiles.ReadConversations):
+		return ""
+	case person.Role == "wali":
+		return "wali"
+	}
+	return "representative"
+}
+
 // ConfirmRepresentative answers POST /api/v1/profile/representatives/{id}/confirm.
-func ConfirmRepresentative(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func ConfirmRepresentative(notifier notify.Service, readersChanged ReadersChanged) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		var person db.ListRepresentativesRow
 		err := profiles.ChangeAndRecord(r.Context(), notifier, accountID, profiles.OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (profiles.Change, error) {
 			added := profiles.Change{Action: "representative_added"}
-			person, err := findRepresentative(ctx, tx, candidate.ID, r.PathValue("id"))
+			var err error
+			person, err = findRepresentative(ctx, tx, candidate.ID, r.PathValue("id"))
 			if err != nil {
 				return added, err
 			}
@@ -132,13 +150,17 @@ func ConfirmRepresentative(notifier notify.Service) func(w http.ResponseWriter, 
 			writeRepresentativeError(w, r, notifier.Pool, accountID, err)
 			return
 		}
+		person.Status = "active"
+		if chatReader(person) != "" {
+			readersChanged(r.Context(), accountID)
+		}
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
 
 // RemoveRepresentative answers DELETE /api/v1/profile/representatives/{id}. It counts at
 // once, because every request of a representative reads whether they still have access.
-func RemoveRepresentative(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func RemoveRepresentative(notifier notify.Service, readersChanged ReadersChanged) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		var person db.ListRepresentativesRow
 		err := profiles.ChangeAndRecord(r.Context(), notifier, accountID, profiles.OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (profiles.Change, error) {
@@ -156,6 +178,9 @@ func RemoveRepresentative(notifier notify.Service) func(w http.ResponseWriter, r
 		}
 		if person.AccountID.Valid { // an open link has no person yet
 			notifier.Send(person.AccountID, notify.AccessChanged)
+		}
+		if chatReader(person) != "" { // as it was before
+			readersChanged(r.Context(), accountID)
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}

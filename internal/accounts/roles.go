@@ -57,7 +57,7 @@ func readLink(row db.ListRepresentativesRow) map[string]any {
 }
 
 // ChangeRepresentative answers PATCH /api/v1/profile/representatives/{id}.
-func ChangeRepresentative(notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func ChangeRepresentative(notifier notify.Service, readersChanged ReadersChanged) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		// Both stay nil when they are left out. An empty list is not nil: it takes away
 		// every permission.
@@ -68,9 +68,10 @@ func ChangeRepresentative(notifier notify.Service) func(w http.ResponseWriter, r
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		var changed db.ListRepresentativesRow
+		var before, changed db.ListRepresentativesRow
 		err := profiles.ChangeAndRecord(r.Context(), notifier, accountID, profiles.OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) (profiles.Change, error) {
-			before, err := findRepresentative(ctx, tx, candidate.ID, r.PathValue("id"))
+			var err error
+			before, err = findRepresentative(ctx, tx, candidate.ID, r.PathValue("id"))
 			if err != nil {
 				return profiles.Change{}, err
 			}
@@ -85,6 +86,9 @@ func ChangeRepresentative(notifier notify.Service) func(w http.ResponseWriter, r
 		if err != nil {
 			writeRepresentativeError(w, r, notifier.Pool, accountID, err)
 			return
+		}
+		if chatReader(before) != chatReader(changed) {
+			readersChanged(r.Context(), accountID)
 		}
 		httpx.WriteJSON(w, http.StatusOK, readLink(changed))
 	}

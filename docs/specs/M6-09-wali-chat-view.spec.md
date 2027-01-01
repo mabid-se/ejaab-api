@@ -1,6 +1,6 @@
 # M6-09: Wali chat view
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -24,7 +24,7 @@ A wali reads the candidate's chats without writing in them, and the other side k
 
 ## Affected modules
 
-`internal/chat`, `openapi.yaml` (descriptions). No migration and no new dependency.
+`internal/chat`, `internal/accounts` (calls the live event), `openapi.yaml` (descriptions). No migration and no new dependency.
 
 ## API contract
 
@@ -55,5 +55,17 @@ Never log who reads which chat.
 | --- | --- | --- |
 | AC-1 to AC-8 | HTTP and WebSockets, every chat endpoint with a wali's login | `internal/chat` |
 | Real use | Owner, with a wali's login, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-2, AC-3, AC-7, AC-8 | Passed at once, because of M6-01 to M6-08 | pass |
+| AC-4, AC-6 | No live event reached the other side | pass |
+| AC-5 | Passed at once, after a wrong status in the test was corrected | pass |
+
+- The event also goes to ended chats, because they can still be read and show `chatReaders` too.
+- It comes only when the kind of reader changes: confirmed, removed, or changed to or from a role or permission that reads. Verifying the ID sends none, because `chatReaders` doesn't depend on it (M5-04).
+- The wali's own app gets no event when the role is taken away. Its next request fails.
 
 Decided by the owner on 2027-01-01: A wali can read all earlier messages. The other side sees it in the chat, but gets no notification.

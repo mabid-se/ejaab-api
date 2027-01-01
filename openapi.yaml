@@ -7500,7 +7500,8 @@ components:
     ChatReaders:
       description: >-
         Who else can read the chats of this person. Show it before the user invites or
-        accepts. Empty for nobody (M5-04)
+        accepts, and in the chat. Empty for nobody. When it changes, chat_changed arrives over
+        /api/v1/live (M5-04, M6-09)
       type: array
       items:
         type: string
@@ -7704,7 +7705,8 @@ components:
         What arrives over /api/v1/live. Ignore a type that you don't know.
         message and message_changed have "message". receipts has "messageId" and "receipt": your
         own messages up to this one are now delivered or read. presence has "presence". typing has
-        "sentBy"; hide it after 5 seconds. chat_changed means: load this chat again (M6)
+        "sentBy"; hide it after 5 seconds. chat_changed means: load this chat again,
+        for example because it ended or because others can read along now (M6)
       type: object
       required: [type, chatId]
       properties:

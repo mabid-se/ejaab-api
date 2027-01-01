@@ -89,8 +89,9 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("GET /api/v1/connections", login.ForUser(invitations.ListConnections(pool, photos)))
 	mux.HandleFunc("POST /api/v1/connections/{id}/end", login.ForUser(invitations.EndConnection(pool, live)))
 	mux.HandleFunc("PUT /api/v1/candidates/{id}/block", login.ForUser(invitations.Exclude(pool, live, invitations.Blocked)))
-	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(accounts.ChangeRepresentative(notifier)))
-	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(accounts.RemoveRepresentative(notifier)))
+	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(accounts.ChangeRepresentative(notifier, live.ReadersChanged)))
+	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(accounts.RemoveRepresentative(notifier, live.ReadersChanged)))
+	mux.HandleFunc("POST /api/v1/profile/representatives/{id}/confirm", login.ForUser(accounts.ConfirmRepresentative(notifier, live.ReadersChanged)))
 	a.handler = httpx.Wrap(mux)
 	return a
 }

@@ -91,6 +91,7 @@ Update this file at the end of every slice.
 - **M6-11:** Full push notifications. Whoever has the app closed hears about a new message, once for each chat until they open it or 24 hours pass. A representative who may write gets it too, a wali doesn't. Without a phone it is an email. Each user can switch messages, invitations and reminders off. News about verification, the profile, the ID document and representatives always arrives. Not yet tried on `ejaab-dev`.
 - **M6-07:** Edit messages. Whoever sent a message can correct it for 3 hours, or for 15 minutes after the other candidate opened it. While one of the two has read receipts off, it is always 15 minutes after sending. Everyone in the chat sees the new text with "Edited", at once if online. All earlier texts are kept for reports. An edit notifies nobody, and counts as a message for the limits. Not yet tried on `ejaab-dev`.
 - **M6-08:** Archive conversation. Everyone in a chat can put it away in their own inbox, also when it has ended, and take it out again. Nobody else notices. A new message, from either side, brings it back for everyone in the chat. Not yet tried on `ejaab-dev`.
+- **M6-09:** Wali chat view. A verified wali reads all the candidate's chats, also live, and can't write, edit or show typing. Nobody sees that he read a message or is online. The other side sees in the chat at once when a wali or another reader is added or removed, also in an ended chat, without a notification. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -106,7 +107,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 6. M6-11 ✅ Full push notifications
 7. M6-07 ✅ Edit messages
 8. M6-08 ✅ Archive conversation
-9. M6-09 Wali chat view
+9. M6-09 ✅ Wali chat view
 10. M6-10 Chat profile states
 11. M3-06 Image model container (**needs Docker on the owner's computer**)
 12. M6-06 Chat images (**needs the chat bucket**)
@@ -123,7 +124,7 @@ Each slice adds its steps here.
 1. Before M3-06: turn on virtualization and install Docker with `docs/DOCKER_SETUP.md`. Drive `C:` had only 11 GB free on 2027-01-01, so free some space first, and move Docker's disk image to `D:` in its settings.
 2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
 3. Every slice: run `goose up` once, after the last slice.
-4. M6-01 to M6-05, M6-07, M6-08 and M6-11: try steps 56 to 63 under "Test with the apps".
+4. M6-01 to M6-05, M6-07 to M6-09 and M6-11: try steps 56 to 64 under "Test with the apps".
 5. Add the decisions of 2027-01-01 at the end of the M6 specs to the decisions log in `ejaab-requirements`.
 
 ## M5: built and merged
@@ -353,6 +354,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 61. M6-11: in `ejaab-mobile`, with the two people of step 56 on two phones, close the app on one and send it three messages: that phone must show "You have a new message." once, without a name. Open the chat, close the app, and send another: it must show it again. Open the app, but not the chat, and send one: no notification. Then switch messages off in the notification settings, close the app and send one: nothing may come. Switch it on again and send one: it must come.
 62. M6-07: in `ejaab-mobile`, with the two people of step 56 on two phones, send a message and edit it: the other phone must at once show the new text with "Edited", without a notification. Save the same text again on a new message: no "Edited". Open a message on the other phone and wait 15 minutes: it can't be edited any more, but one that was not opened still can. Switch off read receipts on one phone and send a message: it can be edited only for 15 minutes, opened or not. A representative must not be able to edit the candidate's message.
 63. M6-08: in `ejaab-mobile`, with the two people of step 56 on two phones, archive the chat on one phone: it must leave the inbox there and be under "Archived", and the other phone must show no change. Take it out again: it must be back in its place. Archive it again and send a message from the other phone: it must come back by itself. A representative who archives it must not change the candidate's inbox. End the connection: the chat must still go into the archive.
+64. M6-09: in `ejaab-mobile`, with the two people of step 56 on two phones, open the chat on one phone. On the other, make a verified representative a wali: the open chat must at once say that a wali reads along, without a notification. Log in as the wali: all earlier messages must be there, new ones must arrive by themselves, and there must be no way to write. The sender must not see "read" when only the wali opened it. Take the role away: the wali's app must no longer open the chats, and the line must disappear on the other phone.
 
 **Before the API goes live:**
 
@@ -361,7 +363,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
-- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`. Three groups of packages at the same time, each with `go test -p 1 -parallel 4`, also passed, in about 7 minutes. On 2027-01-01, `internal/verification` failed once with `CloseIdleConnections called`: the fake servers of two tests got in each other's way. Running that package again passed
+- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`. Three groups of packages at the same time, each with `go test -p 1 -parallel 4`, also passed, in about 7 minutes. On 2027-01-01, `internal/verification` failed once with `CloseIdleConnections called`: the fake servers of two tests got in each other's way. Running that package again passed. `TestHowLongAMessageCanBeEdited` in `internal/chat` can fail on a busy computer, because it allows only 1 second between two steps. Alone it passes
 - M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
 - M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`. Virtualization is still off in the computer's BIOS (checked 2026-12-30)
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it

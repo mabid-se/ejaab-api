@@ -282,6 +282,7 @@ func TestTypingOfSomeoneWhoMayNotWriteIsIgnored(t *testing.T) {
 	hers.expectEvent(t, typingEvent(id, `{"name":"Farhan","relationship":"brother"}`))
 
 	expect(t, a.send("DELETE", a.linkURL(t, "Farhan"), ali, ""), http.StatusNoContent, "")
+	hers.expectEvent(t, chatChanged(id)) // he no longer reads along (M6-09)
 	brother.typeInVain(t, id)
 	hers.expectNoEvent(t)
 	a.end(t, ali, with)

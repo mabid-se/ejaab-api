@@ -217,6 +217,25 @@ func (l *Live) ChatChanged(ctx context.Context, oneID, otherID pgtype.UUID) {
 	l.tell(ctx, chatID, func(member) map[string]any { return map[string]any{"type": "chat_changed"} })
 }
 
+// ReadersChanged tells the other side of each chat of this candidate that other people read along
+// from now on (M6-09). Also in an ended chat, because it can still be read.
+func (l *Live) ReadersChanged(ctx context.Context, accountID pgtype.UUID) {
+	ctx = context.WithoutCancel(ctx) // the others also hear it when the request breaks off now
+	chats, err := db.New(l.pool).ListOwnChats(ctx, accountID)
+	if err != nil {
+		slog.Error("live event not sent", "error", err)
+		return
+	}
+	for _, chat := range chats {
+		l.tell(ctx, chat.ChatID, func(reader member) map[string]any {
+			if reader.candidateID == chat.CandidateID {
+				return nil
+			}
+			return map[string]any{"type": "chat_changed"}
+		})
+	}
+}
+
 // tell sends an event to everyone who may read this chat now. It returns those with a connected
 // phone, and those without one. eventFor makes it for one of them, or returns nil for
 // nothing. An error is only logged: what happened is saved, and the apps load it later.

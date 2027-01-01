@@ -1,6 +1,7 @@
 package accounts
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/auth"
@@ -56,10 +58,10 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("PUT /api/v1/push-token", login.ForUser(SetPushToken(pool)))
 	mux.HandleFunc("POST /api/v1/auth/logout", login.Logout)
 	mux.HandleFunc("GET /api/v1/profile/representatives", login.ForUser(ListRepresentatives(pool)))
-	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(ChangeRepresentative(notifier)))
+	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(ChangeRepresentative(notifier, func(context.Context, pgtype.UUID) {})))
 	mux.HandleFunc("POST /api/v1/profile/representatives", login.ForUser(InviteRepresentative(notifier)))
-	mux.HandleFunc("POST /api/v1/profile/representatives/{id}/confirm", login.ForUser(ConfirmRepresentative(notifier)))
-	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(RemoveRepresentative(notifier)))
+	mux.HandleFunc("POST /api/v1/profile/representatives/{id}/confirm", login.ForUser(ConfirmRepresentative(notifier, func(context.Context, pgtype.UUID) {})))
+	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(RemoveRepresentative(notifier, func(context.Context, pgtype.UUID) {})))
 	mux.HandleFunc("GET /api/v1/profile", login.ForUser(profiles.Get(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/texts", login.ForUser(profiles.SetTexts(notifier)))
 	mux.HandleFunc("GET /api/v1/profile/history", login.ForUser(profiles.GetHistory(pool)))
