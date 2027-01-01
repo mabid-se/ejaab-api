@@ -98,7 +98,7 @@ Update this file at the end of every slice.
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**Build M6 now.** The owner approved all 11 specs on 2027-01-01, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M6-Specs`.
+**The first ten slices of M6 are merged (2027-01-01). Three are left, for a second pull request.** The owner approved all 11 specs on 2027-01-01, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. M3-06 starts from `M6-Progress`, or from `main` once that is merged.
 
 1. M6-01 ✅ Real-time text chat
 2. M6-04 ✅ Sender labels
@@ -114,19 +114,17 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 12. M6-06 Chat images (**needs the chat bucket**)
 13. M3-07 Automatic edit checks
 
-M3-06 and M3-07 are part of this run (owner, 2027-01-01), so they also start from the branch before them, not from `main`. If Docker is not ready after M6-10, stop there and ask the owner: the first ten slices can then be merged alone. M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
+M3-06 and M3-07 are part of this run (owner, 2027-01-01). M3-06 waits until the owner has installed Docker. M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
 
 No slice here waits for another project. `ejaab-mobile` waits for the same slice here, except M3-06. `ejaab-admin` waits for M6-06 and M3-07.
 
-## Owner steps before merging M6
+## Owner steps of M6
 
-Each slice adds its steps here.
+Each slice adds its steps here. Steps 1 and 2 are for the three slices that are left. Step 3 is for the ten that are merged. Their migrations 00064 to 00070 have run on `ejaab-dev`, and their decisions are DEC-203 to DEC-209 in `ejaab-requirements`.
 
-1. Before M3-06: turn on virtualization and install Docker with `docs/DOCKER_SETUP.md`. Drive `C:` had only 11 GB free on 2027-01-01, so free some space first, and move Docker's disk image to `D:` in its settings.
+1. Before M3-06: turn on virtualization and install Docker with `docs/DOCKER_SETUP.md`. Drive `C:` had 49 GB free on 2027-01-01. Move Docker's disk image to `D:` in its settings.
 2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
-3. Every slice: run `goose up` once, after the last slice.
-4. M6-01 to M6-05 and M6-07 to M6-11: try steps 56 to 65 under "Test with the apps".
-5. Add the decisions of 2027-01-01 at the end of the M6 specs to the decisions log in `ejaab-requirements`.
+3. M6-01 to M6-05 and M6-07 to M6-11: try steps 56 to 65 under "Test with the apps".
 
 ## M5: built and merged
 
