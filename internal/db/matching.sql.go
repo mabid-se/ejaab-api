@@ -186,7 +186,7 @@ func (q *Queries) ListChatReaders(ctx context.Context, ids []pgtype.UUID) ([]Lis
 }
 
 const listDiscoverable = `-- name: ListDiscoverable :many
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility, candidates.read_receipts, candidates.online_status, candidates.last_seen_at
 FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
 WHERE $1::uuid[] IS NULL OR candidates.id = ANY($1::uuid[])
 ORDER BY candidates.created_at DESC, candidates.id
@@ -257,6 +257,9 @@ func (q *Queries) ListDiscoverable(ctx context.Context, ids []pgtype.UUID) ([]Ca
 			&i.VerificationStatus,
 			&i.ApprovalStatus,
 			&i.ProfileVisibility,
+			&i.ReadReceipts,
+			&i.OnlineStatus,
+			&i.LastSeenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -421,7 +424,7 @@ func (q *Queries) ListOptionsToCompare(ctx context.Context, ids []pgtype.UUID) (
 }
 
 const listOthers = `-- name: ListOthers :many
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility, candidates.read_receipts, candidates.online_status, candidates.last_seen_at
 FROM discoverable_candidates JOIN candidates ON candidates.id = discoverable_candidates.id
 WHERE candidates.gender <> $1::text
     AND NOT EXISTS (
@@ -499,6 +502,9 @@ func (q *Queries) ListOthers(ctx context.Context, arg ListOthersParams) ([]Candi
 			&i.VerificationStatus,
 			&i.ApprovalStatus,
 			&i.ProfileVisibility,
+			&i.ReadReceipts,
+			&i.OnlineStatus,
+			&i.LastSeenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -511,7 +517,7 @@ func (q *Queries) ListOthers(ctx context.Context, arg ListOthersParams) ([]Candi
 }
 
 const listPeople = `-- name: ListPeople :many
-SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility, cities.name AS city, professions.name AS profession,
+SELECT candidates.id, candidates.account_id, candidates.gender, candidates.date_of_birth, candidates.created_at, candidates.first_name, candidates.last_name, candidates.nationalities, candidates.origin, candidates.country, candidates.city_id, candidates.education_level_id, candidates.field_of_study_id, candidates.profession_id, candidates.job_title, candidates.height_cm, candidates.about_me, candidates.about_my_family, candidates.looking_for, candidates.practice, candidates.prayer, candidates.hijab, candidates.beard, candidates.halal_diet, candidates.sect, candidates.movement, candidates.madhhab, candidates.marital_status, candidates.has_children, candidates.children_live_with_me, candidates.future_children, candidates.accept_partner_with_children, candidates.family_role, candidates.living_arrangement, candidates.relocation, candidates.relocation_countries, candidates.career_plan, candidates.partner_career, candidates.marriage_timeline, candidates.revert, candidates.smoking, candidates.who_can_invite, candidates.album_visibility, candidates.blur_until_accepted, candidates.first_name_only, candidates.phone_number, candidates.phone_visibility, candidates.phone_verified_at, candidates.deleted_at, candidates.changes_notified_at, candidates.verification_status, candidates.approval_status, candidates.profile_visibility, candidates.read_receipts, candidates.online_status, candidates.last_seen_at, cities.name AS city, professions.name AS profession,
     EXISTS (SELECT 1 FROM selected_users AS selected WHERE selected.candidate_id = candidates.id
         AND selected.selected_id = $1::uuid) AS viewer_is_selected,
     EXISTS (SELECT 1 FROM shortlist WHERE shortlist.candidate_id = $1::uuid
@@ -611,6 +617,9 @@ func (q *Queries) ListPeople(ctx context.Context, arg ListPeopleParams) ([]ListP
 			&i.Candidate.VerificationStatus,
 			&i.Candidate.ApprovalStatus,
 			&i.Candidate.ProfileVisibility,
+			&i.Candidate.ReadReceipts,
+			&i.Candidate.OnlineStatus,
+			&i.Candidate.LastSeenAt,
 			&i.City,
 			&i.Profession,
 			&i.ViewerIsSelected,

@@ -83,12 +83,54 @@ Update this file at the end of every slice.
 - **M5-12:** Phone number visibility. A profile shows the phone number, and if it was verified. Connected people always see it. An Open number is also for verified users who pass "Who can send me invitations". For everyone else it looks like there is no number, and cards never have one. Not yet tried on `ejaab-dev`.
 - **M5-06:** Invitation reminders. Whoever has not answered an invitation is reminded after 7 and after 30 days, at 10:00 in Pakistan, without a name and at most once a day. Nobody is reminded about someone who is not available to them now. Admins can change both periods, `invitation_reminder_days` and `invitation_second_reminder_days` (1 to 90). Not yet tried on `ejaab-dev`.
 - **M5-07:** Expiry and second invitation. An invitation without an answer expires after 90 days. Nobody is told: it leaves the received list, and the sent list says `expired`. The sender can try once more. If that one expires too, they no longer find that person, exactly as after a rejection, until that person invites them. Admins can change the period, `invitation_expiry_days` (1 to 365). Not yet tried on `ejaab-dev`.
+- **M6-01:** Real-time text chat. Two connected candidates have one chat, also before the first message, and a message of up to 2,000 characters arrives at once on every phone. Nothing is saved twice or lost when the network fails. After the connection ends, or after a block, both can still read but not write, and connecting again opens the same chat. Whoever is not verified only reads. Not yet tried on `ejaab-dev`.
+- **M6-04:** Sender labels. A representative with the permission reads the candidate's chats, also the earlier messages, and writes in them under their own name. Everyone sees on the message who wrote it and how they are related, and the other side sees only the first name. Each chat says which kinds of people read along on the other side. The representative and the candidate must both be verified, and a removed one gets nothing more, at once. Not yet tried on `ejaab-dev`.
+- **M6-02:** Read receipts. The sender sees when a message was delivered to the other candidate's phone and when they read it, at once if online. A representative or wali who reads it doesn't count. Whoever switches read receipts off no longer shows or sees "read", also for older messages, but "delivered" stays. Each account has its own unread number, the same on all its phones. Not yet tried on `ejaab-dev`.
+- **M6-03:** Typing and online status. Connected people see in the chat when the other candidate is online, was last seen or is typing, and the typing of a representative shows their name. One switch hides all three, at once, and whoever uses it still sees the others. Nobody else ever sees it, and nothing more after the connection ends. Not yet tried on `ejaab-dev`.
+- **M6-05:** Text checks and limits. A message with a link is refused, and the sender is told why. Phone numbers, emails and user names are allowed. Each person can send 30 messages a minute and 1,000 in 24 hours, in all chats together, and a representative has their own limit. Not yet tried on `ejaab-dev`.
+- **M6-11:** Full push notifications. Whoever has the app closed hears about a new message, once for each chat until they open it or 24 hours pass. A representative who may write gets it too, a wali doesn't. Without a phone it is an email. Each user can switch messages, invitations and reminders off. News about verification, the profile, the ID document and representatives always arrives. Not yet tried on `ejaab-dev`.
+- **M6-07:** Edit messages. Whoever sent a message can correct it for 3 hours, or for 15 minutes after the other candidate opened it. While one of the two has read receipts off, it is always 15 minutes after sending. Everyone in the chat sees the new text with "Edited", at once if online. All earlier texts are kept for reports. An edit notifies nobody, and counts as a message for the limits. Not yet tried on `ejaab-dev`.
+- **M6-08:** Archive conversation. Everyone in a chat can put it away in their own inbox, also when it has ended, and take it out again. Nobody else notices. A new message, from either side, brings it back for everyone in the chat. Not yet tried on `ejaab-dev`.
+- **M6-09:** Wali chat view. A verified wali reads all the candidate's chats, also live, and can't write, edit or show typing. Nobody sees that he read a message or is online. The other side sees in the chat at once when a wali or another reader is added or removed, also in an ended chat, without a notification. Not yet tried on `ejaab-dev`.
+- **M6-10:** Chat profile states. A chat goes on when someone hides the profile or found a match. While the other person's ID is expired or their profile is not approved, the chat is paused: it can be read, but not written in, and it goes on by itself afterwards. When the other person is deleted, it is closed and shows "Deleted member". Online, last seen and typing show only in an open chat. Not yet tried on `ejaab-dev`.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**M5 is built (2027-01-01), and waits for the owner steps below.** The pull request goes from `M5-07-InvitationExpiry`, which holds the whole milestone. The specs of M6 come next, after the merge. The owner approved all 12 specs on 2026-12-31, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M5-Specs`.
+**Build M6 now.** The owner approved all 11 specs on 2027-01-01, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M6-Specs`.
+
+1. M6-01 ✅ Real-time text chat
+2. M6-04 ✅ Sender labels
+3. M6-02 ✅ Read receipts
+4. M6-03 ✅ Typing and online status
+5. M6-05 ✅ Text checks and limits
+6. M6-11 ✅ Full push notifications
+7. M6-07 ✅ Edit messages
+8. M6-08 ✅ Archive conversation
+9. M6-09 ✅ Wali chat view
+10. M6-10 ✅ Chat profile states
+11. M3-06 Image model container (**needs Docker on the owner's computer**)
+12. M6-06 Chat images (**needs the chat bucket**)
+13. M3-07 Automatic edit checks
+
+M3-06 and M3-07 are part of this run (owner, 2027-01-01), so they also start from the branch before them, not from `main`. If Docker is not ready after M6-10, stop there and ask the owner: the first ten slices can then be merged alone. M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
+
+No slice here waits for another project. `ejaab-mobile` waits for the same slice here, except M3-06. `ejaab-admin` waits for M6-06 and M3-07.
+
+## Owner steps before merging M6
+
+Each slice adds its steps here.
+
+1. Before M3-06: turn on virtualization and install Docker with `docs/DOCKER_SETUP.md`. Drive `C:` had only 11 GB free on 2027-01-01, so free some space first, and move Docker's disk image to `D:` in its settings.
+2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
+3. Every slice: run `goose up` once, after the last slice.
+4. M6-01 to M6-05 and M6-07 to M6-11: try steps 56 to 65 under "Test with the apps".
+5. Add the decisions of 2027-01-01 at the end of the M6 specs to the decisions log in `ejaab-requirements`.
+
+## M5: built and merged
+
+M5 is merged (2027-01-01). Its owner steps are below. The owner approved all 12 specs on 2026-12-31, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M5-Specs`.
 
 1. M5-01 ✅ Send an invitation
 2. M5-02 ✅ Daily invitation limits
@@ -107,9 +149,7 @@ No slice here waits for another project. `ejaab-mobile` waits for the same slice
 
 **For the slices after M5-11:** whoever changes the status of an invitation also adds a row to `invitation_events` in the same transaction, with the old and new status and the account, empty for the system. Whoever undoes a block or a hide fills `undone_account_id`. The history then shows it by itself.
 
-M3-06 and M3-07 can still be built when Docker is installed.
-
-## Owner steps before merging M5
+## Owner steps of M5
 
 Each slice adds its steps here.
 
@@ -165,7 +205,7 @@ M4 is merged. Do these if they are not done yet.
 12. M3-06 Image model container (**needs Docker on the owner's computer**)
 13. M3-07 Automatic edit checks
 
-The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. So **M3-06 starts from the updated `main`**, not from the branch of M3-14, after the owner has installed Docker. If M4 is finished by then, M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
+The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. Since 2027-01-01 they are at the end of the M6 run, see "Next".
 
 No slice here waits for another project. The apps wait for these slices:
 
@@ -307,6 +347,16 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 53. M5-12: in `ejaab-mobile`, let a woman add a phone number as Private and invite a man: her profile must not show him the number. After he accepts, it must, with "Not verified". End the connection: it must be gone. Let her change it to Open: another verified man must see it. Let her make "never smokes" Mandatory while he smokes: it must be gone, without a reason. Let her choose "anyone verified": he must see it again.
 54. M5-06: in `ejaab-admin`, set `invitation_reminder_days` to 1. In `ejaab-mobile`, as a verified man, invite a woman, and don't answer. Keep the server running, or start it again later. At the first 10:00 (Pakistan time) that is more than 24 hours later, her phone must show "An invitation is waiting for your answer.", and not again the next day. Then set it back to 7.
 55. M5-07: in `ejaab-admin`, set `invitation_expiry_days` to 1. This also ends every other invitation on `ejaab-dev` that waits longer than a day. In `ejaab-mobile`, as a verified man, invite a woman who never had an invitation from him, and don't answer. Keep the server running, or start it again later. After the first 10:00 (Pakistan time) that is more than 24 hours later, his sent list must say that it expired, it must be gone from her list, and nobody gets a notification. Invite her again and wait once more: now he must not find her, and she must still find him. Then set it back to 90.
+56. M6-01: in `ejaab-mobile`, on two phones, log in as two connected people: each must have a chat with the other, also if they connected before this slice. Send a message: it must be on the other phone within 2 seconds. Turn off the network of one phone, send it two messages, and turn it on again: both must be there, in the right order. End the connection: both must still read the chat, neither can write, and nothing says who ended it. Connect again: the same chat must open with the old messages.
+57. M6-04: in `ejaab-mobile`, log in as a verified Full manager of one of the two people of step 56: all earlier messages must be there. Send a message: the other person must see it under the first name and the relationship of the representative, and the candidate under the full name. The other person's chat must say that a representative reads along. In the candidate's app, switch off "send messages": the representative must still read, but not write. Remove the representative while their app shows the chat: no new message may arrive there, and the old ones keep their name.
+58. M6-02: in `ejaab-mobile`, with the two people of step 56 on two phones: close the app on one phone and send it a message. It must say "sent". Open the app there, but not the chat: now "delivered". Open the chat: now "read", at once. Switch off read receipts on one phone: after loading the chat again, neither sees "read" any more, also on older messages, but "delivered" still works. Switch them on again: "read" is back. Let a representative of the receiver open a new message first: it must not say "read".
+59. M6-03: in `ejaab-mobile`, with the two people of step 56 on two phones: open the app on both: each must see "online". Close it on one phone: the other must show when that person was last seen. Type on one phone: the other must say so within 2 seconds, and stop about 5 seconds after you stop. Let a representative type: the other person must see their first name and relationship. Switch off the online status on one phone: the other must at once show neither online, last seen nor typing, while the first still sees them. End the connection: nobody sees it any more.
+60. M6-05: in `ejaab-mobile`, with the two people of step 56, send "bit.ly/abc": the app must say that links are not allowed, and the other phone must get nothing. Send a phone number, an email address and "3.5 years": all three must arrive. Send more than 30 short messages within a minute: the app must ask you to wait, and a minute later sending must work again.
+61. M6-11: in `ejaab-mobile`, with the two people of step 56 on two phones, close the app on one and send it three messages: that phone must show "You have a new message." once, without a name. Open the chat, close the app, and send another: it must show it again. Open the app, but not the chat, and send one: no notification. Then switch messages off in the notification settings, close the app and send one: nothing may come. Switch it on again and send one: it must come.
+62. M6-07: in `ejaab-mobile`, with the two people of step 56 on two phones, send a message and edit it: the other phone must at once show the new text with "Edited", without a notification. Save the same text again on a new message: no "Edited". Open a message on the other phone and wait 15 minutes: it can't be edited any more, but one that was not opened still can. Switch off read receipts on one phone and send a message: it can be edited only for 15 minutes, opened or not. A representative must not be able to edit the candidate's message.
+63. M6-08: in `ejaab-mobile`, with the two people of step 56 on two phones, archive the chat on one phone: it must leave the inbox there and be under "Archived", and the other phone must show no change. Take it out again: it must be back in its place. Archive it again and send a message from the other phone: it must come back by itself. A representative who archives it must not change the candidate's inbox. End the connection: the chat must still go into the archive.
+64. M6-09: in `ejaab-mobile`, with the two people of step 56 on two phones, open the chat on one phone. On the other, make a verified representative a wali: the open chat must at once say that a wali reads along, without a notification. Log in as the wali: all earlier messages must be there, new ones must arrive by themselves, and there must be no way to write. The sender must not see "read" when only the wali opened it. Take the role away: the wali's app must no longer open the chats, and the line must disappear on the other phone.
+65. M6-10: in `ejaab-mobile`, with the two people of step 56, hide the profile of one of them from everyone: both must still write to each other. Show it again.
 
 **Before the API goes live:**
 
@@ -315,7 +365,8 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
-- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`. Three groups of packages at the same time, each with `go test -p 1 -parallel 4`, also passed, in about 7 minutes. On 2027-01-01, `internal/verification` failed once with `CloseIdleConnections called`: the fake servers of two tests got in each other's way. Running that package again passed
+- M7-07: a deactivated person must not be able to write in their own chats. M6-10 pauses a chat only for the other side
+- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`. Three groups of packages at the same time, each with `go test -p 1 -parallel 4`, also passed, in about 7 minutes. On 2027-01-01, `internal/verification` failed once with `CloseIdleConnections called`: the fake servers of two tests got in each other's way. Running that package again passed. `TestHowLongAMessageCanBeEdited` in `internal/chat` can fail on a busy computer, because it allows only 1 second between two steps. Alone it passes
 - M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
 - M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`. Virtualization is still off in the computer's BIOS (checked 2026-12-30)
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it

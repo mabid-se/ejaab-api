@@ -581,6 +581,48 @@ paths:
           $ref: "#/components/responses/NotLoggedIn"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/account/notifications:
+    get:
+      operationId: getNotificationSettings
+      summary: Read which notifications you get
+      description: >-
+        For logged-in users. (M6-11)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: The switches
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationSettings"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    put:
+      operationId: setNotificationSettings
+      summary: Choose which notifications you get
+      description: >-
+        For logged-in users, for their own account. It also counts for the emails that replace a
+        notification. (M6-11)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NotificationSettings"
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/v1/option-lists/{list}:
     parameters:
       - name: list
@@ -1224,6 +1266,33 @@ paths:
               properties:
                 firstNameOnly:
                   type: boolean
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/privacy/chat:
+    put:
+      operationId: setChatPrivacy
+      summary: Switch read receipts and online status on or off
+      description: >-
+        Only for the candidate, never for a representative. It counts for the whole side. (M6-02, M6-03)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatPrivacy"
       responses:
         "204":
           description: Saved
@@ -3941,6 +4010,561 @@ paths:
           $ref: "#/components/responses/NoProfile"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/chats:
+    get:
+      operationId: listChats
+      summary: List your chats
+      description: >-
+        A chat exists from the moment an invitation is accepted, and stays after the connection ended.
+        The newest activity is first. A representative needs the permission read_conversations, and both
+        must be verified. The candidate reads without verification. (M6-01, M6-04, M6-08)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: archived
+          in: query
+          description: True for only the archived chats. They are left out otherwise
+          schema:
+            type: boolean
+            default: false
+      responses:
+        "200":
+          description: One page of 20
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Chat"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
+  /api/v1/chats/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The chat
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getChat
+      summary: Read one chat
+      description: >-
+        For everyone who may read it. (M6-01)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: The chat, without its messages
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Chat"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "404":
+          $ref: "#/components/responses/ChatNotFound"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
+  /api/v1/chats/{id}/messages:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The chat
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: listMessages
+      summary: Read the messages of a chat
+      description: >-
+        The newest first, up to 50. Fewer than 50 means that there are no older ones. Links to images
+        work for 15 minutes. (M6-01)
+      security:
+        - accessToken: []
+      parameters:
+        - name: before
+          in: query
+          description: A message. Only older ones are returned
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: The messages
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Message"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "404":
+          description: >-
+            Not a chat of this user, or the message in "before" is not in it ("Message not found.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Chat not found.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
+    post:
+      operationId: sendMessage
+      summary: Send a message
+      description: >-
+        Both sides must be connected, and the sender verified. A representative needs the permission
+        send_messages. The app makes a random "id" for each message and sends the same one when it tries
+        again, so a message is never saved twice. (M6-01, M6-04, M6-05)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, text]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                  example: Assalamu alaikum
+      responses:
+        "200":
+          description: This message was already saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "201":
+          description: Saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          description: >-
+            The text is empty or too long ("Please write a message of up to 2,000 characters."), or it
+            has a link, or the "id" was used for another message
+            ("Please send the message again.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: text
+                    message: Please remove the link. Links are not allowed in chats.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "404":
+          $ref: "#/components/responses/ChatNotFound"
+        "409":
+          description: >-
+            The chat has ended or the other person is deleted ("This chat has ended."), the other person
+            is not available now, or there is no profile yet ("There is no profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This member is temporarily unavailable.
+                errors: []
+        "429":
+          description: >-
+            More than 30 messages in a minute, or 1,000 in 24 hours ("You have sent too many messages
+            today. Please try again later."). Edits count too
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 429
+                message: You are sending messages too fast. Please wait a moment.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/chats/{id}/messages/{messageId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The chat
+        schema:
+          type: string
+          format: uuid
+      - name: messageId
+        in: path
+        required: true
+        description: The message
+        schema:
+          type: string
+          format: uuid
+    patch:
+      operationId: editMessage
+      summary: Edit your own message
+      description: >-
+        Only for the account that sent it, until "editableUntil". Images can't be edited. (M6-07)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text:
+                  type: string
+                  minLength: 1
+                  maxLength: 2000
+                  example: Assalamu alaikum
+      responses:
+        "200":
+          description: The message as it is now
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          description: >-
+            The text is empty or too long ("Please write a message of up to 2,000 characters."), or it
+            has a link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: text
+                    message: Please remove the link. Links are not allowed in chats.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "404":
+          description: >-
+            Not a chat of this user ("Chat not found."), or not a message that this user sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Message not found.
+                errors: []
+        "409":
+          description: >-
+            Too late, the chat has ended ("This chat has ended."), the other person is not available
+            now ("This member is temporarily unavailable."), or there is no profile yet ("There is no
+            profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This message can no longer be edited.
+                errors: []
+        "429":
+          description: >-
+            More than 30 messages in a minute, or 1,000 in 24 hours ("You have sent too many messages
+            today. Please try again later."). Edits count too
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 429
+                message: You are sending messages too fast. Please wait a moment.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/chats/{id}/images/{messageId}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The chat
+        schema:
+          type: string
+          format: uuid
+      - name: messageId
+        in: path
+        required: true
+        description: A random ID that the app makes for this message
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: sendChatImage
+      summary: Send an image
+      description: >-
+        Not built yet: it comes after the other chat endpoints. The body is the picture itself: an
+        upright JPEG of at most 2048 pixels and 3 MB, at least 400 pixels wide and high. It is checked
+        first, which can take 30 seconds. The other side gets it only when it is delivered. The same rules
+        as for sending a message. (M6-06)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: This image was already saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "201":
+          description: Saved. Its "status" says whether it was delivered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+        "400":
+          description: >-
+            Not a JPEG, or too big or too small
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: image
+                    message: Please choose a JPEG photo of up to 3 MB, at least 400 pixels wide and high.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "404":
+          $ref: "#/components/responses/ChatNotFound"
+        "409":
+          description: >-
+            The chat has ended or the other person is deleted ("This chat has ended."), the other person
+            is not available now, or there is no profile yet ("There is no profile yet.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This member is temporarily unavailable.
+                errors: []
+        "429":
+          description: >-
+            30 images in 24 hours
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 429
+                message: Too many images today. Please try again tomorrow.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
+  /api/v1/chats/{id}/read:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The chat
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: markChatRead
+      summary: Say that messages were read
+      description: >-
+        For everyone who may read the chat. Send the newest message on the screen: all earlier ones are
+        read too. The other side only sees it when the candidate reads. The phones of this account get
+        chat_changed, because the unread number is new. Loading chats or messages, or getting them over
+        the live connection, already counts as delivered. (M6-02)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messageId]
+              properties:
+                messageId:
+                  type: string
+                  format: uuid
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "404":
+          description: >-
+            Not a chat of this user ("Chat not found."), or the message is not in it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Message not found.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/chats/{id}/archive:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The chat
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: archiveChat
+      summary: Archive a chat
+      description: >-
+        Only for your own inbox. Nobody else notices. A new message brings the chat back. (M6-08)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Saved, or nothing changed
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "404":
+          $ref: "#/components/responses/ChatNotFound"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: unarchiveChat
+      summary: Take a chat out of the archive
+      description: >-
+        Only for your own inbox. (M6-08)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Saved, or nothing changed
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "404":
+          $ref: "#/components/responses/ChatNotFound"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/live:
+    get:
+      operationId: openLive
+      summary: Open the live connection
+      description: >-
+        A WebSocket, with the access token in the Authorization header. Every text that arrives is a
+        LiveEvent in JSON. The server closes it when the access token expires (15 minutes): refresh the
+        token and connect again. After each new connection, load the chats and the open chat again. Close
+        it when the app goes to the background, or no push notifications arrive.
+        The app sends only one thing here, at most every 3 seconds while someone types:
+        {"type":"typing","chatId":"..."}. More than 10 messages in one second close the connection. (M6-01, M6-03)
+      security:
+        - accessToken: []
+      responses:
+        "101":
+          description: The connection is open
+        "400":
+          description: >-
+            Not a WebSocket request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: The request could not be read.
+                errors: []
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/v1/candidates/{id}/block:
     parameters:
       - name: id
@@ -4135,7 +4759,8 @@ paths:
         new token. Logging out ends the notifications by itself. Every notification
         has a "type" in its data: profile_changed, representative_waiting,
         access_changed, consent_reminder, review_updated, document_expiry,
-        invitation_received, invitation_accepted or invitation_reminder. (M2-23, M5)
+        invitation_received, invitation_accepted, invitation_reminder or message_received.
+        (M2-23, M5, M6-11)
       security:
         - accessToken: []
       requestBody:
@@ -5012,8 +5637,13 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [identityChecks, profileReviews, editReviews]
+                required: [identityChecks, profileReviews, editReviews, chatImages]
                 properties:
+                  chatImages:
+                    description: Waiting chat images. Null without the permission review_profiles (M6-06)
+                    type: integer
+                    nullable: true
+                    example: 0
                   identityChecks:
                     description: Null without the permission review_identity
                     type: integer
@@ -5504,6 +6134,183 @@ paths:
                 errors: []
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/admin/chat-images:
+    get:
+      operationId: listChatImages
+      summary: List the chat images that wait
+      description: >-
+        Needs the permission review_profiles. Oldest first, 50 on each page. (M6-06)
+      security:
+        - adminToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of images
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ChatImageItem"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/chat-images/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The image
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getChatImage
+      summary: Open one chat image
+      description: >-
+        Needs the permission review_profiles. Shows only the image, never the chat or the people. Every
+        view is written to the audit log. The link works for 15 minutes. (M6-06)
+      security:
+        - adminToken: []
+      responses:
+        "200":
+          description: The image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatImageCheck"
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: >-
+            There is no such image, or it was already decided
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Image not found.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
+  /api/v1/admin/chat-images/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The image
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: approveChatImage
+      summary: Deliver a chat image
+      description: >-
+        Needs the permission review_profiles. It is not delivered when the chat was closed while it
+        waited. (M6-06)
+      security:
+        - adminToken: []
+      responses:
+        "204":
+          description: Saved
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: >-
+            There is no such image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Image not found.
+                errors: []
+        "409":
+          description: >-
+            Another admin decided first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This was already decided.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/admin/chat-images/{id}/reject:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The image
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: rejectChatImage
+      summary: Reject a chat image
+      description: >-
+        Needs the permission review_profiles. Only the side of the sender sees that it was not
+        delivered. (M6-06)
+      security:
+        - adminToken: []
+      responses:
+        "204":
+          description: Saved
+        "401":
+          $ref: "#/components/responses/AdminNotLoggedIn"
+        "403":
+          $ref: "#/components/responses/AdminNotAllowed"
+        "404":
+          description: >-
+            There is no such image
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Image not found.
+                errors: []
+        "409":
+          description: >-
+            Another admin decided first
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This was already decided.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/v1/admin/users:
     get:
       operationId: searchUsers
@@ -5785,6 +6592,16 @@ components:
           example:
             statusCode: 403
             message: You do not have permission to do this.
+            errors: []
+    ChatNotFound:
+      description: Not a chat of this user
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 404
+            message: Chat not found.
             errors: []
     PhotosNotAvailable:
       description: The photo storage does not answer
@@ -6683,7 +7500,8 @@ components:
     ChatReaders:
       description: >-
         Who else can read the chats of this person. Show it before the user invites or
-        accepts. Empty for nobody (M5-04)
+        accepts, and in the chat. Empty for nobody. When it changes, chat_changed arrives over
+        /api/v1/live (M5-04, M6-09)
       type: array
       items:
         type: string
@@ -6754,14 +7572,206 @@ components:
           $ref: "#/components/schemas/ChatReaders"
     Connection:
       type: object
-      required: [id, candidate, connectedAt]
+      required: [id, chatId, candidate, connectedAt]
       properties:
         id:
+          type: string
+          format: uuid
+        chatId:
+          description: The chat with this person (M6-01)
           type: string
           format: uuid
         candidate:
           $ref: "#/components/schemas/Card"
         connectedAt:
+          type: string
+          format: date-time
+    Chat:
+      type: object
+      required: [id, status, name, candidate, chatReaders, canSend, presence, lastMessage, unread, archived]
+      properties:
+        id:
+          description: Stays the same when two people connect again later
+          type: string
+          format: uuid
+        status:
+          description: >-
+            Paused means that the other person is temporarily unavailable. Ended never says who
+            ended it. Messages can always be read, and sent only when open (M6-01, M6-10)
+          type: string
+          enum: [open, paused, ended, deleted]
+        name:
+          description: The first name of the other person, or "Deleted member"
+          type: string
+          example: Hafsa
+        candidate:
+          description: >-
+            Null when this user can't open the profile now. A representative needs the permission
+            browse for it
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Card"
+        chatReaders:
+          $ref: "#/components/schemas/ChatReaders"
+        canSend:
+          description: Whether this user can send a message now (M6-04)
+          type: boolean
+        presence:
+          $ref: "#/components/schemas/Presence"
+        lastMessage:
+          description: Null before the first message
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Message"
+        unread:
+          description: Messages from the other side that this account has not read
+          type: integer
+          example: 2
+        archived:
+          description: Only for this account (M6-08)
+          type: boolean
+    Presence:
+      description: >-
+        Null when it is not shown, for example because the other person switched it off or the chat
+        is not open. Nothing says why (M6-03)
+      type: object
+      nullable: true
+      required: [online, lastSeenAt]
+      properties:
+        online:
+          type: boolean
+        lastSeenAt:
+          description: Null while online, or when never seen
+          type: string
+          format: date-time
+          nullable: true
+    Message:
+      type: object
+      required: [id, mine, sentByMe, sentBy, text, image, sentAt, receipt, edited, editableUntil]
+      properties:
+        id:
+          type: string
+          format: uuid
+        mine:
+          description: From this user's side, so from the candidate or one of the representatives
+          type: boolean
+        sentByMe:
+          description: From this account
+          type: boolean
+        sentBy:
+          $ref: "#/components/schemas/InvitationSender"
+        text:
+          description: Null for an image
+          type: string
+          nullable: true
+          example: Assalamu alaikum
+        image:
+          $ref: "#/components/schemas/ChatImage"
+        sentAt:
+          type: string
+          format: date-time
+        receipt:
+          description: >-
+            Null for messages from the other side. Never read while one of the two has switched read
+            receipts off (M6-02)
+          type: string
+          nullable: true
+          enum: [sent, delivered, read, null]
+        edited:
+          type: boolean
+        editableUntil:
+          description: >-
+            Null when this account can't edit it. It can become earlier when the other person opens
+            the message (M6-07)
+          type: string
+          format: date-time
+          nullable: true
+    ChatImage:
+      description: Null for a text (M6-06)
+      type: object
+      nullable: true
+      required: [url, status]
+      properties:
+        url:
+          description: Works for 15 minutes. Null when rejected
+          type: string
+          nullable: true
+        status:
+          description: The other side only ever gets delivered
+          type: string
+          enum: [delivered, in_review, rejected]
+    LiveEvent:
+      description: >-
+        What arrives over /api/v1/live. Ignore a type that you don't know.
+        message and message_changed have "message". receipts has "messageId" and "receipt": your
+        own messages up to this one are now delivered or read. presence has "presence". typing has
+        "sentBy"; hide it after 5 seconds. chat_changed means: load this chat again,
+        for example because it ended or because others can read along now (M6)
+      type: object
+      required: [type, chatId]
+      properties:
+        type:
+          type: string
+          enum: [message, message_changed, receipts, presence, typing, chat_changed]
+        chatId:
+          type: string
+          format: uuid
+        message:
+          $ref: "#/components/schemas/Message"
+        messageId:
+          type: string
+          format: uuid
+        receipt:
+          type: string
+          enum: [delivered, read]
+        presence:
+          $ref: "#/components/schemas/Presence"
+        sentBy:
+          $ref: "#/components/schemas/InvitationSender"
+    ChatPrivacy:
+      description: Both are on at first
+      type: object
+      required: [readReceipts, onlineStatus]
+      properties:
+        readReceipts:
+          description: Off also hides when the other person has read your messages (M6-02)
+          type: boolean
+        onlineStatus:
+          description: Off hides online, last seen and typing from others (M6-03)
+          type: boolean
+    NotificationSettings:
+      description: >-
+        All are on at first. News about verification, the profile, the ID document and
+        representatives always arrives (M6-11)
+      type: object
+      required: [messages, invitations, reminders]
+      properties:
+        messages:
+          type: boolean
+        invitations:
+          type: boolean
+        reminders:
+          type: boolean
+    ChatImageItem:
+      type: object
+      required: [id, sentAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        sentAt:
+          type: string
+          format: date-time
+    ChatImageCheck:
+      type: object
+      required: [id, url, sentAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+        sentAt:
           type: string
           format: date-time
     ExcludedPerson:
@@ -6914,8 +7924,10 @@ components:
           $ref: "#/components/schemas/Visibility"
     Privacy:
       type: object
-      required: [whoCanInvite, photos, firstNameOnly, fields, phone, profileVisibility, foundMatch]
+      required: [whoCanInvite, photos, firstNameOnly, fields, phone, profileVisibility, foundMatch, chat]
       properties:
+        chat:
+          $ref: "#/components/schemas/ChatPrivacy"
         profileVisibility:
           description: found_match hides the profile too (M5-09, M5-10)
           type: string
@@ -7647,7 +8659,7 @@ components:
       enum: 
         [logged_in, admin_added, admin_role_changed, admin_removed, setting_changed, option_added, option_changed,
         identity_viewed, identity_approved, identity_rejected, selfie_viewed, profile_approved, profile_rejected,
-        user_viewed]
+        user_viewed, chat_image_viewed, chat_image_approved, chat_image_rejected]
     AuditEntry:
       type: object
       required: [id, createdAt, admin, action, target, oldValue, newValue]

@@ -1,4 +1,4 @@
-// Package testnotify stands in for the email service in tests that send notifications.
+// Package testnotify stands in for the email service and Expo in tests that send notifications.
 // Only tests import it, so it is not part of the built server.
 package testnotify
 
@@ -15,15 +15,28 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/notify"
 )
 
-// Fake keeps the notifications. The users in these tests have no phone, so each one is
-// an email.
+// Fake keeps the notifications: the emails, and those for a phone.
 type Fake struct{ sent chan string }
 
 // New returns the service to give to the handlers, and the fake that receives from it.
 func New(t *testing.T, pool *pgxpool.Pool) (notify.Service, Fake) {
 	t.Helper()
 	fake := Fake{make(chan string, 100)}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /expo", func(w http.ResponseWriter, r *http.Request) {
+		var messages []struct{ To, Body string }
+		if err := json.NewDecoder(r.Body).Decode(&messages); err != nil {
+			t.Errorf("wrong Expo request: %v", err)
+			return
+		}
+		var tickets []map[string]string
+		for _, message := range messages {
+			fake.sent <- message.To + ": " + message.Body
+			tickets = append(tickets, map[string]string{"status": "ok"})
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": tickets})
+	})
+	mux.HandleFunc("POST /email", func(w http.ResponseWriter, r *http.Request) {
 		var email struct {
 			To   []string
 			Text string
@@ -33,13 +46,17 @@ func New(t *testing.T, pool *pgxpool.Pool) (notify.Service, Fake) {
 			return
 		}
 		fake.sent <- email.To[0] + ": " + email.Text
-	}))
+	})
+	server := httptest.NewServer(mux)
 	t.Cleanup(server.Close)
-	return notify.Service{Pool: pool, Email: notify.Resend{URL: server.URL, From: "login@example.com"}}, fake
+	return notify.Service{
+		Pool: pool, ExpoURL: server.URL + "/expo",
+		Email: notify.Resend{URL: server.URL + "/email", From: "login@example.com"},
+	}, fake
 }
 
 // Expect checks that exactly these notifications were sent since the last call, in any
-// order. Each is written as "ali@example.com: the text".
+// order. Each is written as "ali@example.com: the text", or with the push token of a phone.
 func (f Fake) Expect(t *testing.T, want ...string) {
 	t.Helper()
 	var got []string

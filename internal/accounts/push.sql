@@ -1,3 +1,10 @@
+-- name: GetNotificationSettings :one
+SELECT notify_messages, notify_invitations, notify_reminders FROM accounts WHERE id = $1 AND deleted_at IS NULL;
+
+-- name: SaveNotificationSettings :execrows
+UPDATE accounts SET notify_messages = $2, notify_invitations = $3, notify_reminders = $4
+WHERE id = $1 AND deleted_at IS NULL;
+
 -- name: LockSession :one
 -- Finds the login only if it belongs to this account and has not ended. FOR UPDATE
 -- makes a second request of the same login wait for the first one.

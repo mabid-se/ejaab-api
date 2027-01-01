@@ -20,15 +20,29 @@ func (q *Queries) DeletePushToken(ctx context.Context, token string) error {
 	return err
 }
 
-const getAccountEmail = `-- name: GetAccountEmail :one
-SELECT email FROM accounts WHERE id = $1 AND deleted_at IS NULL
+const getReceiver = `-- name: GetReceiver :one
+SELECT email, notify_messages, notify_invitations, notify_reminders FROM accounts
+WHERE id = $1 AND deleted_at IS NULL
 `
 
-func (q *Queries) GetAccountEmail(ctx context.Context, id pgtype.UUID) (string, error) {
-	row := q.db.QueryRow(ctx, getAccountEmail, id)
-	var email string
-	err := row.Scan(&email)
-	return email, err
+type GetReceiverRow struct {
+	Email             string
+	NotifyMessages    bool
+	NotifyInvitations bool
+	NotifyReminders   bool
+}
+
+// The address of an account, and which notifications it wants.
+func (q *Queries) GetReceiver(ctx context.Context, id pgtype.UUID) (GetReceiverRow, error) {
+	row := q.db.QueryRow(ctx, getReceiver, id)
+	var i GetReceiverRow
+	err := row.Scan(
+		&i.Email,
+		&i.NotifyMessages,
+		&i.NotifyInvitations,
+		&i.NotifyReminders,
+	)
+	return i, err
 }
 
 const listPushTokens = `-- name: ListPushTokens :many

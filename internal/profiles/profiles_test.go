@@ -1,6 +1,7 @@
 package profiles
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/auth"
@@ -59,6 +61,7 @@ func newAppWith(t *testing.T, r2 *testr2.Fake, photos storage.Bucket) *app {
 	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(SetPhotoPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/fields", login.ForUser(SetFieldVisibility(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/name", login.ForUser(SetNamePrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/chat", login.ForUser(SetChatPrivacy(pool, func(context.Context, pgtype.UUID) {})))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/visibility", login.ForUser(SetProfileVisibility(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/found-match", login.ForUser(SetFoundMatch(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/phone", login.ForUser(SetPhone(pool)))

@@ -99,9 +99,9 @@ RETURNING connections.id;
 -- The two people of a connection, also when it ended.
 SELECT sender_id, recipient_id FROM connections WHERE id = $1;
 
--- name: EndConnection :exec
+-- name: EndConnection :execrows
 -- Ends the open connection between these two people, or only the one with this ID, and saves
--- who ended it: the view exclusions reads that. Does nothing when there is none.
+-- who ended it: the view exclusions reads that. Returns 0 when there is none.
 WITH ended AS (
     UPDATE connections SET ended_at = now()
     WHERE ended_at IS NULL AND (sqlc.narg(id)::uuid IS NULL OR connections.id = sqlc.narg(id)::uuid)
@@ -127,8 +127,10 @@ WHERE invitations.id = @id AND links.status = 'active';
 -- name: ListConnections :many
 -- One page of the open connections of this candidate, the newest first, or only the one with
 -- this ID. Whoever is not available now is left out.
-SELECT connected.id, connected.other_candidate_id, connected.created_at
+SELECT connected.id, connected.other_candidate_id, connected.created_at, sides.chat_id
 FROM connected_candidates AS connected
+JOIN chat_sides AS sides
+    ON sides.candidate_id = connected.candidate_id AND sides.other_candidate_id = connected.other_candidate_id
 JOIN viewable_candidates AS viewable
     ON viewable.viewer_id = connected.candidate_id AND viewable.candidate_id = connected.other_candidate_id
 WHERE connected.candidate_id = @candidate_id::uuid

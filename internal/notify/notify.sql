@@ -8,5 +8,7 @@ ORDER BY push_tokens.created_at DESC LIMIT 100;
 -- name: DeletePushToken :exec
 DELETE FROM push_tokens WHERE token = $1;
 
--- name: GetAccountEmail :one
-SELECT email FROM accounts WHERE id = $1 AND deleted_at IS NULL;
+-- name: GetReceiver :one
+-- The address of an account, and which notifications it wants.
+SELECT email, notify_messages, notify_invitations, notify_reminders FROM accounts
+WHERE id = $1 AND deleted_at IS NULL;

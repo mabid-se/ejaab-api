@@ -13,6 +13,7 @@ const (
 	anyoneVerified = `{"whoCanInvite":"anyone_verified"}`
 	meetsMandatory = `{"whoCanInvite":"meets_mandatory"}`
 
+	chatPrivacyURL  = "/api/v1/profile/privacy/chat"
 	photoPrivacyURL = "/api/v1/profile/privacy/photos"
 	openAlbum       = `{"albumVisibility":"verified_users","blurUntilAccepted":false}` // the starting value
 )
@@ -108,12 +109,42 @@ func TestTheAlbumNeedsAKnownLevelAndABlurAnswer(t *testing.T) {
 	a.expectPrivacy(t, hafsa, meetsMandatory, strict)
 }
 
+// M6-02: AC-8, and the switch of AC-3 and AC-5. M6-03: the switch of AC-3
+func TestTheChatSwitchesAreOnUntilTheCandidateSwitchesThemOff(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa, ali := a.candidate(t, "hafsa", "female"), a.candidate(t, "ali", "male")
+	const bothOn = `{"onlineStatus":true,"readReceipts":true}`
+	a.expectPrivacyPart(t, hafsa, "chat", bothOn)
+
+	for _, body := range []string{
+		`{"onlineStatus":true,"readReceipts":false}`, `{"onlineStatus":false,"readReceipts":true}`, `{"onlineStatus":false,"readReceipts":false}`,
+	} {
+		expect(t, a.send("PUT", chatPrivacyURL, hafsa, body), http.StatusNoContent, "")
+		a.expectPrivacyPart(t, hafsa, "chat", body)
+	}
+	a.expectPrivacyPart(t, ali, "chat", bothOn) // only hers changed
+
+	// Never switched on by accident.
+	for body, field := range map[string]string{
+		`{}`: "readReceipts", `{"onlineStatus":true}`: "readReceipts", `{"onlineStatus":true,"readReceipts":null}`: "readReceipts",
+		`{"readReceipts":true}`: "onlineStatus", `{"onlineStatus":null,"readReceipts":true}`: "onlineStatus",
+	} {
+		expectFieldError(t, a.send("PUT", chatPrivacyURL, hafsa, body), field, chooseOption)
+	}
+	a.expectPrivacyPart(t, hafsa, "chat", `{"onlineStatus":false,"readReceipts":false}`)
+
+	expect(t, a.send("PUT", chatPrivacyURL, hafsa, bothOn), http.StatusNoContent, "")
+	a.expectPrivacyPart(t, hafsa, "chat", bothOn)
+}
+
 // changes are right requests, one for each address that changes a privacy setting.
 var changes = []struct{ method, url, body string }{
 	{"PUT", invitationsURL, anyoneVerified},
 	{"PUT", photoPrivacyURL, openAlbum},
 	{"PUT", fieldPrivacyURL, `{"smoking":"only_me"}`},
 	{"PUT", namePrivacyURL, `{"firstNameOnly":true}`},
+	{"PUT", chatPrivacyURL, `{"readReceipts":false,"onlineStatus":false}`},
 	{"PUT", hideProfileURL, hideMe},
 	{"PUT", "/api/v1/profile/found-match", `{"storyConsent":false}`},
 	{"PUT", phoneURL, privatePhone},

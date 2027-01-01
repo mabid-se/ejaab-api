@@ -22,21 +22,47 @@ const ExpoURL = "https://exp.host/--/api/v2/push/send"
 // package, so every text comes from the list below. A locked screen shows the text to
 // anyone, so it never has a name or a detail (DEC-152).
 type Notification struct {
-	kind string // the app opens the right screen with it. It is in openapi.yaml
-	text string
+	kind  string // the app opens the right screen with it. It is in openapi.yaml
+	text  string
+	group group
+}
+
+// group is the switch that turns a notification off. Each one below must name it, because
+// Go doesn't compile a list of values with one missing.
+type group int
+
+const (
+	alwaysOn group = iota // Go idea: iota counts 0, 1, 2 and so on
+	messages
+	invitations
+	reminders
+)
+
+// isWanted says if this user wants a notification with this switch.
+func (g group) isWanted(user db.GetReceiverRow) bool {
+	switch g {
+	case messages:
+		return user.NotifyMessages
+	case invitations:
+		return user.NotifyInvitations
+	case reminders:
+		return user.NotifyReminders
+	}
+	return true
 }
 
 // Every notification that we send.
 var (
-	ProfileChanged        = Notification{"profile_changed", "There is an update to your profile."}
-	RepresentativeWaiting = Notification{"representative_waiting", "Someone is waiting for your confirmation."}
-	AccessChanged         = Notification{"access_changed", "Your access to a profile has changed."}
-	ReviewUpdated         = Notification{"review_updated", "There is news about your Ejaab review."}
-	ConsentReminder       = Notification{"consent_reminder", "A profile you manage is still waiting for the candidate."}
-	DocumentExpiry        = Notification{"document_expiry", "Please check your ID document in Ejaab."}
-	InvitationReceived    = Notification{"invitation_received", "You have a new invitation."}
-	InvitationAccepted    = Notification{"invitation_accepted", "An invitation was accepted."}
-	InvitationReminder    = Notification{"invitation_reminder", "An invitation is waiting for your answer."}
+	ProfileChanged        = Notification{"profile_changed", "There is an update to your profile.", alwaysOn}
+	RepresentativeWaiting = Notification{"representative_waiting", "Someone is waiting for your confirmation.", alwaysOn}
+	AccessChanged         = Notification{"access_changed", "Your access to a profile has changed.", alwaysOn}
+	ReviewUpdated         = Notification{"review_updated", "There is news about your Ejaab review.", alwaysOn}
+	ConsentReminder       = Notification{"consent_reminder", "A profile you manage is still waiting for the candidate.", reminders}
+	DocumentExpiry        = Notification{"document_expiry", "Please check your ID document in Ejaab.", alwaysOn}
+	InvitationReceived    = Notification{"invitation_received", "You have a new invitation.", invitations}
+	InvitationAccepted    = Notification{"invitation_accepted", "An invitation was accepted.", invitations}
+	InvitationReminder    = Notification{"invitation_reminder", "An invitation is waiting for your answer.", reminders}
+	MessageReceived       = Notification{"message_received", "You have a new message.", messages}
 )
 
 // Service sends notifications to users.
@@ -46,9 +72,10 @@ type Service struct {
 	ExpoURL string // ExpoURL, or a fake server in tests
 }
 
-// Send notifies one user: on their phones, or by email if they have none. Call it after
-// the transaction is saved. It returns at once and the rest happens in the background,
-// so a slow or broken Expo can't stop what the user was doing. It is tried once.
+// Send notifies one user: on their phones, or by email if they have none. Whoever switched this
+// kind of notification off gets neither. Call it after the transaction is saved. It returns at
+// once and the rest happens in the background, so a slow or broken Expo can't stop what the user
+// was doing. It is tried once.
 func (s Service) Send(accountID pgtype.UUID, n Notification) {
 	// Go idea: "go" starts a function that runs at the same time as the rest, called a
 	// "goroutine". The caller doesn't wait for it.
@@ -66,6 +93,16 @@ func (s Service) SendNow(accountID pgtype.UUID, n Notification) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	queries := db.New(s.Pool)
+	user, err := queries.GetReceiver(ctx, accountID)
+	if errors.Is(err, pgx.ErrNoRows) { // the account is deleted
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !n.group.isWanted(user) {
+		return nil
+	}
 	phones, err := queries.ListPushTokens(ctx, accountID)
 	if err != nil {
 		return err
@@ -77,15 +114,8 @@ func (s Service) SendNow(accountID pgtype.UUID, n Notification) error {
 		}
 		// Expo knew none of the phones, so the user has no phone after all.
 	}
-	email, err := queries.GetAccountEmail(ctx, accountID)
-	if errors.Is(err, pgx.ErrNoRows) { // the account is deleted
-		return nil
-	}
-	if err != nil {
-		return err
-	}
 	// The subject doesn't say what it is about, because others may see a locked screen.
-	return s.Email.send(ctx, email, "You have a message on Ejaab", n.text)
+	return s.Email.send(ctx, user.Email, "You have a message on Ejaab", n.text)
 }
 
 // push sends the notification to every phone. It forgets the phones that Expo no longer

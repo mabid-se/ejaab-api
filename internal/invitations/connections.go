@@ -41,7 +41,7 @@ func readConnections(ctx context.Context, queries *db.Queries, bucket storage.Bu
 	connections := []map[string]any{} // not nil, so the apps never receive null
 	for i, row := range rows {        // the cards have the same order
 		connections = append(connections, map[string]any{
-			"id": row.ID, "candidate": cards[i], "connectedAt": row.CreatedAt.Time.UTC(),
+			"id": row.ID, "chatId": row.ChatID, "candidate": cards[i], "connectedAt": row.CreatedAt.Time.UTC(),
 		})
 	}
 	return connections, nil

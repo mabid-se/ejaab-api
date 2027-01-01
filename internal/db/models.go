@@ -19,6 +19,9 @@ type Account struct {
 	AppleID            pgtype.Text
 	AnalyticsConsent   pgtype.Bool
 	AnalyticsConsentAt pgtype.Timestamptz
+	NotifyMessages     bool
+	NotifyInvitations  bool
+	NotifyReminders    bool
 }
 
 type ActivityEvent struct {
@@ -127,12 +130,47 @@ type Candidate struct {
 	VerificationStatus        string
 	ApprovalStatus            string
 	ProfileVisibility         string
+	ReadReceipts              bool
+	OnlineStatus              bool
+	LastSeenAt                pgtype.Timestamptz
 }
 
 type CandidateLanguage struct {
 	CandidateID pgtype.UUID
 	OptionID    pgtype.UUID
 	Level       string
+}
+
+type Chat struct {
+	ID           pgtype.UUID
+	CandidateID1 pgtype.UUID
+	CandidateID2 pgtype.UUID
+	OpenedAt     pgtype.Timestamptz
+}
+
+type ChatMember struct {
+	ChatID            pgtype.UUID
+	AccountID         pgtype.UUID
+	DeliveredPosition pgtype.Int8
+	DeliveredAt       pgtype.Timestamptz
+	ReadPosition      pgtype.Int8
+	ReadAt            pgtype.Timestamptz
+	NotifiedAt        pgtype.Timestamptz
+	ArchivedAt        pgtype.Timestamptz
+}
+
+type ChatReceipt struct {
+	ChatID            pgtype.UUID
+	CandidateID       pgtype.UUID
+	DeliveredPosition int64
+	ShowsRead         pgtype.Bool
+}
+
+type ChatSide struct {
+	ChatID           pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	OpenedAt         pgtype.Timestamptz
 }
 
 type ClosedInvitation struct {
@@ -319,6 +357,24 @@ type LoginCode struct {
 	CreatedAt  pgtype.Timestamptz
 	UsedAt     pgtype.Timestamptz
 	ForAdmin   bool
+}
+
+type Message struct {
+	ID          pgtype.UUID
+	ChatID      pgtype.UUID
+	CandidateID pgtype.UUID
+	AccountID   pgtype.UUID
+	Text        string
+	Position    pgtype.Int8
+	CreatedAt   pgtype.Timestamptz
+	OpenedAt    pgtype.Timestamptz
+	Edited      bool
+}
+
+type MessageVersion struct {
+	MessageID  pgtype.UUID
+	Text       string
+	ShownUntil pgtype.Timestamptz
 }
 
 type Option struct {

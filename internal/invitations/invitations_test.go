@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/auth"
+	"github.com/mabid-se/ejaab-api/internal/chat"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/matching"
 	"github.com/mabid-se/ejaab-api/internal/notify"
@@ -77,18 +78,19 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
 	a := &app{pool: pool, notifier: notifier, sent: fake, now: time.Now()}
 	now := func() time.Time { return a.now }
+	live := chat.NewLive(pool)
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+sendURL, login.ForUser(Send(notifier, photos, now)))
 	mux.HandleFunc("GET "+sentURL, login.ForUser(ListSent(pool, photos, now)))
 	mux.HandleFunc("GET "+receivedURL, login.ForUser(ListReceived(pool, photos)))
-	mux.HandleFunc("POST "+sendURL+"/{id}/accept", login.ForUser(Accept(notifier, photos)))
+	mux.HandleFunc("POST "+sendURL+"/{id}/accept", login.ForUser(Accept(notifier, photos, live)))
 	mux.HandleFunc("POST "+sendURL+"/{id}/reject", login.ForUser(Reject(pool)))
 	mux.HandleFunc("POST "+sendURL+"/{id}/withdraw", login.ForUser(Withdraw(pool)))
 	mux.HandleFunc("GET "+connectionsURL, login.ForUser(ListConnections(pool, photos)))
-	mux.HandleFunc("POST "+connectionsURL+"/{id}/end", login.ForUser(EndConnection(pool)))
-	mux.HandleFunc("PUT /api/v1/candidates/{id}/block", login.ForUser(Exclude(pool, Blocked)))
+	mux.HandleFunc("POST "+connectionsURL+"/{id}/end", login.ForUser(EndConnection(pool, live)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/block", login.ForUser(Exclude(pool, live, Blocked)))
 	mux.HandleFunc("DELETE /api/v1/candidates/{id}/block", login.ForUser(UndoExclude(pool, Blocked)))
-	mux.HandleFunc("PUT /api/v1/candidates/{id}/hide", login.ForUser(Exclude(pool, HiddenFrom)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/hide", login.ForUser(Exclude(pool, live, HiddenFrom)))
 	mux.HandleFunc("DELETE /api/v1/candidates/{id}/hide", login.ForUser(UndoExclude(pool, HiddenFrom)))
 	mux.HandleFunc("GET "+blockedURL, login.ForUser(ListExcluded(pool, Blocked)))
 	mux.HandleFunc("GET "+hiddenFromURL, login.ForUser(ListExcluded(pool, HiddenFrom)))

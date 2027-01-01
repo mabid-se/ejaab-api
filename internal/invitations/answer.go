@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mabid-se/ejaab-api/internal/chat"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/matching"
@@ -24,7 +25,7 @@ var (
 
 // Accept answers POST /api/v1/invitations/{id}/accept: the two people are connected at once
 // (DEC-046). Never log who accepted whom.
-func Accept(notifier notify.Service, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func Accept(notifier notify.Service, bucket storage.Bucket, live *chat.Live) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		candidate, ok := readRecipient(w, r, notifier.Pool, accountID)
 		if !ok {
@@ -32,7 +33,9 @@ func Accept(notifier notify.Service, bucket storage.Bucket) func(w http.Response
 		}
 		var accepted []map[string]any
 		var toTell []pgtype.UUID
+		var otherID pgtype.UUID
 		err := change(r, notifier.Pool, candidate.ID, accountID, "accepted", func(ctx context.Context, queries *db.Queries, invitationID, senderID pgtype.UUID) error {
+			otherID = senderID
 			// The last choice counts, so accepting undoes "Not interested".
 			err := queries.UndoNotInterested(ctx, db.UndoNotInterestedParams{CandidateID: candidate.ID, OtherCandidateID: senderID})
 			if err != nil {
@@ -40,6 +43,9 @@ func Accept(notifier notify.Service, bucket storage.Bucket) func(w http.Response
 			}
 			connectionID, err := queries.Connect(ctx, invitationID)
 			if err != nil {
+				return err
+			}
+			if err := queries.OpenChat(ctx, db.OpenChatParams{OneID: candidate.ID, OtherID: senderID}); err != nil {
 				return err
 			}
 			if toTell, err = queries.ListAccountsToTell(ctx, invitationID); err != nil {
@@ -53,6 +59,7 @@ func Accept(notifier notify.Service, bucket storage.Bucket) func(w http.Response
 			writeAnswerError(w, err)
 			return
 		}
+		live.ChatChanged(r.Context(), candidate.ID, otherID)
 		for _, account := range toTell {
 			notifier.Send(account, notify.InvitationAccepted)
 		}
