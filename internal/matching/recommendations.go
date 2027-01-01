@@ -69,6 +69,11 @@ func dayInPakistan(now time.Time) time.Time {
 	return now.UTC().Add(5 * time.Hour).Truncate(24 * time.Hour)
 }
 
+// DayStartInPakistan returns the moment when the current day in Pakistan began.
+func DayStartInPakistan(now time.Time) time.Time {
+	return dayInPakistan(now).Add(-5 * time.Hour)
+}
+
 // setMaker has all that is needed to make the sets of one day.
 type setMaker struct {
 	pool           *pgxpool.Pool
@@ -195,6 +200,11 @@ func listDiscoverable(ctx context.Context, queries *db.Queries, ids []pgtype.UUI
 	if err != nil {
 		return nil, err
 	}
+	return withPreferences(ctx, queries, candidates)
+}
+
+// withPreferences adds what these candidates chose from the lists, and their preferences.
+func withPreferences(ctx context.Context, queries *db.Queries, candidates []db.Candidate) ([]matchable, error) {
 	people, err := withOptions(ctx, queries, candidates)
 	if err != nil {
 		return nil, err

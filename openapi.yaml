@@ -1237,6 +1237,89 @@ paths:
           $ref: "#/components/responses/NoProfile"
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/profile/privacy/visibility:
+    put:
+      operationId: setProfileVisibility
+      summary: Hide your profile, or show it again
+      description: >-
+        Only for the candidate, never for a representative. Connections still see a hidden profile.
+        Also used to come back after "Found my match". (M5-09, M5-10)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [visibility]
+              properties:
+                visibility:
+                  type: string
+                  enum: [discoverable, hidden]
+      responses:
+        "204":
+          description: Saved
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/profile/found-match:
+    put:
+      operationId: setFoundMatch
+      summary: Say that you found your match
+      description: >-
+        Only for the candidate, never for a representative. Hides the profile and closes all pending
+        invitations. Send it again to change the answers. (M5-10)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [storyConsent]
+              properties:
+                metOnEjaab:
+                  description: Null when the user does not say
+                  type: boolean
+                  nullable: true
+                storyConsent:
+                  description: >-
+                    Show this text next to it: "Ejaab may contact me about sharing our story.
+                    Nothing is published without asking me again."
+                  type: boolean
+      responses:
+        "204":
+          description: Saved
+        "400":
+          description: >-
+            storyConsent is missing, or true without having met on Ejaab
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: storyConsent
+                    message: This is only possible if you met on Ejaab.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/v1/profile/selected-users:
     get:
       operationId: listSelectedUsers
@@ -3392,6 +3475,657 @@ paths:
                 errors: []
         "500":
           $ref: "#/components/responses/ServerError"
+  /api/v1/invitations:
+    post:
+      operationId: sendInvitation
+      summary: Invite someone
+      description: >-
+        A representative needs the permission send_invitations. The person gets a general
+        notification. (M5-01 to M5-04)
+      security:
+        - accessToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [candidateId]
+              properties:
+                candidateId:
+                  type: string
+                  format: uuid
+                note:
+                  description: Up to 300 characters (M5-03)
+                  type: string
+                  nullable: true
+                  maxLength: 300
+                  example: Assalamu alaikum, we are a family from Lahore.
+      responses:
+        "201":
+          description: Sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SentInvitation"
+        "400":
+          description: >-
+            The note is too long, or has contact details or a demand about caste or complexion
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 400
+                message: Please check the details you entered.
+                errors:
+                  - field: note
+                    message: Please remove contact details, such as phone numbers, emails and links.
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "404":
+          $ref: "#/components/responses/NotAvailable"
+        "409":
+          description: >-
+            Also "Your profile must be live before you can send invitations.", "You have already
+            invited this person.", "This person has already invited you.", "You are already connected
+            with this person.", "You can invite the same person twice in 30 days. Please try again
+            later." and "There is no profile yet." The message in the example never says why
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: You can't send an invitation to this person.
+                errors: []
+        "429":
+          description: >-
+            The daily limit, which the candidate and the representatives share
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 429
+                message: You have sent all invitations for today. Please try again tomorrow.
+                errors: []
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/invitations/sent:
+    get:
+      operationId: listSentInvitations
+      summary: List the invitations you sent
+      description: >-
+        Accepted invitations are in the connections, and withdrawn ones only in the history. A
+        representative needs the permission send_invitations. (M5-01, M5-02)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of 20, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, leftToday, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SentInvitation"
+                  leftToday:
+                    description: How many can still be sent today
+                    type: integer
+                    minimum: 0
+                    example: 28
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/invitations/received:
+    get:
+      operationId: listReceivedInvitations
+      summary: List the invitations you received
+      description: >-
+        Only pending ones, and those closed because the sender found a match. Senders who are not
+        available now are left out. A representative needs the permission send_invitations. (M5-01)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of 20, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ReceivedInvitation"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/invitations/history:
+    get:
+      operationId: listInvitationHistory
+      summary: See who did what with invitations and connections
+      description: >-
+        What the other side did is only shown when they sent or accepted an invitation. A
+        representative needs the permission send_invitations, and does not see whom the candidate
+        blocked or hid from. (M5-11)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of 50, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/InvitationHistoryEntry"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/invitations/{id}/accept:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The invitation
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: acceptInvitation
+      summary: Accept an invitation
+      description: >-
+        Only for the candidate, never for a representative. Both are connected at once. (M5-04)
+      security:
+        - accessToken: []
+      responses:
+        "200":
+          description: Connected
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not the candidate, or not verified ("Please verify your identity first.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: Only the candidate can answer an invitation.
+                errors: []
+        "404":
+          description: >-
+            Not this user's invitation ("Invitation not found."), or the other person is not
+            available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: This profile is no longer available to you.
+                errors: []
+        "409":
+          description: >-
+            Answered, withdrawn, expired or closed already, or "There is no profile yet."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This invitation can no longer be changed.
+                errors: []
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/invitations/{id}/reject:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The invitation
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: rejectInvitation
+      summary: Reject an invitation
+      description: >-
+        Only for the candidate, never for a representative. The sender is not told, and no longer
+        finds this candidate. (M5-04, M5-05)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Rejected
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          description: >-
+            Not the candidate, or not verified ("Please verify your identity first.")
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 403
+                message: Only the candidate can answer an invitation.
+                errors: []
+        "404":
+          description: >-
+            Not this user's invitation ("Invitation not found."), or the other person is not
+            available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: This profile is no longer available to you.
+                errors: []
+        "409":
+          description: >-
+            Answered, withdrawn, expired or closed already, or "There is no profile yet."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This invitation can no longer be changed.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/invitations/{id}/withdraw:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The invitation
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: withdrawInvitation
+      summary: Withdraw an invitation you sent
+      description: >-
+        A representative needs the permission send_invitations. It still counts for the daily
+        limit. (M5-04)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Withdrawn
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "404":
+          description: >-
+            Not this user's invitation ("Invitation not found."), or the other person is not
+            available
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: This profile is no longer available to you.
+                errors: []
+        "409":
+          description: >-
+            Answered, withdrawn, expired or closed already, or "There is no profile yet."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: This invitation can no longer be changed.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/connections:
+    get:
+      operationId: listConnections
+      summary: List your connections
+      description: >-
+        Ended connections are left out. A representative needs the permission
+        send_invitations. (M5-04)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of 20, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Connection"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/NotVerifiedOrNoPermission"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "503":
+          $ref: "#/components/responses/PhotosNotAvailable"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/connections/{id}/end:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The connection
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: endConnection
+      summary: End a connection
+      description: >-
+        Only for the candidate, also when not verified. The other person is not told, and no longer
+        finds this candidate. (M5-08)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Ended, or it already was
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "404":
+          description: >-
+            Not this user's connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 404
+                message: Connection not found.
+                errors: []
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/candidates/{id}/block:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The candidate
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: blockCandidate
+      summary: Block someone
+      description: >-
+        Only for the candidate, also when not verified. Neither finds the other any more, and a
+        connection or pending invitation ends. The person is not told. (M5-08)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Saved, or it already was
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "404":
+          $ref: "#/components/responses/NotAvailable"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: unblockCandidate
+      summary: Unblock someone
+      description: >-
+        Only for the candidate. A connection that ended does not come back. (M5-08)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Undone, or there was none
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/candidates/{id}/hide:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        description: The candidate
+        schema:
+          type: string
+          format: uuid
+    put:
+      operationId: hideFromCandidate
+      summary: Hide your profile from one person
+      description: >-
+        Only for the candidate, also when not verified. Pending invitations between them end. The
+        person is not told. (M5-08)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Saved, or it already was
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "404":
+          $ref: "#/components/responses/NotAvailable"
+        "409":
+          description: >-
+            They are connected, or "There is no profile yet."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+              example:
+                statusCode: 409
+                message: You are connected. Please end the connection first.
+                errors: []
+        "500":
+          $ref: "#/components/responses/ServerError"
+    delete:
+      operationId: showToCandidate
+      summary: Show your profile to this person again
+      description: >-
+        Only for the candidate. (M5-08)
+      security:
+        - accessToken: []
+      responses:
+        "204":
+          description: Undone, or there was none
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/blocked:
+    get:
+      operationId: listBlocked
+      summary: List the people you blocked
+      description: >-
+        Only for the candidate, also when not verified. (M5-08)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of 20, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ExcludedPerson"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
+  /api/v1/hidden-from:
+    get:
+      operationId: listHiddenFrom
+      summary: List the people you hide from
+      description: >-
+        Only for the candidate, also when not verified. (M5-08)
+      security:
+        - accessToken: []
+      parameters:
+        - name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+      responses:
+        "200":
+          description: One page of 20, newest first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ExcludedPerson"
+                  meta:
+                    $ref: "#/components/schemas/PageMeta"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/NotLoggedIn"
+        "403":
+          $ref: "#/components/responses/OnlyCandidate"
+        "409":
+          $ref: "#/components/responses/NoProfile"
+        "500":
+          $ref: "#/components/responses/ServerError"
   /api/v1/push-token:
     put:
       operationId: setPushToken
@@ -3400,7 +4134,8 @@ paths:
         For logged-in users. Send it after each login, and when Expo gives the phone a
         new token. Logging out ends the notifications by itself. Every notification
         has a "type" in its data: profile_changed, representative_waiting,
-        access_changed, consent_reminder, review_updated or document_expiry. (M2-23)
+        access_changed, consent_reminder, review_updated, document_expiry,
+        invitation_received, invitation_accepted or invitation_reminder. (M2-23, M5)
       security:
         - accessToken: []
       requestBody:
@@ -4032,7 +4767,10 @@ paths:
                     consent_reminder_days and document_reminder_days (M3-11), a
                     whole number from 1 to 90. For min_match_score (M4-07), a whole
                     number from 0 to 100. For daily_recommendations (M4-11), a whole
-                    number from 1 to 20
+                    number from 1 to 20. For daily_invitations (M5-02), a whole number
+                    from 1 to 100. For invitation_reminder_days and
+                    invitation_second_reminder_days (M5-06), a whole number from 1 to 90.
+                    For invitation_expiry_days (M5-07), a whole number from 1 to 365
                   type: string
                   example: PK,GB
       responses:
@@ -5036,6 +5774,28 @@ components:
             statusCode: 403
             message: Please verify your identity first.
             errors: []
+    NotVerifiedOrNoPermission:
+      description: >-
+        Not verified ("Please verify your identity first." or "The candidate must verify their
+        identity first."), or the representative's role doesn't allow this
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 403
+            message: You do not have permission to do this.
+            errors: []
+    PhotosNotAvailable:
+      description: The photo storage does not answer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            statusCode: 503
+            message: Photos are not available right now. Please try again.
+            errors: []
   schemas:
     OptionListName:
       type: string
@@ -5630,7 +6390,7 @@ components:
     Card:
       description: Hidden and unanswered questions are both null
       type: object
-      required: [id, firstName, lastName, age, country, city, profession, photo, shortlisted]
+      required: [id, firstName, lastName, age, country, city, profession, photo, shortlisted, relation]
       properties:
         id:
           type: string
@@ -5666,6 +6426,8 @@ components:
         shortlisted:
           description: Whether the person is in the user's shortlist (M4-14)
           type: boolean
+        relation:
+          $ref: "#/components/schemas/Relation"
     Explanation:
       description: Ready sentences in English. There is never a score (M4-09, M4-10)
       type: object
@@ -5761,6 +6523,10 @@ components:
         - careerAndLifestyle
         - photos
         - shortlisted
+        - relation
+        - canInvite
+        - chatReaders
+        - phone
       properties:
         id:
           type: string
@@ -5886,6 +6652,180 @@ components:
         shortlisted:
           description: Whether the person is in the user's shortlist (M4-14)
           type: boolean
+        relation:
+          $ref: "#/components/schemas/Relation"
+        canInvite:
+          description: >-
+            Whether sending an invitation would work, apart from the daily limit and a
+            representative's permission. There is never a reason (M5-01)
+          type: boolean
+        chatReaders:
+          $ref: "#/components/schemas/ChatReaders"
+        phone:
+          description: >-
+            Null when there is no number or this user may not see it. Say "Not verified" when
+            verified is false (M5-12)
+          type: object
+          nullable: true
+          required: [number, verified]
+          properties:
+            number:
+              type: string
+              example: "+923001234567"
+            verified:
+              type: boolean
+    Relation:
+      description: >-
+        What there is between the two people now: a pending invitation from this user (invited)
+        or to this user (invitation_received), or a connection (M5-01, M5-04)
+      type: string
+      enum: [none, invited, invitation_received, connected]
+    ChatReaders:
+      description: >-
+        Who else can read the chats of this person. Show it before the user invites or
+        accepts. Empty for nobody (M5-04)
+      type: array
+      items:
+        type: string
+        enum: [wali, representative]
+    InvitationSender:
+      description: The representative who sent it. Null for the candidate
+      type: object
+      nullable: true
+      required: [name, relationship]
+      properties:
+        name:
+          description: Only the first name when the other side sent it
+          type: string
+          example: Farhan
+        relationship:
+          $ref: "#/components/schemas/Relationship"
+    SentInvitation:
+      type: object
+      required: [id, status, candidate, sentBy, sentAt, note]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          description: >-
+            unavailable: show "This profile is no longer available to you." The reason is never
+            given. closed: show "This candidate is no longer looking."
+          type: string
+          enum: [pending, expired, unavailable, closed]
+        candidate:
+          description: Null when unavailable or closed
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Card"
+        sentBy:
+          $ref: "#/components/schemas/InvitationSender"
+        sentAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+          nullable: true
+    ReceivedInvitation:
+      type: object
+      required: [id, status, candidate, sentBy, sentAt, note, chatReaders]
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          description: "closed: show \"This candidate is no longer looking.\""
+          type: string
+          enum: [pending, closed]
+        candidate:
+          description: Null when closed
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/Card"
+        sentBy:
+          $ref: "#/components/schemas/InvitationSender"
+        sentAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+          nullable: true
+        chatReaders:
+          $ref: "#/components/schemas/ChatReaders"
+    Connection:
+      type: object
+      required: [id, candidate, connectedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        candidate:
+          $ref: "#/components/schemas/Card"
+        connectedAt:
+          type: string
+          format: date-time
+    ExcludedPerson:
+      description: Someone whom the user blocked or hides from (M5-08)
+      type: object
+      required: [id, firstName, at]
+      properties:
+        id:
+          description: The candidate
+          type: string
+          format: uuid
+        firstName:
+          type: string
+          example: Bilal
+        at:
+          type: string
+          format: date-time
+    InvitationHistoryEntry:
+      type: object
+      required: [at, action, by, candidate]
+      properties:
+        at:
+          type: string
+          format: date-time
+        action:
+          type: string
+          enum:
+            - invitation_sent
+            - invitation_received
+            - invitation_accepted
+            - invitation_rejected
+            - invitation_withdrawn
+            - invitation_expired
+            - invitation_closed
+            - connection_ended
+            - blocked
+            - unblocked
+            - hidden_from
+            - shown_to
+        by:
+          description: Someone of this user's side. Null for the other side or the system
+          type: object
+          nullable: true
+          required: [name, isCandidate]
+          properties:
+            name:
+              type: string
+              example: Farhan Ahmed
+            isCandidate:
+              type: boolean
+        candidate:
+          description: >-
+            The other person. Null when they are not available to this user any more, except in
+            blocked, unblocked, hidden_from and shown_to
+          type: object
+          nullable: true
+          required: [id, firstName]
+          properties:
+            id:
+              type: string
+              format: uuid
+            firstName:
+              type: string
+              example: Hafsa
     WhoCanInvite:
       description: "meets_mandatory is the default: only people who meet my Mandatory preferences"
       type: string
@@ -5974,8 +6914,23 @@ components:
           $ref: "#/components/schemas/Visibility"
     Privacy:
       type: object
-      required: [whoCanInvite, photos, firstNameOnly, fields, phone]
+      required: [whoCanInvite, photos, firstNameOnly, fields, phone, profileVisibility, foundMatch]
       properties:
+        profileVisibility:
+          description: found_match hides the profile too (M5-09, M5-10)
+          type: string
+          enum: [discoverable, hidden, found_match]
+        foundMatch:
+          description: Null unless the user found their match (M5-10)
+          type: object
+          nullable: true
+          required: [metOnEjaab, storyConsent]
+          properties:
+            metOnEjaab:
+              type: boolean
+              nullable: true
+            storyConsent:
+              type: boolean
         whoCanInvite:
           $ref: "#/components/schemas/WhoCanInvite"
         photos:

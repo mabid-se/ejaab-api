@@ -21,6 +21,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/config"
 	"github.com/mabid-se/ejaab-api/internal/health"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/invitations"
 	"github.com/mabid-se/ejaab-api/internal/jobs"
 	"github.com/mabid-se/ejaab-api/internal/matching"
 	"github.com/mabid-se/ejaab-api/internal/notify"
@@ -92,6 +93,8 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(profiles.SetPhotoPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/fields", login.ForUser(profiles.SetFieldVisibility(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/name", login.ForUser(profiles.SetNamePrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/visibility", login.ForUser(profiles.SetProfileVisibility(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/found-match", login.ForUser(profiles.SetFoundMatch(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/phone", login.ForUser(profiles.SetPhone(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/phone", login.ForUser(profiles.DeletePhone(pool)))
 	mux.HandleFunc("POST /api/v1/profile/phone/verification", login.ForUser(profiles.StartPhoneVerification(pool, wa)))
@@ -110,6 +113,21 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("GET /api/v1/shortlist", login.ForUser(matching.ListShortlist(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/candidates/{id}/shortlist", login.ForUser(matching.AddToShortlist(pool)))
 	mux.HandleFunc("DELETE /api/v1/candidates/{id}/shortlist", login.ForUser(matching.RemoveFromShortlist(pool)))
+	mux.HandleFunc("POST /api/v1/invitations", login.ForUser(invitations.Send(notifier, photos, time.Now)))
+	mux.HandleFunc("GET /api/v1/invitations/sent", login.ForUser(invitations.ListSent(pool, photos, time.Now)))
+	mux.HandleFunc("GET /api/v1/invitations/received", login.ForUser(invitations.ListReceived(pool, photos)))
+	mux.HandleFunc("POST /api/v1/invitations/{id}/accept", login.ForUser(invitations.Accept(notifier, photos)))
+	mux.HandleFunc("POST /api/v1/invitations/{id}/reject", login.ForUser(invitations.Reject(pool)))
+	mux.HandleFunc("POST /api/v1/invitations/{id}/withdraw", login.ForUser(invitations.Withdraw(pool)))
+	mux.HandleFunc("GET /api/v1/connections", login.ForUser(invitations.ListConnections(pool, photos)))
+	mux.HandleFunc("POST /api/v1/connections/{id}/end", login.ForUser(invitations.EndConnection(pool)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/block", login.ForUser(invitations.Exclude(pool, invitations.Blocked)))
+	mux.HandleFunc("DELETE /api/v1/candidates/{id}/block", login.ForUser(invitations.UndoExclude(pool, invitations.Blocked)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/hide", login.ForUser(invitations.Exclude(pool, invitations.HiddenFrom)))
+	mux.HandleFunc("DELETE /api/v1/candidates/{id}/hide", login.ForUser(invitations.UndoExclude(pool, invitations.HiddenFrom)))
+	mux.HandleFunc("GET /api/v1/blocked", login.ForUser(invitations.ListExcluded(pool, invitations.Blocked)))
+	mux.HandleFunc("GET /api/v1/hidden-from", login.ForUser(invitations.ListExcluded(pool, invitations.HiddenFrom)))
+	mux.HandleFunc("GET /api/v1/invitations/history", login.ForUser(invitations.ListHistory(pool)))
 	mux.HandleFunc("GET /api/v1/profile/selected-users", login.ForUser(matching.ListSelectedUsers(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/profile/selected-users/{id}", login.ForUser(matching.SelectUser(pool)))
 	mux.HandleFunc("DELETE /api/v1/profile/selected-users/{id}", login.ForUser(matching.UnselectUser(pool)))
@@ -180,9 +198,12 @@ func main() {
 	// The scheduled jobs run next to the server, in the same program.
 	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
 	go jobs.Runner{Pool: pool, Email: login.Email, Now: time.Now, Jobs: []jobs.Job{
-		// These two every day at 05:00 UTC, which is 10:00 in Pakistan.
+		// These four every day at 05:00 UTC, which is 10:00 in Pakistan.
 		{Name: "consent_reminder", Every: 24 * time.Hour, At: 5 * time.Hour, Run: accounts.RemindRepresentatives(notifier)},
 		{Name: "document_expiry", Every: 24 * time.Hour, At: 5 * time.Hour, Run: verification.CheckDocumentExpiry(notifier)},
+		// Before the reminders, so nobody is reminded of an invitation that expires today.
+		{Name: "invitation_expiry", Every: 24 * time.Hour, At: 5 * time.Hour, Run: invitations.ExpireInvitations(pool, time.Now)},
+		{Name: "invitation_reminders", Every: 24 * time.Hour, At: 5 * time.Hour, Run: invitations.RemindRecipients(notifier, time.Now)},
 		// Every day at 22:00 UTC, which is 03:00 in Pakistan.
 		{Name: "daily_recommendations", Every: 24 * time.Hour, At: 22 * time.Hour, Run: matching.RecommendDaily(pool, time.Now)},
 	}}.Start(context.Background())

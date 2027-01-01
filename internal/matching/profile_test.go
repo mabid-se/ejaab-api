@@ -131,10 +131,11 @@ func TestAVerifiedUserOpensAProfileWithTheDefaultPrivacy(t *testing.T) {
 
 	// The whole answer, so no date of birth, phone number, preference, or whether she accepts
 	// a partner with children. Movement, madhhab and existing children are null.
+	// He can't invite her, because he has not answered her Mandatory "sect". It never says why.
 	expect(t, a.send("GET", profileURL(a.id(t, "Hafsa")), ali, ""), http.StatusOK,
 		`{"basics":{"age":26,"city":{"id":"`+a.option(t, "city", "Lahore")+`","name":"Lahore"},"country":"PK",`+
 			`"firstName":"Hafsa","gender":"female","lastName":"Khan","nationalities":["PK","GB"],"origin":"PK"},`+
-			`"careerAndLifestyle":{"careerPlan":"flexible","marriageTimeline":"not_sure","partnerCareer":"continue","revert":false,"smoking":"never"},`+
+			`"canInvite":false,"careerAndLifestyle":{"careerPlan":"flexible","marriageTimeline":"not_sure","partnerCareer":"continue","revert":false,"smoking":"never"},"chatReaders":[],`+
 			`"educationAndWork":{"educationLevel":`+chosen("education_level", "Bachelor's", parentOf("education_level", "Bachelor's"))+
 			`,"fieldOfStudy":`+chosen("field_of_study", "Medicine", parentOf("field_of_study", "Medicine"))+
 			`,"jobTitle":"Senior doctor","profession":`+chosen("profession", "Doctor", parentOf("profession", "Doctor"))+`},`+
@@ -142,8 +143,8 @@ func TestAVerifiedUserOpensAProfileWithTheDefaultPrivacy(t *testing.T) {
 			`"id":"`+a.id(t, "Hafsa")+`",`+
 			`"languagesAndHeight":{"heightCm":163,"languages":[{"languageId":"`+a.option(t, "language", "Urdu")+`","level":"native","name":"Urdu"}]},`+
 			`"maritalStatusAndChildren":{"childrenLiveWithMe":null,"futureChildren":"want","hasChildren":null,"maritalStatus":"divorced"},`+
-			`"photos":[],`+
-			`"religion":{"beard":null,"halalDiet":"mostly","hijab":"hijab","madhhab":null,"movement":null,"practice":"practising","prayer":"usually","sect":"sunni"},`+
+			`"phone":null,"photos":[],`+
+			`"relation":"none","religion":{"beard":null,"halalDiet":"mostly","hijab":"hijab","madhhab":null,"movement":null,"practice":"practising","prayer":"usually","sect":"sunni"},`+
 			`"shortlisted":false,"texts":{"aboutMe":"About me.","aboutMyFamily":"My family.","lookingFor":"Someone kind."}}`)
 }
 

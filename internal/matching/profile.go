@@ -19,14 +19,14 @@ import (
 // them. Never log who opened whose profile.
 func OpenProfile(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		viewer, ok := readVerified(w, r, pool, accountID, profiles.Browse)
+		viewer, ok := ReadVerified(w, r, pool, accountID, profiles.Browse)
 		if !ok {
 			return
 		}
 		queries := db.New(pool)
 		id, err := findViewable(r, queries, viewer.ID)
-		if errors.Is(err, errNotAvailable) {
-			writeNotAvailable(w)
+		if errors.Is(err, ErrNotAvailable) {
+			WriteNotAvailable(w)
 			return
 		}
 		if err != nil {
@@ -35,32 +35,51 @@ func OpenProfile(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.Response
 		}
 		people, err := listPeople(r.Context(), queries, viewer.ID, []pgtype.UUID{id})
 		if err != nil {
-			writeReadError(w, err)
+			WriteReadError(w, err)
 			return
 		}
 		one := people[0] // candidates are never really deleted, so there is always one
 		profile, err := profiles.ReadForOthers(r.Context(), queries, one.Candidate, one.city, one.hidden)
 		if err != nil {
-			writeReadError(w, err)
+			WriteReadError(w, err)
 			return
 		}
 		photos := []map[string]any{} // not nil, so the apps never receive null
 		for _, photoID := range one.photos {
 			photo, err := one.photo(r.Context(), bucket, photoID)
 			if err != nil {
-				writeReadError(w, err)
+				WriteReadError(w, err)
 				return
 			}
 			photos = append(photos, photo)
 		}
+		_, err = CheckInvitation(r.Context(), queries, viewer.ID, one.ID)
+		var refused CannotInvite
+		if err != nil && !errors.As(err, &refused) && !errors.Is(err, ErrNotAvailable) {
+			httpx.WriteServerError(w, "profile not read", err)
+			return
+		}
+		canInvite := err == nil
+		chatReaders, err := ReadChatReaders(r.Context(), queries, []pgtype.UUID{one.ID})
+		if err != nil {
+			httpx.WriteServerError(w, "profile not read", err)
+			return
+		}
+		phone, err := readPhone(r.Context(), queries, viewer.ID, one)
+		if err != nil {
+			httpx.WriteServerError(w, "profile not read", err)
+			return
+		}
 		profile["id"], profile["photos"], profile["shortlisted"] = one.ID, photos, one.shortlisted
+		profile["relation"], profile["canInvite"] = one.relation, canInvite
+		profile["chatReaders"], profile["phone"] = chatReaders[one.ID], phone
 		httpx.WriteJSON(w, http.StatusOK, profile)
 	}
 }
 
-// readVerified reads the candidate of a user who must be verified and, as a representative,
+// ReadVerified reads the candidate of a user who must be verified and, as a representative,
 // have this permission. Otherwise it sends the error and returns false.
-func readVerified(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, permission string) (candidate db.Candidate, ok bool) {
+func ReadVerified(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID, permission string) (candidate db.Candidate, ok bool) {
 	candidate, err := profiles.ReadCandidate(r.Context(), pool, accountID, permission)
 	if err != nil {
 		profiles.WriteChangeError(w, r, pool, accountID, err)
@@ -78,21 +97,23 @@ func readVerified(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, ac
 	return candidate, true
 }
 
-var errNotAvailable = errors.New("the viewer may not open this profile")
+// ErrNotAvailable is the same for everybody whom the viewer may not open.
+var ErrNotAvailable = errors.New("the viewer may not open this profile")
 
-// findViewable returns the ID in the address, or errNotAvailable if this viewer may not open
+// findViewable returns the ID in the address, or ErrNotAvailable if this viewer may not open
 // that profile. It doesn't say why, so nobody can find out that they were blocked.
 func findViewable(r *http.Request, queries *db.Queries, viewerID pgtype.UUID) (id pgtype.UUID, err error) {
 	if id.Scan(r.PathValue("id")) != nil { // not written like an ID
-		return id, errNotAvailable
+		return id, ErrNotAvailable
 	}
 	viewable, err := queries.IsViewable(r.Context(), db.IsViewableParams{ViewerID: viewerID, CandidateID: id})
 	if err == nil && !viewable {
-		err = errNotAvailable
+		err = ErrNotAvailable
 	}
 	return id, err
 }
 
-func writeNotAvailable(w http.ResponseWriter) {
+// WriteNotAvailable answers in the same way for every reason (DEC-015).
+func WriteNotAvailable(w http.ResponseWriter) {
 	httpx.WriteError(w, http.StatusNotFound, "This profile is no longer available to you.")
 }

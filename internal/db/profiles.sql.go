@@ -135,6 +135,35 @@ func (q *Queries) DeletePreferences(ctx context.Context, arg DeletePreferencesPa
 	return err
 }
 
+const endFoundMatch = `-- name: EndFoundMatch :exec
+UPDATE found_matches SET came_back_at = now(),
+    consent_ended_at = CASE WHEN consented_at IS NOT NULL THEN coalesce(consent_ended_at, now()) END
+WHERE candidate_id = $1 AND came_back_at IS NULL
+`
+
+// The candidate looks for someone again, so a consent ends too. Does nothing without a match.
+func (q *Queries) EndFoundMatch(ctx context.Context, candidateID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, endFoundMatch, candidateID)
+	return err
+}
+
+const getFoundMatch = `-- name: GetFoundMatch :one
+SELECT met_on_ejaab, (consented_at IS NOT NULL AND consent_ended_at IS NULL)::boolean AS story_consent
+FROM found_matches WHERE candidate_id = $1 AND came_back_at IS NULL
+`
+
+type GetFoundMatchRow struct {
+	MetOnEjaab   pgtype.Bool
+	StoryConsent bool
+}
+
+func (q *Queries) GetFoundMatch(ctx context.Context, candidateID pgtype.UUID) (GetFoundMatchRow, error) {
+	row := q.db.QueryRow(ctx, getFoundMatch, candidateID)
+	var i GetFoundMatchRow
+	err := row.Scan(&i.MetOnEjaab, &i.StoryConsent)
+	return i, err
+}
+
 const getListOption = `-- name: GetListOption :one
 SELECT coalesce(parents.name, '')::text AS parent_name,
     (options.hidden OR coalesce(parents.hidden, false))::boolean AS hidden
@@ -656,6 +685,29 @@ func (q *Queries) SaveFieldVisibility(ctx context.Context, arg SaveFieldVisibili
 	return err
 }
 
+const saveFoundMatch = `-- name: SaveFoundMatch :exec
+INSERT INTO found_matches (candidate_id, met_on_ejaab, consented_at)
+VALUES ($1, $2, CASE WHEN $3::boolean THEN now() END)
+ON CONFLICT (candidate_id) WHERE came_back_at IS NULL DO UPDATE SET met_on_ejaab = excluded.met_on_ejaab,
+    consented_at = CASE WHEN $3::boolean AND (found_matches.consented_at IS NULL OR found_matches.consent_ended_at IS NOT NULL)
+        THEN now() ELSE found_matches.consented_at END,
+    consent_ended_at = CASE WHEN NOT $3::boolean AND found_matches.consented_at IS NOT NULL
+        THEN coalesce(found_matches.consent_ended_at, now()) END
+`
+
+type SaveFoundMatchParams struct {
+	CandidateID  pgtype.UUID
+	MetOnEjaab   pgtype.Bool
+	StoryConsent bool
+}
+
+// Saves a new match, or changes the answers of the one that counts. The time of a consent
+// stays when the same answer is sent again.
+func (q *Queries) SaveFoundMatch(ctx context.Context, arg SaveFoundMatchParams) error {
+	_, err := q.db.Exec(ctx, saveFoundMatch, arg.CandidateID, arg.MetOnEjaab, arg.StoryConsent)
+	return err
+}
+
 const saveHeight = `-- name: SaveHeight :exec
 UPDATE candidates SET height_cm = $2 WHERE id = $1
 `
@@ -806,6 +858,20 @@ func (q *Queries) SavePreference(ctx context.Context, arg SavePreferenceParams) 
 		arg.Minimum,
 		arg.Maximum,
 	)
+	return err
+}
+
+const saveProfileVisibility = `-- name: SaveProfileVisibility :exec
+UPDATE candidates SET profile_visibility = $2 WHERE id = $1
+`
+
+type SaveProfileVisibilityParams struct {
+	ID                pgtype.UUID
+	ProfileVisibility string
+}
+
+func (q *Queries) SaveProfileVisibility(ctx context.Context, arg SaveProfileVisibilityParams) error {
+	_, err := q.db.Exec(ctx, saveProfileVisibility, arg.ID, arg.ProfileVisibility)
 	return err
 }
 

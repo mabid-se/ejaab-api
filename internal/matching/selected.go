@@ -24,7 +24,7 @@ const (
 // settings, only the candidate may see or change the list.
 func ListSelectedUsers(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		candidate, ok := readVerified(w, r, pool, accountID, profiles.OnlyCandidate)
+		candidate, ok := ReadVerified(w, r, pool, accountID, profiles.OnlyCandidate)
 		if !ok {
 			return
 		}
@@ -40,9 +40,9 @@ func ListSelectedUsers(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.Re
 			httpx.WriteServerError(w, "selected users not read", err)
 			return
 		}
-		cards, err := readCards(r.Context(), queries, bucket, candidate.ID, selected.Ids)
+		cards, err := ReadCards(r.Context(), queries, bucket, candidate.ID, selected.Ids)
 		if err != nil {
-			writeReadError(w, err)
+			WriteReadError(w, err)
 			return
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
@@ -56,7 +56,7 @@ var errListFull = errors.New("no more people can be selected")
 // SelectUser answers PUT /api/v1/profile/selected-users/{id}. Nobody is told about it.
 func SelectUser(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		if _, ok := readVerified(w, r, pool, accountID, profiles.OnlyCandidate); !ok {
+		if _, ok := ReadVerified(w, r, pool, accountID, profiles.OnlyCandidate); !ok {
 			return
 		}
 		// ChangeProfile locks the candidate, so two requests can't both take the last place.
@@ -76,8 +76,8 @@ func SelectUser(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 			return queries.SelectUser(ctx, db.SelectUserParams{CandidateID: candidate.ID, SelectedID: id})
 		})
 		switch {
-		case errors.Is(err, errNotAvailable):
-			writeNotAvailable(w)
+		case errors.Is(err, ErrNotAvailable):
+			WriteNotAvailable(w)
 		case errors.Is(err, errListFull):
 			httpx.WriteError(w, http.StatusConflict, "You can select up to 100 people. Please remove one first.")
 		case err != nil:
@@ -92,7 +92,7 @@ func SelectUser(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 // someone who is not on the list, or no longer available.
 func UnselectUser(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		candidate, ok := readVerified(w, r, pool, accountID, profiles.OnlyCandidate)
+		candidate, ok := ReadVerified(w, r, pool, accountID, profiles.OnlyCandidate)
 		if !ok {
 			return
 		}

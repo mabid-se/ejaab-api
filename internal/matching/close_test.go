@@ -85,7 +85,7 @@ func TestACloseMatchNamesTheMissedPreference(t *testing.T) {
 		`{"data":[{"age":26,"city":"Karachi","country":"PK","explanation":{"points":[`+
 			`{"result":"different","field":"city","text":"Hafsa lives in Karachi rather than Lahore."}],"summary":%q},`+
 			`"firstName":"Hafsa","id":%q,"lastName":"Khan",`+
-			`"missed":{"field":"city","text":"Hafsa lives in Karachi, not in Lahore."},"photo":null,"profession":null,"shortlisted":false}],`+
+			`"missed":{"field":"city","text":"Hafsa lives in Karachi, not in Lahore."},"photo":null,"profession":null,"relation":"none","shortlisted":false}],`+
 			`"meta":{"page":1,"pageSize":20,"total":1},"profileNotLive":false}`, summaryNeutral, a.id(t, "Hafsa")))
 }
 

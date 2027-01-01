@@ -52,12 +52,16 @@ func TestAnAdminSeesEachSettingWithItsLastChange(t *testing.T) {
 
 	expectJSON(t, a.call("GET", settingsURL, "Bearer "+token), http.StatusOK,
 		`{"data":[{"key":"consent_reminder_days","value":"14","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"daily_invitations","value":"30","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"daily_recommendations","value":"10","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"document_reminder_days","value":"30","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"invitation_expiry_days","value":"90","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"invitation_reminder_days","value":"7","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"invitation_second_reminder_days","value":"30","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_mandatory_preferences","value":"5","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_photos","value":"16","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"min_match_score","value":"40","updatedAt":"2026-12-01T09:30:00Z"},`+
-			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":7,"total":7}}`)
+			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":11,"total":11}}`)
 }
 
 func TestACountryThatAnAdminOpensCanBeChosenAtOnce(t *testing.T) {
@@ -157,6 +161,30 @@ func TestAnAdminChangesTheMinimumMatchScore(t *testing.T) {
 func TestAnAdminChangesHowManyPeopleAreRecommendedEachDay(t *testing.T) {
 	t.Parallel()
 	expectAWholeNumber(t, "daily_recommendations", "10", 1, 20)
+}
+
+// M5-02, AC-5 and AC-6
+func TestAnAdminChangesHowManyInvitationsAreSentEachDay(t *testing.T) {
+	t.Parallel()
+	expectAWholeNumber(t, "daily_invitations", "30", 1, 100)
+}
+
+// M5-06, AC-7
+func TestAnAdminChangesTheDaysBeforeAnInvitationReminder(t *testing.T) {
+	t.Parallel()
+	expectAWholeNumber(t, "invitation_reminder_days", "7", 1, 90)
+}
+
+// M5-06, AC-7
+func TestAnAdminChangesTheDaysBeforeTheSecondInvitationReminder(t *testing.T) {
+	t.Parallel()
+	expectAWholeNumber(t, "invitation_second_reminder_days", "30", 1, 90)
+}
+
+// M5-07, AC-7
+func TestAnAdminChangesTheDaysBeforeAnInvitationExpires(t *testing.T) {
+	t.Parallel()
+	expectAWholeNumber(t, "invitation_expiry_days", "90", 1, 365)
 }
 
 // expectAWholeNumber checks a setting that holds a number from lowest to highest: what it is

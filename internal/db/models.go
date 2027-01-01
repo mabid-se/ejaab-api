@@ -135,6 +135,27 @@ type CandidateLanguage struct {
 	Level       string
 }
 
+type ClosedInvitation struct {
+	InvitationID pgtype.UUID
+	CandidateID  pgtype.UUID
+}
+
+type ConnectedCandidate struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+}
+
+type Connection struct {
+	ID           pgtype.UUID
+	InvitationID pgtype.UUID
+	SenderID     pgtype.UUID
+	RecipientID  pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+	EndedAt      pgtype.Timestamptz
+}
+
 type Consent struct {
 	ID               pgtype.UUID
 	CandidateID      pgtype.UUID
@@ -174,6 +195,16 @@ type FieldVisibility struct {
 	CandidateID pgtype.UUID
 	Field       string
 	Level       string
+}
+
+type FoundMatch struct {
+	ID             pgtype.UUID
+	CandidateID    pgtype.UUID
+	MetOnEjaab     pgtype.Bool
+	CreatedAt      pgtype.Timestamptz
+	ConsentedAt    pgtype.Timestamptz
+	ConsentEndedAt pgtype.Timestamptz
+	CameBackAt     pgtype.Timestamptz
 }
 
 type IdentityChange struct {
@@ -224,6 +255,37 @@ type IdentityFile struct {
 	RepresentativeID pgtype.UUID
 }
 
+type Invitation struct {
+	ID               pgtype.UUID
+	SenderID         pgtype.UUID
+	RecipientID      pgtype.UUID
+	AccountID        pgtype.UUID
+	Status           string
+	CreatedAt        pgtype.Timestamptz
+	AnsweredAt       pgtype.Timestamptz
+	Note             pgtype.Text
+	RemindedAt       pgtype.Timestamptz
+	SecondRemindedAt pgtype.Timestamptz
+}
+
+type InvitationEvent struct {
+	ID           pgtype.UUID
+	InvitationID pgtype.UUID
+	OldStatus    pgtype.Text
+	NewStatus    string
+	AccountID    pgtype.UUID
+	CreatedAt    pgtype.Timestamptz
+}
+
+type InvitationHistory struct {
+	ID               pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	CreatedAt        pgtype.Timestamptz
+	Action           any
+	AccountID        any
+}
+
 type Job struct {
 	Name        string
 	NextRun     pgtype.Timestamptz
@@ -242,6 +304,10 @@ type Link struct {
 	UsedAt               pgtype.Timestamptz
 	RepresentativeLinkID pgtype.UUID
 	RemindedAt           pgtype.Timestamptz
+}
+
+type LiveCandidate struct {
+	ID pgtype.UUID
 }
 
 type LoginCode struct {
@@ -336,6 +402,7 @@ type RelationshipEvent struct {
 	AccountID        pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
 	UndoneAt         pgtype.Timestamptz
+	UndoneAccountID  pgtype.UUID
 }
 
 type Representative struct {

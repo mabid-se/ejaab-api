@@ -38,15 +38,22 @@ func GetPrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 			httpx.WriteServerError(w, "field visibility not read", err)
 			return
 		}
+		foundMatch, err := readFoundMatch(r.Context(), queries, profile.Candidate.ID)
+		if err != nil {
+			httpx.WriteServerError(w, "found match not read", err)
+			return
+		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{
 			"whoCanInvite": profile.Candidate.WhoCanInvite,
 			"photos": map[string]any{
 				"albumVisibility":   profile.Candidate.AlbumVisibility,
 				"blurUntilAccepted": profile.Candidate.BlurUntilAccepted,
 			},
-			"firstNameOnly": profile.Candidate.FirstNameOnly,
-			"fields":        fieldLevels(chosen),
-			"phone":         readPhone(profile.Candidate),
+			"firstNameOnly":     profile.Candidate.FirstNameOnly,
+			"fields":            fieldLevels(chosen),
+			"phone":             readPhone(profile.Candidate),
+			"profileVisibility": profile.Candidate.ProfileVisibility,
+			"foundMatch":        foundMatch,
 		})
 	}
 }
@@ -187,4 +194,82 @@ func SetNamePrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Requ
 			})
 		})
 	}
+}
+
+// SetProfileVisibility answers PUT /api/v1/profile/privacy/visibility. It hides the profile
+// from everyone new, or shows it again (DEC-061). The view discoverable_candidates reads the
+// choice, together with what the moderators decided, so showing a profile never makes it live.
+// Either choice also ends "Found my match".
+func SetProfileVisibility(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		var body struct{ Visibility string }
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		saveSection(w, r, pool, accountID, OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+			// The database also knows found_match, which has its own endpoint, SetFoundMatch.
+			if !slices.Contains([]string{"discoverable", "hidden"}, body.Visibility) {
+				return wrongAnswer{"visibility", optionProblem}
+			}
+			queries := db.New(tx)
+			if err := queries.EndFoundMatch(ctx, candidate.ID); err != nil {
+				return err
+			}
+			return queries.SaveProfileVisibility(ctx, db.SaveProfileVisibilityParams{
+				ID: candidate.ID, ProfileVisibility: body.Visibility,
+			})
+		})
+	}
+}
+
+// SetFoundMatch answers PUT /api/v1/profile/found-match (DEC-059). It hides the profile,
+// closes all pending invitations and saves both answers. Sending it again changes the
+// answers. Never log who found a match.
+func SetFoundMatch(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		var body struct {
+			MetOnEjaab   *bool // nil when the candidate doesn't say
+			StoryConsent *bool // nil when left out, so a consent never ends by accident
+		}
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		saveSection(w, r, pool, accountID, OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+			if body.StoryConsent == nil {
+				return wrongAnswer{"storyConsent", optionProblem}
+			}
+			met := pgtype.Bool{}
+			if body.MetOnEjaab != nil {
+				met = pgtype.Bool{Bool: *body.MetOnEjaab, Valid: true}
+			}
+			if *body.StoryConsent && !met.Bool {
+				return wrongAnswer{"storyConsent", "This is only possible if you met on Ejaab."}
+			}
+			queries := db.New(tx)
+			err := queries.SaveProfileVisibility(ctx, db.SaveProfileVisibilityParams{
+				ID: candidate.ID, ProfileVisibility: "found_match",
+			})
+			if err != nil {
+				return err
+			}
+			err = queries.SaveFoundMatch(ctx, db.SaveFoundMatchParams{
+				CandidateID: candidate.ID, MetOnEjaab: met, StoryConsent: *body.StoryConsent,
+			})
+			if err != nil {
+				return err
+			}
+			// The candidate is locked, and everything that sends or answers an invitation locks
+			// both people first. So nothing can become pending after this.
+			return queries.CloseInvitations(ctx, db.CloseInvitationsParams{CandidateID: candidate.ID, AccountID: accountID})
+		})
+	}
+}
+
+// readFoundMatch returns the two answers of a candidate who found a match, or nil.
+func readFoundMatch(ctx context.Context, queries *db.Queries, candidateID pgtype.UUID) (any, error) {
+	match, err := queries.GetFoundMatch(ctx, candidateID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return map[string]any{"metOnEjaab": match.MetOnEjaab, "storyConsent": match.StoryConsent}, err
 }

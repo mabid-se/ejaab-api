@@ -71,12 +71,55 @@ Update this file at the end of every slice.
 - **M4-12:** Recommendations and "Not interested". A verified user opens the set of today, each card with its explanation. If there is no set yet, it is made at that moment. Whoever no longer fits or is no longer available is gone at once. The candidate, or a representative who may shortlist, marks someone as "Not interested". That person leaves the search and the recommendations, is not told, and comes back when it is undone. Not yet tried on `ejaab-dev`.
 - **M4-13:** Close matches. A separate list shows people who miss exactly one of the user's own Mandatory preferences and pass everything else. The card says which one, but only if the user may see that answer. The list is made every night together with the recommendations, with the same limit. Not yet tried on `ejaab-dev`.
 - **M4-14:** Shortlist. The candidate and the representatives save people in one shared list, which shows who added each one. A Wali, or a representative without the permission "shortlist", can't change it. Whoever is not available is left out until they are back. The last choice between the shortlist and "Not interested" counts. Every normal card and profile says whether the person is in the list. Not yet tried on `ejaab-dev`.
+- **M5-01:** Send an invitation. A verified candidate with a live profile, or a representative who may send invitations, invites someone, if that person's "Who can send me invitations" allows it. The refusal never says why. Both sides have a list, which shows the representative who sent it. Only one invitation can be pending between two people. Cards and profiles say what there is between the two, and whoever is invited leaves the recommendations. Not yet tried on `ejaab-dev`.
+- **M5-02:** Daily invitation limits. A candidate and the representatives together send at most 30 invitations a day, and the count starts again at midnight in Pakistan. Withdrawn ones count too. The sent list says how many are left today. Admins can change the number, `daily_invitations` (1 to 100). Not yet tried on `ejaab-dev`.
+- **M5-03:** Invitation note. The sender can add a note of up to 300 characters, and both sides read it in their lists. A note with contact details, or a demand about caste or complexion, is refused at once, also in Urdu, and nothing is sent. Not yet tried on `ejaab-dev`.
+- **M5-11:** Invitation history. The candidate and the representatives who may send invitations see who sent, received, answered or ended what, 50 to a page. Nobody reads there that they were rejected, blocked or hidden from, and only the candidate sees whom they blocked or hid from. Later slices only add their events. Not yet tried on `ejaab-dev`.
+- **M5-04:** Accept, reject, withdraw. Only the candidate accepts or rejects, and the sender's side can withdraw. Accepting connects the two at once: each sees the surname, clear photos and answers that the other shows to accepted connections. Invitations and profiles say if a wali or another representative reads the chats. The same person can be invited twice in 30 days. Not yet tried on `ejaab-dev`.
+- **M5-05:** Effects of a rejection. Whoever is rejected no longer finds the person who rejected them, and everything looks exactly as if that person hid their profile. The one who rejected still finds the other and can invite them later, which undoes the rejection. Inviting or accepting someone also undoes "Not interested". Not yet tried on `ejaab-dev`.
+- **M5-08:** End, block, hide. Only the candidate can do it, also when not verified, and the other person is never told. After ending a connection or hiding, the other one no longer finds the candidate. A block works both ways. Both also answer a pending invitation, and a block ends the connection. Two lists show who is blocked or hidden from, to undo it. Not yet tried on `ejaab-dev`.
+- **M5-09:** Hide my profile. Only the candidate can hide the profile from everyone new, and show it again without a new review. People they are connected with still open it. While hidden, they can still search and accept invitations, but not send any, and the ones they sent are not shown. Not yet tried on `ejaab-dev`.
+- **M5-10:** Found my match. The candidate says that they found their match, and their profile is hidden. All pending invitations close, in both directions, and the other side reads "This candidate is no longer looking", without a name. Connections stay. The candidate can say that they met on Ejaab and agree to be contacted about their story, and take that back. Showing or hiding the profile ends the match and the consent. Not yet tried on `ejaab-dev`.
+- **M5-12:** Phone number visibility. A profile shows the phone number, and if it was verified. Connected people always see it. An Open number is also for verified users who pass "Who can send me invitations". For everyone else it looks like there is no number, and cards never have one. Not yet tried on `ejaab-dev`.
+- **M5-06:** Invitation reminders. Whoever has not answered an invitation is reminded after 7 and after 30 days, at 10:00 in Pakistan, without a name and at most once a day. Nobody is reminded about someone who is not available to them now. Admins can change both periods, `invitation_reminder_days` and `invitation_second_reminder_days` (1 to 90). Not yet tried on `ejaab-dev`.
+- **M5-07:** Expiry and second invitation. An invitation without an answer expires after 90 days. Nobody is told: it leaves the received list, and the sent list says `expired`. The sender can try once more. If that one expires too, they no longer find that person, exactly as after a rejection, until that person invites them. Admins can change the period, `invitation_expiry_days` (1 to 365). Not yet tried on `ejaab-dev`.
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**M4 is merged (2026-12-31).** Next: the specs of M5, or M3-06 and M3-07 when Docker is installed.
+**M5 is built (2027-01-01), and waits for the owner steps below.** The pull request goes from `M5-07-InvitationExpiry`, which holds the whole milestone. The specs of M6 come next, after the merge. The owner approved all 12 specs on 2026-12-31, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M5-Specs`.
+
+1. M5-01 ✅ Send an invitation
+2. M5-02 ✅ Daily invitation limits
+3. M5-03 ✅ Invitation note
+4. M5-11 ✅ Invitation history
+5. M5-04 ✅ Accept, reject, withdraw
+6. M5-05 ✅ Effects of a rejection
+7. M5-08 ✅ End, block, hide
+8. M5-09 ✅ Hide my profile
+9. M5-10 ✅ Found my match
+10. M5-12 ✅ Phone number visibility
+11. M5-06 ✅ Invitation reminders
+12. M5-07 ✅ Expiry and second invitation
+
+No slice here waits for another project. `ejaab-mobile` waits for the same slice here, except M5-06 and M5-07, which have no screen of their own. The four new settings (M5-02, M5-06, M5-07) appear in `ejaab-admin` by themselves.
+
+**For the slices after M5-11:** whoever changes the status of an invitation also adds a row to `invitation_events` in the same transaction, with the old and new status and the account, empty for the system. Whoever undoes a block or a hide fills `undone_account_id`. The history then shows it by itself.
+
+M3-06 and M3-07 can still be built when Docker is installed.
+
+## Owner steps before merging M5
+
+Each slice adds its steps here.
+
+1. Every slice: run `goose up` once, after the last slice. It adds four tables (`invitations`, with the note, `invitation_events`, `connections` and `found_matches`), one empty column (`undone_account_id`), two columns with the times of the reminders, and four settings (`daily_invitations`, `invitation_reminder_days`, `invitation_second_reminder_days` and `invitation_expiry_days`), changes who can open a hidden profile, and lets the system hide a person after two expired invitations, so no data can be lost.
+2. Add these decisions of 2026-12-31 to the decisions log in `ejaab-requirements`. They are at the end of the M5 specs. The most important one: at most two invitations to the same person in 30 days, also when withdrawn (DEC-056 and DEC-057 don't say this).
+3. M5-01 to M5-12: try steps 44 to 55 under "Test with the apps".
+
+## M4: built and merged
+
+M4 is merged (2026-12-31). Its slices, in build order:
 
 1. M4-01 ✅ Search with filters
 2. M4-02 ✅ Search exclusion rules
@@ -252,6 +295,18 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 41. M4-12: in `ejaab-mobile`, open the recommendations as the verified man of step 35: the women who fit must show, each with sentences and without a score. Mark one as "Not interested": she must be gone there and in the search. Undo it in the "Not interested" list: she must be back. Mark her as his representative who may shortlist: the list must show the name of the representative.
 42. M4-13: in `ejaab-mobile`, as the verified man of step 35, make the city of only one of the women Mandatory. The next day, the other woman must be in Close matches with the sentence about her city, and not in the recommendations. Let her set "residence" to "Only me": the card must then only say "One of your Mandatory preferences is not met."
 43. M4-14: in `ejaab-mobile`, as the verified man of step 35, save one of the women: she must be in the shortlist, and her card in the search must show that. Save the other one as his representative who may shortlist: he must see her with the name of the representative. Mark her as "Not interested": she must leave the shortlist. Save her again from the "Not interested" list: she must be back in the shortlist and in the search. Log in as a Wali: saving must be refused.
+44. M5-01: in `ejaab-mobile`, as the verified man of step 35, invite one of the women: her phone must show "You have a new invitation.", without a name, and he must be in her received list. Invite her again: it must be refused. Let the other woman make "never smokes" Mandatory while he smokes: her profile must not let him invite her, without a reason. Let her choose "anyone verified": now it must work. After M5-09, let the first woman hide her profile: his sent list must say "This profile is no longer available to you."
+45. M5-02: in `ejaab-admin`, change `daily_invitations` from 30 to 1: the audit log must show it. Try 101: it must be refused. In `ejaab-mobile`, as a verified man who sent nothing today, invite one woman: his sent list must say that 0 are left. Invite another one, also as his representative: it must be refused until tomorrow. Then set it back to 30.
+46. M5-03: in `ejaab-mobile`, as a verified man, invite a woman with the note "Call me: 0300 1234567": it must be refused. Try "only Rajput": it must be refused too. Then write "We are a Syed family from Multan": it must be sent, and both must see the note with the invitation.
+47. M5-11: in `ejaab-mobile`, as the man of step 44, open the history: the invitations of steps 44 to 46 must be there, the newest first, with who sent each one, him or his representative. The woman must see that she received it. His representative who may send invitations must see the same list as he does. A Wali must be refused.
+48. M5-04: in `ejaab-mobile`, let one woman turn on "Blur until I accept" and "first name only". Invite her as the representative of the man of step 35, who also has a Wali: she must read that a wali can read his chats, without a name. Her own representative must not be able to accept. Let her accept: his phone and his representative's must show "An invitation was accepted.", both must be in each other's connections, and he must see her surname and clear photos. Invite another woman, withdraw it, and do that once more: the third time must be refused.
+49. M5-05: in `ejaab-mobile`, as the verified man of step 35, save a woman in the shortlist and invite her. Let her reject it: his phone must show nothing, she must be gone from his search and shortlist, and his sent list must say "This profile is no longer available to you." She must still find him. Let her invite him: he must see the invitation and open her profile again, and the old line must be gone from his sent list.
+50. M5-08: in `ejaab-mobile`, as the woman who is connected with the man of step 35, try to hide from him: it must be refused, because you are connected. End the connection: his phone must show nothing, he must no longer find her, and she must still find him. Then block him: neither must find the other, and he must be in her blocked list. Unblock him: she must find him again, but he must not find her. As another woman without an invitation from him, hide from him and undo it: he must find her again. His representative must not be able to do any of this.
+51. M5-09: in `ejaab-mobile`, as a woman who is connected with one man and has a pending invitation from another, hide your profile in the privacy settings. The connected man must still open her profile. The other one must not find her, and his sent list must say "This profile is no longer available to you." She must still find people, but not be able to invite them, and her recommendations must be empty. Accept the pending invitation: both must be connected, and he must open her profile again. Show the profile again: everyone must find her at once.
+52. M5-10: in `ejaab-mobile`, as a woman who is connected with one man, let another man invite her, and let her invite a third one. Then mark "Found my match", say that you met on Ejaab and agree to be contacted. Both open invitations must say "This candidate is no longer looking" on the phones of the two men, without her name, and must be gone from her own lists. The connected man must still open her profile, and nobody new must find her. Take the consent back: it must stay off when you open the settings again. Then show the profile again: she must be found, and the second man must be able to invite her again.
+53. M5-12: in `ejaab-mobile`, let a woman add a phone number as Private and invite a man: her profile must not show him the number. After he accepts, it must, with "Not verified". End the connection: it must be gone. Let her change it to Open: another verified man must see it. Let her make "never smokes" Mandatory while he smokes: it must be gone, without a reason. Let her choose "anyone verified": he must see it again.
+54. M5-06: in `ejaab-admin`, set `invitation_reminder_days` to 1. In `ejaab-mobile`, as a verified man, invite a woman, and don't answer. Keep the server running, or start it again later. At the first 10:00 (Pakistan time) that is more than 24 hours later, her phone must show "An invitation is waiting for your answer.", and not again the next day. Then set it back to 7.
+55. M5-07: in `ejaab-admin`, set `invitation_expiry_days` to 1. This also ends every other invitation on `ejaab-dev` that waits longer than a day. In `ejaab-mobile`, as a verified man, invite a woman who never had an invitation from him, and don't answer. Keep the server running, or start it again later. After the first 10:00 (Pakistan time) that is more than 24 hours later, his sent list must say that it expired, it must be gone from her list, and nobody gets a notification. Invite her again and wait once more: now he must not find her, and she must still find him. Then set it back to 90.
 
 **Before the API goes live:**
 
@@ -260,7 +315,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 ## Waiting
 
-- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`
+- Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`. Three groups of packages at the same time, each with `go test -p 1 -parallel 4`, also passed, in about 7 minutes. On 2027-01-01, `internal/verification` failed once with `CloseIdleConnections called`: the fake servers of two tests got in each other's way. Running that package again passed
 - M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
 - M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`. Virtualization is still off in the computer's BIOS (checked 2026-12-30)
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it

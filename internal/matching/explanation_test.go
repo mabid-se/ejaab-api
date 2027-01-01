@@ -47,7 +47,7 @@ var everythingShown = []db.FieldVisibility{
 // asSeen returns a candidate as another verified user may see them.
 func asSeen(candidate db.Candidate, choices ...db.FieldVisibility) person {
 	one := person{Candidate: candidate}
-	one.hidden = profiles.HideAnswers(&one.Candidate, choices, false)
+	one.hidden = profiles.HideAnswers(&one.Candidate, choices, profiles.Viewer{})
 	return one
 }
 

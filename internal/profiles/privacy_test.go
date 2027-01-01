@@ -114,6 +114,8 @@ var changes = []struct{ method, url, body string }{
 	{"PUT", photoPrivacyURL, openAlbum},
 	{"PUT", fieldPrivacyURL, `{"smoking":"only_me"}`},
 	{"PUT", namePrivacyURL, `{"firstNameOnly":true}`},
+	{"PUT", hideProfileURL, hideMe},
+	{"PUT", "/api/v1/profile/found-match", `{"storyConsent":false}`},
 	{"PUT", phoneURL, privatePhone},
 	{"DELETE", phoneURL, ""},
 }

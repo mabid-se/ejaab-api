@@ -8,7 +8,7 @@ import (
 )
 
 // Flag is a part of a text that may break the rule about caste and complexion (DEC-073).
-// It only helps a moderator to look, who then decides.
+// In a profile it only helps a moderator to look, who then decides. A note is refused (M5-03).
 type Flag struct {
 	Field string `json:"field"`
 	Rule  string `json:"rule"` // "complexion" or "caste"

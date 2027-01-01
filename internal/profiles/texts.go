@@ -62,6 +62,22 @@ func checkText(field, text string) (pgtype.Text, error) {
 	return pgtype.Text{String: text, Valid: text != ""}, nil
 }
 
+// CheckNote cleans the note of an invitation and checks it (DEC-058). An empty note becomes
+// NULL. problem is the message for the user, or "" when the note is fine. A demand about caste
+// or complexion is refused at once, because no moderator reads a note before it arrives.
+func CheckNote(text string) (note pgtype.Text, problem string) {
+	text = CleanText(text)
+	switch {
+	case utf8.RuneCountInString(text) > 300: // the database has the same limit
+		return pgtype.Text{}, "Please use up to 300 characters."
+	case hasContactDetails(text):
+		return pgtype.Text{}, contactProblem
+	case len(flagText("note", text)) > 0:
+		return pgtype.Text{}, "Please remove demands about caste or complexion."
+	}
+	return pgtype.Text{String: text, Valid: text != ""}, ""
+}
+
 // CleanText removes the spaces around a text and keeps its line breaks. Other
 // control characters become spaces, as in cleanLine.
 func CleanText(text string) string {

@@ -60,7 +60,16 @@ SELECT sqlc.embed(candidates), cities.name AS city, professions.name AS professi
     EXISTS (SELECT 1 FROM selected_users AS selected WHERE selected.candidate_id = candidates.id
         AND selected.selected_id = sqlc.narg(viewer_id)::uuid) AS viewer_is_selected,
     EXISTS (SELECT 1 FROM shortlist WHERE shortlist.candidate_id = sqlc.narg(viewer_id)::uuid
-        AND shortlist.shortlisted_id = candidates.id) AS shortlisted
+        AND shortlist.shortlisted_id = candidates.id) AS shortlisted,
+    -- What there is between the two: an open connection, or a pending invitation. There is at
+    -- most one of each, and nobody can invite a connected person (M5-01, M5-04).
+    CASE WHEN EXISTS (SELECT 1 FROM connected_candidates AS connected
+        WHERE connected.candidate_id = sqlc.narg(viewer_id)::uuid AND connected.other_candidate_id = candidates.id)
+    THEN 'connected' ELSE coalesce((SELECT CASE WHEN invitations.recipient_id = candidates.id THEN 'invited' ELSE 'invitation_received' END
+        FROM invitations WHERE invitations.status = 'pending'
+            AND ((invitations.sender_id = sqlc.narg(viewer_id)::uuid AND invitations.recipient_id = candidates.id)
+                OR (invitations.sender_id = candidates.id AND invitations.recipient_id = sqlc.narg(viewer_id)::uuid))
+    ), 'none') END::text AS relation
 FROM candidates
 LEFT JOIN options AS cities ON cities.id = candidates.city_id
 LEFT JOIN options AS professions ON professions.id = candidates.profession_id
@@ -132,8 +141,40 @@ ORDER BY candidates.created_at DESC, candidates.id;
 SELECT * FROM preferences WHERE candidate_id = ANY(@ids::uuid[]) ORDER BY candidate_id, field;
 
 -- name: ListExcluded :many
--- Everyone whom this candidate can't find.
-SELECT DISTINCT candidate_id FROM exclusions WHERE viewer_id = @viewer_id::uuid;
+-- Everyone whom this candidate must not be recommended: whoever they can't find, and whoever
+-- has a pending invitation from or to them or is connected with them. Search still shows
+-- those (M5-01, M5-04).
+SELECT candidate_id FROM exclusions WHERE viewer_id = @viewer_id::uuid
+UNION -- also removes doubles
+SELECT recipient_id FROM invitations WHERE sender_id = @viewer_id::uuid AND status = 'pending'
+UNION
+SELECT sender_id FROM invitations WHERE recipient_id = @viewer_id::uuid AND status = 'pending'
+UNION
+SELECT other_candidate_id FROM connected_candidates WHERE candidate_id = @viewer_id::uuid;
+
+-- name: GetPendingInvitation :one
+-- The pending invitation between these two people. There is at most one.
+SELECT id, sender_id FROM invitations
+WHERE status = 'pending' AND ((sender_id = @one_id::uuid AND recipient_id = @other_id::uuid)
+    OR (sender_id = @other_id::uuid AND recipient_id = @one_id::uuid));
+
+-- name: IsConnected :one
+SELECT EXISTS (SELECT 1 FROM connected_candidates WHERE candidate_id = @one_id::uuid AND other_candidate_id = @other_id::uuid);
+
+-- name: CountInvitationsTo :one
+-- How many this candidate sent to one person in the last days. Withdrawn ones count too, but
+-- not those that were closed because one of the two found a match.
+SELECT count(*) FROM invitations
+WHERE sender_id = @sender_id::uuid AND recipient_id = @recipient_id::uuid AND status <> 'closed'
+    AND created_at > now() - make_interval(days => @days::int);
+
+-- name: ListChatReaders :many
+-- Which kinds of people besides the candidate can read the chats of these candidates now. A
+-- wali always can, and another representative with the permission.
+SELECT DISTINCT candidate_id, (CASE role WHEN 'wali' THEN role ELSE 'representative' END)::text AS reader
+FROM representative_links
+WHERE candidate_id = ANY(@ids::uuid[]) AND status = 'active' AND 'read_conversations' = ANY(permissions)
+ORDER BY candidate_id, reader DESC; -- the wali first
 
 -- name: LockViewer :exec
 -- Makes any other request or job that also locks this candidate wait until this transaction

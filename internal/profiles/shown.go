@@ -8,23 +8,36 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/db"
 )
 
-// MaySee says whether another verified user may see something with this level. selected
-// means that they are on the candidate's list of selected users. Every card, profile and
-// photo asks this, so the rule is only here.
-func MaySee(level string, selected bool) bool {
-	return level == "verified_users" || level == "selected_users" && selected
+// Viewer is what another verified user is to a candidate.
+type Viewer struct {
+	Selected  bool // on the candidate's list of selected users
+	Connected bool // they accepted an invitation, whoever sent it
+}
+
+// MaySee says whether this viewer may see something with this level. Every card, profile
+// and photo asks this, so the rule is only here.
+func (v Viewer) MaySee(level string) bool {
+	switch level {
+	case "verified_users":
+		return true
+	case "accepted_connections":
+		return v.Connected
+	case "selected_users":
+		return v.Selected
+	}
+	return false // only_me
 }
 
 // HideAnswers empties what this candidate hides from a viewer, so a hidden answer looks
 // just like one that was never given. chosen are the levels that this candidate chose. It
 // also returns the fields that are hidden, for answers that are kept in other tables.
-func HideAnswers(candidate *db.Candidate, chosen []db.FieldVisibility, selected bool) (hidden map[string]bool) {
-	if candidate.FirstNameOnly {
+func HideAnswers(candidate *db.Candidate, chosen []db.FieldVisibility, viewer Viewer) (hidden map[string]bool) {
+	if candidate.FirstNameOnly && !viewer.Connected {
 		candidate.LastName = pgtype.Text{}
 	}
 	hidden = map[string]bool{}
 	for field, level := range fieldLevels(chosen) {
-		if !MaySee(level, selected) {
+		if !viewer.MaySee(level) {
 			hidden[field] = true
 			hideAnswer(candidate, field)
 		}
