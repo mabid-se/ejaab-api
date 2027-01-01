@@ -14,6 +14,8 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 - **FR-CHT-001:** Chat opens only after an invitation is accepted by the candidate (DEC-046).
 - **FR-CHT-002:** Only verified users may send messages and images (DEC-012). Representatives must also be verified (DEC-049).
 - **FR-CHT-003:** Every message shows its real sender; a representative's messages are labelled with their name (DEC-046).
+- **FR-CHT-004 (DEC-205):** A text message has up to 2,000 characters. Links are refused; phone numbers and emails are allowed. Each person can send 30 messages a minute and 1,000 a day.
+- **FR-CHT-005 (DEC-203):** After a connection ends or a block, both can still read the chat, and nobody is told who did it. Connecting again continues the same chat.
 
 ## 2. Encryption and Access (DEC-060)
 
@@ -25,15 +27,16 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 ## 3. Image Moderation (DEC-018)
 
 - **FR-CHT-020:** A chat image is uploaded to private temporary storage and scanned before delivery.
-- **FR-CHT-021:** Approved images are delivered; rejected images are never delivered; uncertain images go to human review.
+- **FR-CHT-021:** Approved images are delivered; rejected images are never delivered; uncertain images go to human review. The moderator sees only the image, not the chat (DEC-206).
 - **FR-CHT-022:** Chat images are stored separately from profile photos and albums.
+- **FR-CHT-023 (DEC-206):** Each person can send at most 30 images a day.
 
 ## 4. Editing and Deletion (DEC-062)
 
 - **FR-CHT-030:** Users cannot delete individual messages.
-- **FR-CHT-031 (DEC-074):** An unread message can be edited for up to 3 hours after sending. Once the recipient has opened it, it can be edited for 15 minutes after it was opened. Edited messages show an "Edited" label.
+- **FR-CHT-031 (DEC-074):** An unread message can be edited for up to 3 hours after sending. Once the recipient has opened it, it can be edited for 15 minutes after it was opened. If one of the two has switched read receipts off, it is always 15 minutes after sending (DEC-207). Edited messages show an "Edited" label.
 - **FR-CHT-032 (DEC-074):** The original text of an edited message is retained for moderation and reports.
-- **FR-CHT-033 (DEC-075):** Users can **archive** a conversation, which hides it from their own inbox only. The other party's view and the stored record are unaffected.
+- **FR-CHT-033 (DEC-075):** Users can **archive** a conversation, which hides it from their own inbox only. The other party's view and the stored record are unaffected. A new message brings the chat back to the inbox (DEC-207).
 - **FR-CHT-034 (DEC-076):** All user-facing deletes are soft deletes. Hard delete is an admin permission held only by specific roles.
 - **FR-CHT-035 (DEC-077):** The MVP supports text and image messages only.
 
@@ -42,15 +45,17 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 | Profile state | Effect on chat |
 |---|---|
 | Globally hidden | No effect; connections and chats continue |
+| ID document expired (DEC-208) | Chats paused until a new document is verified; others see "This member is temporarily unavailable" |
 | Temporarily deactivated | Chats paused; others see "This member is temporarily unavailable" |
 | Deleted | Chats closed; others see "Deleted member" |
 
 ## 6. Presence and Real-Time Indicators (DEC-063, DEC-064)
 
 - **FR-CHT-040:** Chat shows real-time indicators: online, typing, last seen, delivered and read.
-- **FR-CHT-041:** Online and last-seen status are visible only to accepted connections. A user can switch them off.
-- **FR-CHT-042:** Read receipts are on by default. A user who switches them off also stops seeing other people's read receipts.
+- **FR-CHT-041:** Online and last-seen status are visible only to accepted connections. One switch hides both, and typing too; whoever uses it still sees the others (DEC-204).
+- **FR-CHT-042:** Read receipts are on by default. A user who switches them off also stops seeing other people's read receipts. Only the candidate counts for "read", not a representative or wali (DEC-204).
 - **FR-CHT-043:** When a representative is typing, the indicator names the representative (e.g. "Farhan (representative) is typing…").
+- **FR-CHT-044 (DEC-209):** Someone who doesn't have the app open gets one notification for each chat until they open it or 24 hours pass. A wali, or a representative who may only read, gets none. Messages, invitations and reminders can be switched off; other notifications can't.
 
 ## 7. Enforcement (DEC-079)
 
@@ -67,8 +72,8 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 
 ## 8. Wali (DEC-032, DEC-036)
 
-- **FR-CHT-050:** If the candidate enables a wali, the wali has read-only access to the candidate's conversations.
-- **FR-CHT-051:** The other party is told a wali is present before accepting the invitation.
+- **FR-CHT-050:** If the candidate enables a wali, the wali has read-only access to the candidate's conversations, also to the earlier messages (DEC-203).
+- **FR-CHT-051:** The other party is told before accepting the invitation, and later in the chat, that a wali or another representative can read it (DEC-213).
 
 ## 9. Acceptance Criteria
 

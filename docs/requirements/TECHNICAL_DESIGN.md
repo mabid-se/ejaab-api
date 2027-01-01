@@ -110,7 +110,7 @@ Plain-language list of the main tables. Exact columns are written as SQL migrati
 | `admin_users` | Admin dashboard users, role, two-step login secret | DEC-103, DEC-105 |
 | `sessions` | Refresh tokens per device | Remote logout (DEC-107) |
 | `candidates` | The profile subject: core identity, DOB, gender, status | Separate from `accounts` (DEC-002) |
-| `representative_links` | Which account represents which candidate, role, permissions, status | Max 3 per candidate (DEC-050) |
+| `representative_links` | Which account represents which candidate, role (also wali), permissions, status | Max 3 per candidate (DEC-050) |
 | `consents` | Candidate consent records and timestamps | DEC-048 |
 | `profile_fields` | Profile answers (education, religion, expectations…) | Matchable fields |
 | `field_visibility` | Visibility level per field | DEC-088 |
@@ -121,11 +121,14 @@ Plain-language list of the main tables. Exact columns are written as SQL migrati
 | `identity_checks` | Submissions to the Verification Officer, for candidates and representatives: what was sent, status, reviewer | DEC-096 |
 | `profile_reviews` | What a moderator must look at: new profiles, and edits after approval; status, reasons | DEC-011, DEC-177 |
 | `identity_changes` | A new name, gender or date of birth awaiting re-verification | DEC-123, DEC-194 |
-| `invitations` | Sender, receiver, note, status, dates | DEC-056 to DEC-058 |
+| `invitations` / `invitation_events` | Sender, receiver, note, status, dates; the history of every change | DEC-017, DEC-056 to DEC-058 |
+| `connections` | Who is connected with whom, and when it ended | DEC-057 |
+| `found_matches` | "Found my match" answers and the consent for a story | DEC-059, DEC-214 |
 | `relationship_events` | Blocks, hides, rejections, ended connections, Not interested | DEC-065 |
-| `conversations` / `messages` | Chats and messages, edit history, archive flags | DEC-074, DEC-075 |
+| `chats` / `messages` | One chat for each pair of people, and its messages | DEC-203 |
+| `message_versions` | Earlier texts of edited messages | DEC-074 |
+| `chat_members` | For each account in a chat: delivered, read, notified and archived | DEC-063, DEC-075, DEC-209 |
 | `chat_images` | Chat images, moderation result, R2 key | DEC-018 |
-| `wali_access` | Which wali can read which candidate's chats | DEC-036 |
 | `recommendations` | Who was recommended to whom, and when; the explanation is written when the list is opened | DEC-100, DEC-102 |
 | `reports` / `enforcements` / `appeals` | Moderation records | DEC-079 |
 | `audit_log` | Every admin action and sensitive view | DEC-105 |

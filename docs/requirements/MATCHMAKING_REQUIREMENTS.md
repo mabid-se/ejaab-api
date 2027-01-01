@@ -51,7 +51,7 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 
 ## 6. Invitation Limits (DEC-055)
 
-- **FR-MAT-050:** New invitations are limited per candidate per day. Initial values: 10 (free tier), about 30 (premium). The limit is never unlimited.
+- **FR-MAT-050:** New invitations are limited per candidate per day. Initial values: 10 (free tier), about 30 (premium). In the free year everyone has one limit, 30 at first and never more than 100 (DEC-211). The limit is never unlimited.
 - **FR-MAT-051:** All representatives of a candidate share that candidate's daily limit.
 - **FR-MAT-052:** Limit values are platform configuration settings that authorised admins can change without a new app release. Every change is audit-logged.
 

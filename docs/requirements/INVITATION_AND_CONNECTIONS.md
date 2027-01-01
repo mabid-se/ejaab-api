@@ -19,19 +19,21 @@ Decision references point to `OPEN_QUESTIONS_AND_DECISIONS.md`.
 | Rejected | Recipient declined | Recipient |
 | Withdrawn | Sender cancelled while pending | Sender |
 | Expired | No response within 90 days | System |
-| Closed | Recipient marked "Found my match" while pending | System |
+| Closed | Sender or recipient marked "Found my match" while pending | System |
 
 Ended connections and blocks are recorded as relationship events, not invitation statuses (separate state models, DEC-065).
 
 ## 2. Sending
 
-- **FR-INV-001:** Only verified candidates, or verified representatives with permission, may send invitations (DEC-012, DEC-046, DEC-049).
+- **FR-INV-001:** Only verified candidates, or verified representatives with permission, may send invitations (DEC-012, DEC-046, DEC-049). The candidate's own profile must be live (DEC-210).
 - **FR-INV-002:** Sending is subject to the recipient's "Who can send me invitations" setting (DEC-053) and the candidate's daily limit (DEC-055).
-- **FR-INV-003 (DEC-058):** The sender may attach an optional text note of up to about 300 characters. The note is moderated. Phone numbers, email addresses and links are blocked.
+- **FR-INV-003 (DEC-058):** The sender may attach an optional text note of up to about 300 characters. The note is moderated. Phone numbers, email addresses and links are blocked, and so are demands about caste or complexion (DEC-212).
+- **FR-INV-004 (DEC-211):** At most two invitations to the same person in 30 days, also when withdrawn.
+- **FR-INV-005 (DEC-210):** When a representative sends the invitation, the recipient sees the representative's first name and relationship.
 
 ## 3. Responding
 
-- **FR-INV-010:** Only the candidate can accept an invitation (DEC-046).
+- **FR-INV-010:** Only the candidate can accept or reject an invitation (DEC-046, DEC-210).
 - **FR-INV-011 (DEC-015):** After a rejection, the rejected user can no longer discover the recipient. An old link shows: "This profile is no longer available to you." The reason is never revealed.
 - **FR-INV-012 (DEC-015):** The user who rejected may later send a new invitation to the rejected user.
 
@@ -39,7 +41,7 @@ Ended connections and blocks are recorded as relationship events, not invitation
 
 - **FR-INV-020:** A pending invitation expires after 90 days without a response. The period is an admin-configurable platform setting.
 - **FR-INV-021:** Expiry is not a rejection. The sender can still discover the recipient.
-- **FR-INV-022:** The sender may send one further invitation to the same recipient. If that invitation also expires, the recipient is hidden from the sender as after a rejection.
+- **FR-INV-022:** The sender may send one further invitation to the same recipient. If that invitation also expires, the recipient is hidden from the sender as after a rejection. Withdrawn invitations don't count for this (DEC-211).
 
 ## 5. Ending and Blocking (DEC-016, DEC-057)
 
@@ -47,12 +49,14 @@ Ended connections and blocks are recorded as relationship events, not invitation
 - **FR-INV-031 (End connection):** Either party may end an accepted connection. The chat closes for new messages. Both parties keep read access to the history and can report from it.
 - **FR-INV-032:** After a connection is ended, the person who ended it is no longer discoverable to the other party.
 - **FR-INV-033 (Block):** A block prevents all interaction and discovery in both directions.
+- **FR-INV-034 (DEC-210):** Only the candidate can end a connection, block or hide from someone. A representative with permission can withdraw an invitation.
 
 ## 6. Not Interested and Found My Match (DEC-059)
 
 - **FR-INV-040:** "Not interested" removes a profile from the user's recommendations and search results. Nobody is notified. The user can undo it in settings.
-- **FR-INV-041:** "Found my match" hides the profile from discovery and closes all pending invitations with the message "This candidate is no longer looking."
+- **FR-INV-041:** "Found my match" hides the profile from discovery and closes all pending invitations, sent and received, with the message "This candidate is no longer looking." The candidate can come back later (DEC-214).
 - **FR-INV-042:** When marking "Found my match", the user may optionally say the match was made on the platform. This is used for success stories only with explicit consent.
+- **FR-INV-043 (DEC-214):** While a profile is hidden, its candidate can still accept received invitations. Invitations they sent are not shown to the other person.
 
 ## 7. History (DEC-017)
 

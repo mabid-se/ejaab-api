@@ -54,6 +54,7 @@ This document gathers every rule about who can see what. Decision references poi
 | Active | Yes | Normal | Profile |
 | Globally hidden | No | Continue | Profile (to existing connections) |
 | Hidden from a specific user | Not to that user | — | "This profile is no longer available to you" |
+| ID document expired (DEC-208) | No | Paused | "This member is temporarily unavailable" |
 | Temporarily deactivated | No | Paused | "This member is temporarily unavailable" |
 | Found my match | No | Continue | "This candidate is no longer looking" (pending invitations) |
 | Deleted (soft, restorable 1 year) | No | Closed | "Deleted member" |
@@ -64,7 +65,7 @@ This document gathers every rule about who can see what. Decision references poi
 ## 5. Representative and Wali Access
 
 - **FR-PRV-040:** Representatives see the candidate's profile according to their role; only the candidate can grant the Wali role (DEC-036, DEC-046).
-- **FR-PRV-041:** The other party is told a wali is present before accepting an invitation (DEC-036).
+- **FR-PRV-041:** Before accepting an invitation, and later in the chat, the other party is told that a wali or another representative can read the chats (DEC-036, DEC-213).
 - **FR-PRV-042:** The candidate sees all representative activity and is notified of profile changes (DEC-047).
 
 ## 6. Platform Access to Private Data
