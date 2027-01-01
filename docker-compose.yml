@@ -1,9 +1,20 @@
-# Which containers to run. Start with: docker compose up -d
-# The image-moderation container is added in milestone M3.
+# Which containers to run. Start with: docker compose up -d --build
 services:
   api:
     build: .
     env_file: .env
+    environment:
+      # Inside Docker, a container reaches another one by its name. This wins over .env.
+      IMAGE_MODEL_URL: http://image-model:8000
     ports:
       - "8080:8080" # your computer's port : the container's port
+    restart: unless-stopped
+
+  # Says whether a picture is explicit (M3-06). If it is off, the API still works.
+  image-model:
+    build: image-model
+    ports:
+      # 127.0.0.1 means only this computer, so nobody on the internet can reach it.
+      - "127.0.0.1:8000:8000"
+    init: true # lets it stop at once
     restart: unless-stopped

@@ -38,12 +38,13 @@ go install github.com/sqlc-dev/sqlc/cmd/sqlc@v1.32.0   # once
 sqlc generate
 ```
 
-## Docker (needed from M3-06 on)
+## Docker (runs the image model)
 
 Install it first: `docs/DOCKER_SETUP.md`.
 
 ```bash
-docker compose up -d                # build and start
+docker compose up -d --build        # build and start the API and the image model
+docker compose up -d image-model    # only the model, next to `go run .`
 docker compose logs -f              # watch the logs
 docker compose down                 # stop
 ```
@@ -68,6 +69,8 @@ docker compose down                 # stop
 | `internal/profiles/`         | Reads the profile of a candidate and saves it, one section at a time                |
 | `internal/settings/`         | Platform settings read from the database, e.g. the open markets                     |
 | `internal/storage/`          | Keeps photos in Cloudflare R2 and makes links that open them for 15 minutes         |
+| `internal/imagemodel/`       | Asks our own image model whether a picture is explicit                              |
+| `image-model/`               | The container of that model, the only part in Python                                |
 | `internal/testdb/`           | Gives each test its own temporary local database, never Neon                        |
 | `internal/db/`               | Written by sqlc; don't edit by hand                                                 |
 | `sqlc.yaml`                  | Settings for sqlc                                                                   |

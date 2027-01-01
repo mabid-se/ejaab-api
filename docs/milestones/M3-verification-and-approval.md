@@ -40,7 +40,7 @@
 
 **6. Image model and edit checks**
 
-- M3-06 Image model container: Image-model container and API call, moved from M6 (DEC-155, DEC-163). **Needs Docker.** [F3.2: DEC-011, DEC-073, DEC-120]
+- M3-06 ✅ Image model container: Image-model container and API call, moved from M6 (DEC-155, DEC-163). **Needs Docker.** [F3.2: DEC-011, DEC-073, DEC-120]
 - M3-07 Automatic edit checks: Automatic checks on photo and free-text edits after approval; suspicious edits wait for a moderator (DEC-177). _(also in `ejaab-mobile`, `ejaab-admin`)_ [F3.2: DEC-011, DEC-073, DEC-120] **Needs M3-06.**
 
 ## Main rules

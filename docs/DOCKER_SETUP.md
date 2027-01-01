@@ -1,6 +1,6 @@
 # Docker setup
 
-Docker runs a program in a closed box, called a container, that works the same on every computer. The live server will use it, and M3-06 needs it for the image model.
+Docker runs a program in a closed box, called a container, that works the same on every computer. The live server will use it, and the image model already runs in it.
 
 It is free for us: only companies with more than 250 people or $10 million a year pay.
 
@@ -43,23 +43,36 @@ It must print "Hello from Docker!".
 
 ## 4. Run the API in Docker
 
-Our Docker files have never been tried, so this is their first test.
+This starts two containers: the API and the image model, which says whether a picture is explicit.
 
 1. Stop the API if it runs with `go run .`, because both use port 8080.
 2. In `ejaab-api`, run:
 
 ```
 docker compose up -d --build
-curl http://localhost:8080/health
+curl.exe http://localhost:8080/health
+curl.exe http://localhost:8000/health
 ```
 
-The answer must be `ok`. The first time takes a few minutes. It uses your real `.env`, so it is connected to `ejaab-dev`.
+Both must answer `ok`. The model needs about 10 seconds to start. The first time takes a few minutes and downloads about 700 MB. It uses your real `.env`, so it is connected to `ejaab-dev`.
 
 3. Look at the log with `docker compose logs`, and stop it with `docker compose down`.
 
 The log says that the location file can't be read. That is normal: the container can't see your `C:` drive.
 
 You don't need Docker for daily work: `go run .` is still the easiest way.
+
+## 5. Only the image model
+
+1. Add this line to `.env`: `IMAGE_MODEL_URL=http://localhost:8000`
+2. Run `docker compose up -d image-model`, and then `go run .` as always.
+3. To try the model with a harmless JPEG:
+
+```
+curl.exe --data-binary "@C:\path\to\picture.jpg" http://localhost:8000/check
+```
+
+It answers a number from 0 (normal) to 1 (explicit), such as `{"nsfw": 0.0004}`. The picture stays on your computer and is not saved.
 
 ## Problems
 

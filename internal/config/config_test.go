@@ -188,3 +188,16 @@ func TestTheFingerprintKeyIsOptionalButNeverShort(t *testing.T) {
 		}
 	}
 }
+
+func TestTheImageModelIsOptional(t *testing.T) {
+	for _, want := range []string{"", "http://localhost:8000"} {
+		setGoodSettings(t)
+		t.Setenv("IMAGE_MODEL_URL", want)
+
+		cfg, err := Load()
+
+		if err != nil || cfg.ImageModelURL != want {
+			t.Errorf("expected %q, got %q %v", want, cfg.ImageModelURL, err)
+		}
+	}
+}

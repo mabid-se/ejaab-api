@@ -4,7 +4,7 @@ Update this file at the end of every slice.
 
 ## Done
 
-- **Starter (M0):** `GET /health` with a test, `openapi.yaml`, `settings` migration (run on `ejaab-dev`), GitHub tests. Docker files are written but not tested.
+- **Starter (M0):** `GET /health` with a test, `openapi.yaml`, `settings` migration (run on `ejaab-dev`), GitHub tests. The Docker files were first tested in M3-06.
 - **M1-03:** Error format, request log, crash handling, `GET /health/ready`, and sqlc with the first database connection.
 - **M1-17:** Settings store. `settings.OpenMarkets` reads the open markets from the database (Pakistan only at first).
 - **M1-06:** Sign-up and login with an emailed code, with limits. Tested with a real email on `ejaab-dev` (2026-12-26).
@@ -93,12 +93,13 @@ Update this file at the end of every slice.
 - **M6-08:** Archive conversation. Everyone in a chat can put it away in their own inbox, also when it has ended, and take it out again. Nobody else notices. A new message, from either side, brings it back for everyone in the chat. Not yet tried on `ejaab-dev`.
 - **M6-09:** Wali chat view. A verified wali reads all the candidate's chats, also live, and can't write, edit or show typing. Nobody sees that he read a message or is online. The other side sees in the chat at once when a wali or another reader is added or removed, also in an ended chat, without a notification. Not yet tried on `ejaab-dev`.
 - **M6-10:** Chat profile states. A chat goes on when someone hides the profile or found a match. While the other person's ID is expired or their profile is not approved, the chat is paused: it can be read, but not written in, and it goes on by itself afterwards. When the other person is deleted, it is closed and shows "Deleted member". Online, last seen and typing show only in an open chat. Not yet tried on `ejaab-dev`.
+- **M3-06:** Image model container. Our own server can say how explicit a picture is, from 0 to 1, without internet, so no picture leaves it. If the model is off, slow or strange, the API gets an error within 10 seconds and never "clean". Nothing uses the answer yet: M6-06 and M3-07 will. Tried in Docker on the owner's computer with harmless drawn pictures and made-up settings, not with real photos (2027-01-02).
 
 ## Next
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**The first ten slices of M6 are merged (2027-01-01). Three are left, for a second pull request.** The owner approved all 11 specs on 2027-01-01, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. M3-06 starts from `main`.
+**The first ten slices of M6 are merged (2027-01-01). The last three, from M3-06 on, are for a second pull request.** The owner approved all 11 specs on 2027-01-01, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. M3-06 started from `Docs-Docker-Notes`, which is `main` plus the notes about Docker (owner, 2027-01-02).
 
 1. M6-01 ✅ Real-time text chat
 2. M6-04 ✅ Sender labels
@@ -110,19 +111,21 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 8. M6-08 ✅ Archive conversation
 9. M6-09 ✅ Wali chat view
 10. M6-10 ✅ Chat profile states
-11. M3-06 Image model container (**needs Docker on the owner's computer**)
+11. M3-06 ✅ Image model container
 12. M6-06 Chat images (**needs the chat bucket**)
 13. M3-07 Automatic edit checks
 
-M3-06 and M3-07 are part of this run (owner, 2027-01-01). M3-06 waits until the owner has installed Docker. M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
+M3-06 and M3-07 are part of this run (owner, 2027-01-01). M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
 
 No slice here waits for another project. `ejaab-mobile` waits for the same slice here, except M3-06. `ejaab-admin` waits for M6-06 and M3-07.
 
 ## Owner steps of M6
 
-Each slice adds its steps here. Steps 1 and 2 are for the three slices that are left. Step 3 is for the ten that are merged. Their migrations 00064 to 00070 have run on `ejaab-dev`, and their decisions are DEC-203 to DEC-209 in `ejaab-requirements`.
+Each slice adds its steps here. Steps 1 and 2 are for the last three slices. Step 3 is for the ten that are merged. Their migrations 00064 to 00070 have run on `ejaab-dev`, and their decisions are DEC-203 to DEC-209 in `ejaab-requirements`.
 
-1. Before M3-06: turn on virtualization and install Docker with `docs/DOCKER_SETUP.md`. Drive `C:` had 49 GB free on 2027-01-01. Move Docker's disk image to `D:` in its settings.
+1. M3-06: Docker is installed, with its storage on `D:` (done 2027-01-02). Two things are left:
+   - Add `IMAGE_MODEL_URL=http://localhost:8000` to `.env`.
+   - Do section 4 of `docs/DOCKER_SETUP.md` once: it starts the API and the model with your real `.env`.
 2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
 3. M6-01 to M6-05 and M6-07 to M6-11: try steps 56 to 65 under "Test with the apps".
 
@@ -199,7 +202,7 @@ M4 is merged. Do these if they are not done yet.
 9. M3-11 ✅ Document expiry
 10. M3-13 ✅ Admin home page
 11. M3-14 ✅ User lookup
-12. M3-06 Image model container (**needs Docker on the owner's computer**)
+12. M3-06 ✅ Image model container
 13. M3-07 Automatic edit checks
 
 The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. Since 2027-01-01 they are at the end of the M6 run, see "Next".
@@ -218,7 +221,7 @@ No slice here waits for another project. The apps wait for these slices:
 
 Each slice adds its steps here.
 
-1. Before M3-06: install Docker with `docs/DOCKER_SETUP.md`.
+1. Before M3-06: install Docker with `docs/DOCKER_SETUP.md` (done 2027-01-02).
 2. M3-02: add the secret `ID_FINGERPRINT_KEY` to `.env`. Until then nobody can be approved, and everything else works.
    - Run `openssl rand -hex 32`.
    - Add the line `ID_FINGERPRINT_KEY=` with the result to `.env`.
@@ -365,7 +368,6 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 - M7-07: a deactivated person must not be able to write in their own chats. M6-10 pauses a chat only for the other side
 - Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`. Three groups of packages at the same time, each with `go test -p 1 -parallel 4`, also passed, in about 7 minutes. On 2027-01-01, `internal/verification` failed once with `CloseIdleConnections called`: the fake servers of two tests got in each other's way. Running that package again passed. `TestHowLongAMessageCanBeEdited` in `internal/chat` can fail on a busy computer, because it allows only 1 second between two steps. Alone it passes
 - M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
-- M3-06 (image model container): the owner installs Docker first, with `docs/DOCKER_SETUP.md`. Virtualization is still off in the computer's BIOS (checked 2026-12-30)
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has
 - M7-10: whatever deletes a photo file must also delete its blurred copy, `<photo ID>-blurred` (M4-03)

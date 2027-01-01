@@ -26,6 +26,8 @@ type Config struct {
 
 	LocationFile string // empty: events are saved without a location
 
+	ImageModelURL string // empty: no picture can be checked
+
 	// Cloudflare R2, for photos and ID images. Without a bucket, its images are off.
 	// Without one of the other three, both are off.
 	R2AccountID, R2AccessKeyID, R2SecretAccessKey, R2PhotosBucket, R2IDBucket string
@@ -89,6 +91,8 @@ func Load() (Config, error) {
 		AppleClientIDs:  readList("APPLE_CLIENT_IDS"),
 
 		LocationFile: os.Getenv("LOCATION_FILE"),
+
+		ImageModelURL: os.Getenv("IMAGE_MODEL_URL"),
 
 		R2AccountID:       os.Getenv("R2_ACCOUNT_ID"),
 		R2AccessKeyID:     os.Getenv("R2_ACCESS_KEY_ID"),

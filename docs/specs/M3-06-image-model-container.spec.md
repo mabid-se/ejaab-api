@@ -1,6 +1,6 @@
 # M3-06: Image model container
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -28,7 +28,7 @@ The API can ask our own server whether a picture is explicit. No picture leaves 
 
 New dependencies, only inside this container: Python with **`transformers`**, **`torch`** (the version for normal processors) and **`pillow`**. No new Go dependency. There are ready-made containers from strangers, but we would have to trust their code with users' photos.
 
-The model file is about 340 MB. The container will probably be 1 to 2 GB, and needs about 1 GB of memory. The build measures both and writes them here.
+The model file is about 340 MB. Measured on 2027-01-02: the download is 0.7 GB, and the container takes 2.6 GB on the disk. It needs 0.35 GB of memory at rest and 0.9 GB after 8 large pictures at once. The biggest picture (4096 x 4096) takes about 0.5 seconds.
 
 ## API contract
 
@@ -41,7 +41,7 @@ Not applicable: no public endpoint. Inside: `POST /check` with a JPEG answers `{
 
 ## Authorization behaviour
 
-No login. The port is open only to this computer (`127.0.0.1`), so `go run .` can use it too.
+No login. The port, 8000, is open only to this computer (`127.0.0.1`), so `go run .` can use it too.
 
 ## Error behaviour
 
@@ -58,6 +58,17 @@ Log the duration and the cause of a failure. Never log the picture, its address 
 | AC-2 to AC-4 | A fake model server | `internal/imagemodel` |
 | AC-1, AC-2, AC-5, AC-6 | The real container with a few harmless pictures | By hand, on this computer |
 
-**Needs first:** Docker on the owner's computer (`docs/DOCKER_SETUP.md`). It was not installed on 2026-12-29.
+Results on 2027-01-02:
+
+- **AC-1:** passed. Both containers started, and the API's container reached the model by its name. Made-up settings were used, not the real `.env`.
+- **AC-2:** the test first failed (got 0, expected 0.02), then passed. The real model gave 0.0004 to 0.005 for four harmless pictures drawn by the computer, and refused a PNG, text, an empty file and a cut JPEG.
+- **AC-3:** the tests first failed (an answer without a number counted as 0, a slow model took 15 seconds), then passed. A check stops after 9 seconds.
+- **AC-4:** the test first failed (no such setting), then passed. The API also went on while the model was stopped.
+- **AC-5:** passed. The container started and checked pictures with its network off.
+- **AC-6:** passed. At this computer's network address, port 8000 refused, while port 8080 of the API answered.
+- **Log:** the test first failed (empty log), then passed.
+- **Not tried:** real photos, and explicit pictures. Before real users, the limits chosen in M6-06 and M3-07 (0.2 and 0.9) should be tried with real photos.
+
+The model checks one picture at a time, to save memory. If more than about 15 large ones come at the same moment (estimated), the last ones get an error, and are then treated as not checked.
 
 Decided by the owner on 2026-12-29: Python, `transformers`, `torch` and `pillow` are approved, only inside this container.
