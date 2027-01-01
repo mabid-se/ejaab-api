@@ -120,13 +120,11 @@ No slice here waits for another project. `ejaab-mobile` waits for the same slice
 
 ## Owner steps of M6
 
-Each slice adds its steps here. Steps 1 and 2 are for the three slices that are left. Steps 3 to 5 are for the ten that are merged: take them off when the owner says they are done.
+Each slice adds its steps here. Steps 1 and 2 are for the three slices that are left. Step 3 is for the ten that are merged. Their migrations 00064 to 00070 have run on `ejaab-dev`, and their decisions are DEC-203 to DEC-209 in `ejaab-requirements`.
 
 1. Before M3-06: turn on virtualization and install Docker with `docs/DOCKER_SETUP.md`. Drive `C:` had 49 GB free on 2027-01-01. Move Docker's disk image to `D:` in its settings.
 2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
-3. Run `goose up` once, for the migrations 00064 to 00070.
-4. M6-01 to M6-05 and M6-07 to M6-11: try steps 56 to 65 under "Test with the apps".
-5. Add the decisions of 2027-01-01 at the end of the M6 specs to the decisions log in `ejaab-requirements`.
+3. M6-01 to M6-05 and M6-07 to M6-11: try steps 56 to 65 under "Test with the apps".
 
 ## M5: built and merged
 
