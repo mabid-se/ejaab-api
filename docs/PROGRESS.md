@@ -88,7 +88,38 @@ Update this file at the end of every slice.
 
 M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
-**M5 is built (2027-01-01), and waits for the owner steps below.** The pull request goes from `M5-07-InvitationExpiry`, which holds the whole milestone. The specs of M6 come next, after the merge. The owner approved all 12 specs on 2026-12-31, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M5-Specs`.
+**Build M6 now.** The owner approved all 11 specs on 2027-01-01, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M6-Specs`.
+
+1. M6-01 Real-time text chat
+2. M6-04 Sender labels
+3. M6-02 Read receipts
+4. M6-03 Typing and online status
+5. M6-05 Text checks and limits
+6. M6-11 Full push notifications
+7. M6-07 Edit messages
+8. M6-08 Archive conversation
+9. M6-09 Wali chat view
+10. M6-10 Chat profile states
+11. M3-06 Image model container (**needs Docker on the owner's computer**)
+12. M6-06 Chat images (**needs the chat bucket**)
+13. M3-07 Automatic edit checks
+
+M3-06 and M3-07 are part of this run (owner, 2027-01-01), so they also start from the branch before them, not from `main`. If Docker is not ready after M6-10, stop there and ask the owner: the first ten slices can then be merged alone. M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
+
+No slice here waits for another project. `ejaab-mobile` waits for the same slice here, except M3-06. `ejaab-admin` waits for M6-06 and M3-07.
+
+## Owner steps before merging M6
+
+Each slice adds its steps here.
+
+1. Before M3-06: turn on virtualization and install Docker with `docs/DOCKER_SETUP.md`. Drive `C:` had only 11 GB free on 2027-01-01, so free some space first, and move Docker's disk image to `D:` in its settings.
+2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
+3. Every slice: run `goose up` once, after the last slice.
+4. Add the decisions of 2027-01-01 at the end of the M6 specs to the decisions log in `ejaab-requirements`.
+
+## M5: built and merged
+
+M5 is merged (2027-01-01). Its owner steps are below. The owner approved all 12 specs on 2026-12-31, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M5-Specs`.
 
 1. M5-01 ✅ Send an invitation
 2. M5-02 ✅ Daily invitation limits
@@ -107,9 +138,7 @@ No slice here waits for another project. `ejaab-mobile` waits for the same slice
 
 **For the slices after M5-11:** whoever changes the status of an invitation also adds a row to `invitation_events` in the same transaction, with the old and new status and the account, empty for the system. Whoever undoes a block or a hide fills `undone_account_id`. The history then shows it by itself.
 
-M3-06 and M3-07 can still be built when Docker is installed.
-
-## Owner steps before merging M5
+## Owner steps of M5
 
 Each slice adds its steps here.
 
@@ -165,7 +194,7 @@ M4 is merged. Do these if they are not done yet.
 12. M3-06 Image model container (**needs Docker on the owner's computer**)
 13. M3-07 Automatic edit checks
 
-The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. So **M3-06 starts from the updated `main`**, not from the branch of M3-14, after the owner has installed Docker. If M4 is finished by then, M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
+The owner decided on 2026-12-29 to merge the first 12 slices from `M3-14-UserLookup` now. M3-06 and M3-07 follow in a second pull request. Since 2027-01-01 they are at the end of the M6 run, see "Next".
 
 No slice here waits for another project. The apps wait for these slices:
 
