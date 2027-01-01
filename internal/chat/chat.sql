@@ -38,6 +38,7 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
             WHERE members.chat_id = sides.chat_id AND members.account_id = @account_id::uuid), 0)) AS unread,
     newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
     newest.created_at AS message_created_at, newest.position AS message_position, newest.opened_at AS message_opened_at,
+    newest.edited AS message_edited,
     receipts.delivered_position, receipts.shows_read,
     other.account_id AS other_account_id, other.online_status, other.last_seen_at
 FROM chat_sides AS sides
@@ -82,15 +83,35 @@ INSERT INTO messages (id, chat_id, candidate_id, account_id, text, created_at)
 VALUES ($1, $2, $3, $4, $5, clock_timestamp())
 ON CONFLICT (id) DO NOTHING RETURNING *;
 
+-- name: SaveVersion :exec
+-- Keeps the text that a message has now. EditMessage comes next.
+INSERT INTO message_versions (message_id, text, shown_until)
+SELECT id, text, clock_timestamp() FROM messages WHERE id = $1;
+
+-- name: EditMessage :one
+UPDATE messages SET text = $2, edited = true WHERE id = $1 RETURNING *;
+
+-- name: GetFirstText :one
+-- The text that an edited message was sent with.
+SELECT text FROM message_versions WHERE message_id = $1 ORDER BY shown_until LIMIT 1;
+
 -- name: LockSender :exec
 -- Makes other messages of this account wait, in all its chats, so that they are counted one by
 -- one. It is released when the transaction ends.
 SELECT pg_advisory_xact_lock(hashtext('messages:' || sqlc.arg(account_id)::uuid::text));
 
 -- name: CountSentMessages :one
--- How many messages this account sent since two moments, in all its chats.
-SELECT count(*) AS since_day, count(*) FILTER (WHERE created_at > @minute_ago::timestamptz) AS since_minute
-FROM messages WHERE account_id = @account_id AND created_at > @day_ago::timestamptz;
+-- How many messages this account sent since two moments, in all its chats. Each edit counts as one
+-- more. Only a message of the last 3 hours can be edited, so older ones are not searched for edits.
+SELECT count(*) AS since_day, count(*) FILTER (WHERE sent.at > @minute_ago::timestamptz) AS since_minute
+FROM (
+    SELECT messages.created_at AS at FROM messages WHERE messages.account_id = @account_id
+    UNION ALL
+    SELECT versions.shown_until FROM messages
+    JOIN message_versions AS versions ON versions.message_id = messages.id
+    WHERE messages.account_id = @account_id AND messages.created_at > @day_ago::timestamptz - interval '3 hours'
+) AS sent
+WHERE sent.at > @day_ago::timestamptz;
 
 -- name: ListChatAccounts :many
 -- Who gets the live events of this chat now, and on which side each one is: both candidates, and

@@ -31,6 +31,8 @@ type Live struct {
 	pool *pgxpool.Pool
 	// Silence is how long a phone may stay silent before it is closed.
 	Silence time.Duration
+	// Now is the clock for the limits of messages and edits. Tests change it.
+	Now func() time.Time
 
 	mu     sync.Mutex
 	phones map[pgtype.UUID]map[chan []byte]bool // the open connections of each account
@@ -39,7 +41,7 @@ type Live struct {
 
 // NewLive returns a Live without any connected phone.
 func NewLive(pool *pgxpool.Pool) *Live {
-	return &Live{pool: pool, Silence: time.Minute, phones: map[pgtype.UUID]map[chan []byte]bool{}}
+	return &Live{pool: pool, Silence: time.Minute, Now: time.Now, phones: map[pgtype.UUID]map[chan []byte]bool{}}
 }
 
 // upgrader turns a request into a WebSocket: a connection that stays open, over which the
@@ -188,9 +190,9 @@ func (l *Live) send(accountID pgtype.UUID, event []byte) (sent bool) {
 // messageSent sends a new message to everyone in its chat, also to the other phones of the
 // sender. It is delivered to whoever of the other side is connected now. Those of the other side
 // who are not are returned.
-func (l *Live) messageSent(ctx context.Context, message db.Message, wrote senders) (missed []member) {
+func (l *Live) messageSent(ctx context.Context, message db.Message, about details) (missed []member) {
 	reached, notReached := l.tell(ctx, message.ChatID, func(reader member) map[string]any {
-		return map[string]any{"type": "message", "message": messageFor(reader, message, wrote, db.ChatReceipt{})}
+		return map[string]any{"type": "message", "message": messageFor(reader, message, about)}
 	})
 	for _, reader := range reached {
 		if reader.candidateID != message.CandidateID {

@@ -38,8 +38,15 @@ func (q *Queries) CountChats(ctx context.Context, candidateID pgtype.UUID) (int6
 }
 
 const countSentMessages = `-- name: CountSentMessages :one
-SELECT count(*) AS since_day, count(*) FILTER (WHERE created_at > $1::timestamptz) AS since_minute
-FROM messages WHERE account_id = $2 AND created_at > $3::timestamptz
+SELECT count(*) AS since_day, count(*) FILTER (WHERE sent.at > $1::timestamptz) AS since_minute
+FROM (
+    SELECT messages.created_at AS at FROM messages WHERE messages.account_id = $2
+    UNION ALL
+    SELECT versions.shown_until FROM messages
+    JOIN message_versions AS versions ON versions.message_id = messages.id
+    WHERE messages.account_id = $2 AND messages.created_at > $3::timestamptz - interval '3 hours'
+) AS sent
+WHERE sent.at > $3::timestamptz
 `
 
 type CountSentMessagesParams struct {
@@ -53,11 +60,38 @@ type CountSentMessagesRow struct {
 	SinceMinute int64
 }
 
-// How many messages this account sent since two moments, in all its chats.
+// How many messages this account sent since two moments, in all its chats. Each edit counts as one
+// more. Only a message of the last 3 hours can be edited, so older ones are not searched for edits.
 func (q *Queries) CountSentMessages(ctx context.Context, arg CountSentMessagesParams) (CountSentMessagesRow, error) {
 	row := q.db.QueryRow(ctx, countSentMessages, arg.MinuteAgo, arg.AccountID, arg.DayAgo)
 	var i CountSentMessagesRow
 	err := row.Scan(&i.SinceDay, &i.SinceMinute)
+	return i, err
+}
+
+const editMessage = `-- name: EditMessage :one
+UPDATE messages SET text = $2, edited = true WHERE id = $1 RETURNING id, chat_id, candidate_id, account_id, text, position, created_at, opened_at, edited
+`
+
+type EditMessageParams struct {
+	ID   pgtype.UUID
+	Text string
+}
+
+func (q *Queries) EditMessage(ctx context.Context, arg EditMessageParams) (Message, error) {
+	row := q.db.QueryRow(ctx, editMessage, arg.ID, arg.Text)
+	var i Message
+	err := row.Scan(
+		&i.ID,
+		&i.ChatID,
+		&i.CandidateID,
+		&i.AccountID,
+		&i.Text,
+		&i.Position,
+		&i.CreatedAt,
+		&i.OpenedAt,
+		&i.Edited,
+	)
 	return i, err
 }
 
@@ -100,8 +134,20 @@ func (q *Queries) GetChatReceipts(ctx context.Context, arg GetChatReceiptsParams
 	return i, err
 }
 
+const getFirstText = `-- name: GetFirstText :one
+SELECT text FROM message_versions WHERE message_id = $1 ORDER BY shown_until LIMIT 1
+`
+
+// The text that an edited message was sent with.
+func (q *Queries) GetFirstText(ctx context.Context, messageID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getFirstText, messageID)
+	var text string
+	err := row.Scan(&text)
+	return text, err
+}
+
 const getMessage = `-- name: GetMessage :one
-SELECT id, chat_id, candidate_id, account_id, text, position, created_at, opened_at FROM messages WHERE id = $1
+SELECT id, chat_id, candidate_id, account_id, text, position, created_at, opened_at, edited FROM messages WHERE id = $1
 `
 
 func (q *Queries) GetMessage(ctx context.Context, id pgtype.UUID) (Message, error) {
@@ -116,6 +162,7 @@ func (q *Queries) GetMessage(ctx context.Context, id pgtype.UUID) (Message, erro
 		&i.Position,
 		&i.CreatedAt,
 		&i.OpenedAt,
+		&i.Edited,
 	)
 	return i, err
 }
@@ -237,6 +284,7 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
             WHERE members.chat_id = sides.chat_id AND members.account_id = $1::uuid), 0)) AS unread,
     newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
     newest.created_at AS message_created_at, newest.position AS message_position, newest.opened_at AS message_opened_at,
+    newest.edited AS message_edited,
     receipts.delivered_position, receipts.shows_read,
     other.account_id AS other_account_id, other.online_status, other.last_seen_at
 FROM chat_sides AS sides
@@ -272,6 +320,7 @@ type ListChatsRow struct {
 	MessageCreatedAt   pgtype.Timestamptz
 	MessagePosition    pgtype.Int8
 	MessageOpenedAt    pgtype.Timestamptz
+	MessageEdited      pgtype.Bool
 	DeliveredPosition  int64
 	ShowsRead          pgtype.Bool
 	OtherAccountID     pgtype.UUID
@@ -310,6 +359,7 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 			&i.MessageCreatedAt,
 			&i.MessagePosition,
 			&i.MessageOpenedAt,
+			&i.MessageEdited,
 			&i.DeliveredPosition,
 			&i.ShowsRead,
 			&i.OtherAccountID,
@@ -373,7 +423,7 @@ func (q *Queries) ListMessageSenders(ctx context.Context, ids []pgtype.UUID) ([]
 }
 
 const listMessages = `-- name: ListMessages :many
-SELECT id, chat_id, candidate_id, account_id, text, position, created_at, opened_at FROM messages
+SELECT id, chat_id, candidate_id, account_id, text, position, created_at, opened_at, edited FROM messages
 WHERE chat_id = $1 AND ($2::bigint IS NULL OR position < $2::bigint)
 ORDER BY position DESC LIMIT $3::bigint
 `
@@ -403,6 +453,7 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]M
 			&i.Position,
 			&i.CreatedAt,
 			&i.OpenedAt,
+			&i.Edited,
 		); err != nil {
 			return nil, err
 		}
@@ -599,7 +650,7 @@ func (q *Queries) SaveLastSeen(ctx context.Context, accountID pgtype.UUID) error
 const saveMessage = `-- name: SaveMessage :one
 INSERT INTO messages (id, chat_id, candidate_id, account_id, text, created_at)
 VALUES ($1, $2, $3, $4, $5, clock_timestamp())
-ON CONFLICT (id) DO NOTHING RETURNING id, chat_id, candidate_id, account_id, text, position, created_at, opened_at
+ON CONFLICT (id) DO NOTHING RETURNING id, chat_id, candidate_id, account_id, text, position, created_at, opened_at, edited
 `
 
 type SaveMessageParams struct {
@@ -630,6 +681,7 @@ func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (Messa
 		&i.Position,
 		&i.CreatedAt,
 		&i.OpenedAt,
+		&i.Edited,
 	)
 	return i, err
 }
@@ -686,4 +738,15 @@ func (q *Queries) SaveRead(ctx context.Context, arg SaveReadParams) (pgtype.UUID
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const saveVersion = `-- name: SaveVersion :exec
+INSERT INTO message_versions (message_id, text, shown_until)
+SELECT id, text, clock_timestamp() FROM messages WHERE id = $1
+`
+
+// Keeps the text that a message has now. EditMessage comes next.
+func (q *Queries) SaveVersion(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, saveVersion, id)
+	return err
 }

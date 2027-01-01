@@ -367,6 +367,13 @@ type Message struct {
 	Position    pgtype.Int8
 	CreatedAt   pgtype.Timestamptz
 	OpenedAt    pgtype.Timestamptz
+	Edited      bool
+}
+
+type MessageVersion struct {
+	MessageID  pgtype.UUID
+	Text       string
+	ShownUntil pgtype.Timestamptz
 }
 
 type Option struct {

@@ -89,6 +89,7 @@ Update this file at the end of every slice.
 - **M6-03:** Typing and online status. Connected people see in the chat when the other candidate is online, was last seen or is typing, and the typing of a representative shows their name. One switch hides all three, at once, and whoever uses it still sees the others. Nobody else ever sees it, and nothing more after the connection ends. Not yet tried on `ejaab-dev`.
 - **M6-05:** Text checks and limits. A message with a link is refused, and the sender is told why. Phone numbers, emails and user names are allowed. Each person can send 30 messages a minute and 1,000 in 24 hours, in all chats together, and a representative has their own limit. Not yet tried on `ejaab-dev`.
 - **M6-11:** Full push notifications. Whoever has the app closed hears about a new message, once for each chat until they open it or 24 hours pass. A representative who may write gets it too, a wali doesn't. Without a phone it is an email. Each user can switch messages, invitations and reminders off. News about verification, the profile, the ID document and representatives always arrives. Not yet tried on `ejaab-dev`.
+- **M6-07:** Edit messages. Whoever sent a message can correct it for 3 hours, or for 15 minutes after the other candidate opened it. While one of the two has read receipts off, it is always 15 minutes after sending. Everyone in the chat sees the new text with "Edited", at once if online. All earlier texts are kept for reports. An edit notifies nobody, and counts as a message for the limits. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -102,7 +103,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 4. M6-03 ✅ Typing and online status
 5. M6-05 ✅ Text checks and limits
 6. M6-11 ✅ Full push notifications
-7. M6-07 Edit messages
+7. M6-07 ✅ Edit messages
 8. M6-08 Archive conversation
 9. M6-09 Wali chat view
 10. M6-10 Chat profile states
@@ -121,7 +122,7 @@ Each slice adds its steps here.
 1. Before M3-06: turn on virtualization and install Docker with `docs/DOCKER_SETUP.md`. Drive `C:` had only 11 GB free on 2027-01-01, so free some space first, and move Docker's disk image to `D:` in its settings.
 2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
 3. Every slice: run `goose up` once, after the last slice.
-4. M6-01 to M6-05 and M6-11: try steps 56 to 61 under "Test with the apps".
+4. M6-01 to M6-05, M6-07 and M6-11: try steps 56 to 62 under "Test with the apps".
 5. Add the decisions of 2027-01-01 at the end of the M6 specs to the decisions log in `ejaab-requirements`.
 
 ## M5: built and merged
@@ -349,6 +350,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 59. M6-03: in `ejaab-mobile`, with the two people of step 56 on two phones: open the app on both: each must see "online". Close it on one phone: the other must show when that person was last seen. Type on one phone: the other must say so within 2 seconds, and stop about 5 seconds after you stop. Let a representative type: the other person must see their first name and relationship. Switch off the online status on one phone: the other must at once show neither online, last seen nor typing, while the first still sees them. End the connection: nobody sees it any more.
 60. M6-05: in `ejaab-mobile`, with the two people of step 56, send "bit.ly/abc": the app must say that links are not allowed, and the other phone must get nothing. Send a phone number, an email address and "3.5 years": all three must arrive. Send more than 30 short messages within a minute: the app must ask you to wait, and a minute later sending must work again.
 61. M6-11: in `ejaab-mobile`, with the two people of step 56 on two phones, close the app on one and send it three messages: that phone must show "You have a new message." once, without a name. Open the chat, close the app, and send another: it must show it again. Open the app, but not the chat, and send one: no notification. Then switch messages off in the notification settings, close the app and send one: nothing may come. Switch it on again and send one: it must come.
+62. M6-07: in `ejaab-mobile`, with the two people of step 56 on two phones, send a message and edit it: the other phone must at once show the new text with "Edited", without a notification. Save the same text again on a new message: no "Edited". Open a message on the other phone and wait 15 minutes: it can't be edited any more, but one that was not opened still can. Switch off read receipts on one phone and send a message: it can be edited only for 15 minutes, opened or not. A representative must not be able to edit the candidate's message.
 
 **Before the API goes live:**
 

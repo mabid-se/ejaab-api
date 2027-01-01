@@ -33,6 +33,9 @@ type member struct {
 	mayOpen     bool     // the same for opening profiles
 }
 
+// canWrite says if this user may write in the chats that are open.
+func (m member) canWrite() bool { return m.maySend && len(m.needed) == 0 }
+
 // readMember reads who this user is in their chats. A candidate reads without verification,
 // because it is their own history. A representative needs the permission, and both must be
 // verified (DEC-049). Otherwise it sends the error and returns false.
@@ -180,6 +183,7 @@ func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member
 		if row.IsOpen {
 			status = "open"
 		}
+		canWrite := row.IsOpen && me.canWrite()
 		if hasCard(row) { // the cards have the same order as these rows
 			card, cards = cards[0], cards[1:]
 		}
@@ -187,8 +191,11 @@ func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member
 			last = messageFor(me, db.Message{
 				ID: row.MessageID, CandidateID: row.MessageCandidateID, AccountID: row.MessageAccountID,
 				Text: row.MessageText.String, CreatedAt: row.MessageCreatedAt,
-				Position: row.MessagePosition, OpenedAt: row.MessageOpenedAt,
-			}, senders, db.ChatReceipt{DeliveredPosition: row.DeliveredPosition, ShowsRead: row.ShowsRead})
+				Position: row.MessagePosition, OpenedAt: row.MessageOpenedAt, Edited: row.MessageEdited.Bool,
+			}, details{
+				wrote: senders, receipts: db.ChatReceipt{DeliveredPosition: row.DeliveredPosition, ShowsRead: row.ShowsRead},
+				canWrite: canWrite, now: live.Now(),
+			})
 		}
 		var presence any // null when hidden or not connected, and nothing says which
 		if row.IsOpen && row.OnlineStatus {
@@ -196,7 +203,7 @@ func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member
 		}
 		chats = append(chats, map[string]any{
 			"id": row.ChatID, "status": status, "name": row.FirstName, "candidate": card,
-			"chatReaders": chatReaders[row.OtherCandidateID], "canSend": row.IsOpen && me.maySend && len(me.needed) == 0,
+			"chatReaders": chatReaders[row.OtherCandidateID], "canSend": canWrite,
 			"presence": presence, "lastMessage": last, "unread": row.Unread,
 		})
 	}

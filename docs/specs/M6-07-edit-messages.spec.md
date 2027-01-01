@@ -1,6 +1,6 @@
 # M6-07: Edit messages
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -62,5 +62,21 @@ Log the cause of a `500`. Never log a text.
 | --- | --- | --- |
 | AC-1 to AC-9 | HTTP and WebSockets with a fake clock, just before and just after each limit | `internal/chat` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-8, AC-9 | Did not compile, because there was no way to edit | pass |
+| AC-2 to AC-4 | A message could be edited at any time | pass |
+| AC-5 | Everyone who could write in the chat could edit it | pass |
+| AC-6, AC-7 | Passed at once, because editing uses the checks of sending | pass |
+| The limits of M6-05 | Edits were not counted | pass |
+
+- `editableUntil` is also `null` when the time is over, the chat has ended, or the sender may not write now.
+- Saving the same text gives `200` also when the time is over or the chat has ended, because nothing changes. So the app can safely try again when it got no answer.
+- When the app sends the first text of an edited message again, it gets the message as it is now.
+- When the other person opens a message, the sender gets the `receipts` event with "read", but no new `editableUntil`. The app must load the messages again, or count 15 minutes itself.
+- A representative who later changes to the other side can't edit what they wrote before.
 
 Decided by the owner on 2027-01-01: Never later than 3 hours after sending. If read receipts are off for one of them, 15 minutes after sending.

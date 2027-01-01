@@ -30,6 +30,7 @@ const (
 
 var (
 	errEnded   = errors.New("the two are not connected")
+	errTooLate = errors.New("the time to edit the message is over")
 	errUsedID  = errors.New("the ID belongs to another message")
 	errTooFast = errors.New("too many messages in a minute")
 	errTooMany = errors.New("too many messages in 24 hours")
@@ -47,26 +48,55 @@ func readSenders(ctx context.Context, queries *db.Queries, messageIDs ...pgtype.
 	return wrote, err
 }
 
+// details is what messageFor needs to know besides the message.
+type details struct {
+	wrote    senders
+	receipts db.ChatReceipt // of the side that sees the message
+	canWrite bool           // the member who sees it may write in this chat now
+	now      time.Time
+}
+
+// readDetails reads the details of messages in the chat with this other person, for
+// the side of this member.
+func (l *Live) readDetails(ctx context.Context, queries *db.Queries, me member, chatID, otherID pgtype.UUID, messageIDs ...pgtype.UUID) (details, error) {
+	about := details{now: l.Now()}
+	isOpen, err := queries.IsConnected(ctx, db.IsConnectedParams{OneID: me.candidateID, OtherID: otherID})
+	if err != nil {
+		return about, err
+	}
+	about.canWrite = isOpen && me.canWrite()
+	if about.wrote, err = readSenders(ctx, queries, messageIDs...); err != nil {
+		return about, err
+	}
+	about.receipts, err = queries.GetChatReceipts(ctx, db.GetChatReceiptsParams{ChatID: chatID, CandidateID: me.candidateID})
+	return about, err
+}
+
 // messageFor returns a message as this member sees it, with the receipts of their side. The
 // other side gets only the first name of a representative: the candidate may hide the surname,
 // and it is often the same.
-func messageFor(me member, one db.Message, wrote senders, receipts db.ChatReceipt) map[string]any {
+func messageFor(me member, one db.Message, about details) map[string]any {
 	mine := one.CandidateID == me.candidateID
 	var receipt any // also null for the messages of the other side
 	if mine {
-		receipt = receiptFor(one, receipts)
+		receipt = receiptFor(one, about.receipts)
 	}
 	var sentBy any // stays null in the JSON for the candidate
-	if sender, found := wrote[one.ID]; found {
+	if sender, found := about.wrote[one.ID]; found {
 		name := sender.FirstName
 		if mine && sender.LastName.Valid {
 			name += " " + sender.LastName.String
 		}
 		sentBy = map[string]string{"name": name, "relationship": sender.Relationship}
 	}
+	var editable any // null when this member can't edit it
+	if until, ok := editableUntil(me, one, about); ok {
+		editable = until.UTC()
+	}
 	return map[string]any{
 		"id": one.ID, "mine": mine, "sentByMe": one.AccountID == me.accountID, "sentBy": sentBy,
 		"text": one.Text, "sentAt": one.CreatedAt.Time.UTC(), "receipt": receipt,
+		"edited": one.Edited, "editableUntil": editable,
 	}
 }
 
@@ -78,7 +108,7 @@ func ListMessages(live *Live) func(w http.ResponseWriter, r *http.Request, accou
 			return
 		}
 		queries := db.New(live.pool)
-		id, _, ok := findChat(w, r, queries, me)
+		id, otherID, ok := findChat(w, r, queries, me)
 		if !ok {
 			return
 		}
@@ -99,19 +129,14 @@ func ListMessages(live *Live) func(w http.ResponseWriter, r *http.Request, accou
 		for _, row := range rows {
 			ids = append(ids, row.ID)
 		}
-		wrote, err := readSenders(r.Context(), queries, ids...)
+		about, err := live.readDetails(r.Context(), queries, me, id, otherID, ids...)
 		if err != nil {
-			httpx.WriteServerError(w, "senders not read", err)
-			return
-		}
-		receipts, err := queries.GetChatReceipts(r.Context(), db.GetChatReceiptsParams{ChatID: id, CandidateID: me.candidateID})
-		if err != nil {
-			httpx.WriteServerError(w, "receipts not read", err)
+			httpx.WriteServerError(w, "details of messages not read", err)
 			return
 		}
 		messages := []map[string]any{} // not nil, so the apps never receive null
 		for _, row := range rows {
-			messages = append(messages, messageFor(me, row, wrote, receipts))
+			messages = append(messages, messageFor(me, row, about))
 		}
 		if len(rows) > 0 {
 			live.loaded(r.Context(), me, []pgtype.UUID{id}, rows[0].Position.Int64) // the newest one
@@ -140,24 +165,64 @@ func findMessage(w http.ResponseWriter, r *http.Request, queries *db.Queries, ch
 	return message, true
 }
 
+// readWriter reads who this user is and the chat in the address, as readMember and findChat do. It
+// also refuses whoever may not write.
+func readWriter(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID) (me member, chatID, otherID pgtype.UUID, ok bool) {
+	me, ok = readMember(w, r, pool, accountID)
+	if !ok {
+		return me, chatID, otherID, false
+	}
+	if !me.maySend {
+		httpx.WriteError(w, http.StatusForbidden, "You do not have permission to do this.")
+		return me, chatID, otherID, false
+	}
+	if len(me.needed) > 0 { // only a candidate: readMember has checked a representative
+		verification.WriteNotVerified(w, me.needed, false)
+		return me, chatID, otherID, false
+	}
+	chatID, otherID, ok = findChat(w, r, db.New(pool), me)
+	return me, chatID, otherID, ok
+}
+
+// checkText returns the text of a message without extra spaces. If it can't be sent, it sends
+// the error and returns false.
+func checkText(w http.ResponseWriter, text string) (string, bool) {
+	text = profiles.CleanText(text)
+	if text == "" || utf8.RuneCountInString(text) > maxCharacters {
+		httpx.WriteFieldError(w, "text", "Please write a message of up to 2,000 characters.")
+		return "", false
+	}
+	if profiles.HasLink(text) {
+		httpx.WriteFieldError(w, "text", "Please remove the link. Links are not allowed in chats.")
+		return "", false
+	}
+	return text, true
+}
+
+// writeSaveError sends the error of a message that was not saved or not edited.
+func writeSaveError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, errUsedID):
+		httpx.WriteFieldError(w, "id", "Please send the message again.")
+	case errors.Is(err, errEnded):
+		httpx.WriteError(w, http.StatusConflict, "This chat has ended.")
+	case errors.Is(err, errTooLate):
+		httpx.WriteError(w, http.StatusConflict, "This message can no longer be edited.")
+	case errors.Is(err, errTooFast):
+		httpx.WriteError(w, http.StatusTooManyRequests, "You are sending messages too fast. Please wait a moment.")
+	case errors.Is(err, errTooMany):
+		httpx.WriteError(w, http.StatusTooManyRequests, "You have sent too many messages today. Please try again later.")
+	default:
+		httpx.WriteServerError(w, "message not saved", err)
+	}
+}
+
 // Send answers POST /api/v1/chats/{id}/messages. The message is saved first, and then sent to
 // the phones that are connected. Whoever has no connected phone is notified. The sender
 // comes from the login, so nobody can write in the name of someone else.
-func Send(live *Live, notifier notify.Service, now func() time.Time) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func Send(live *Live, notifier notify.Service) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		me, ok := readMember(w, r, live.pool, accountID)
-		if !ok {
-			return
-		}
-		if !me.maySend {
-			httpx.WriteError(w, http.StatusForbidden, "You do not have permission to do this.")
-			return
-		}
-		if len(me.needed) > 0 { // only a candidate: readMember has checked a representative
-			verification.WriteNotVerified(w, me.needed, false)
-			return
-		}
-		chatID, otherID, ok := findChat(w, r, db.New(live.pool), me)
+		me, chatID, otherID, ok := readWriter(w, r, live.pool, accountID)
 		if !ok {
 			return
 		}
@@ -165,50 +230,34 @@ func Send(live *Live, notifier notify.Service, now func() time.Time) func(w http
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		text := profiles.CleanText(body.Text)
-		if text == "" || utf8.RuneCountInString(text) > maxCharacters {
-			httpx.WriteFieldError(w, "text", "Please write a message of up to 2,000 characters.")
+		text, ok := checkText(w, body.Text)
+		if !ok {
 			return
 		}
-		if profiles.HasLink(text) {
-			httpx.WriteFieldError(w, "text", "Please remove the link. Links are not allowed in chats.")
+		var id pgtype.UUID
+		if id.Scan(body.ID) != nil { // not written like an ID
+			writeSaveError(w, errUsedID)
 			return
 		}
-		message := db.SaveMessageParams{ChatID: chatID, CandidateID: me.candidateID, AccountID: accountID, Text: text}
-		err := errUsedID
-		var saved db.Message
-		var wrote senders
-		var isNew bool
-		if message.ID.Scan(body.ID) == nil { // otherwise it is not written like an ID
-			saved, wrote, isNew, err = save(r.Context(), live.pool, message, otherID, now())
-		}
-		switch {
-		case errors.Is(err, errUsedID):
-			httpx.WriteFieldError(w, "id", "Please send the message again.")
-		case errors.Is(err, errEnded):
-			httpx.WriteError(w, http.StatusConflict, "This chat has ended.")
-		case errors.Is(err, errTooFast):
-			httpx.WriteError(w, http.StatusTooManyRequests, "You are sending messages too fast. Please wait a moment.")
-		case errors.Is(err, errTooMany):
-			httpx.WriteError(w, http.StatusTooManyRequests, "You have sent too many messages today. Please try again later.")
-		case err != nil:
-			httpx.WriteServerError(w, "message not saved", err)
-		}
+		saved, about, isNew, err := live.save(r.Context(), me, otherID, db.SaveMessageParams{
+			ID: id, ChatID: chatID, CandidateID: me.candidateID, AccountID: accountID, Text: text,
+		})
 		if err != nil {
+			writeSaveError(w, err)
 			return
 		}
 		status := http.StatusOK
 		if isNew {
 			status = http.StatusCreated
-			notifyMissed(r.Context(), notifier, chatID, live.messageSent(r.Context(), saved, wrote))
+			notifyMissed(r.Context(), notifier, chatID, live.messageSent(r.Context(), saved, about))
 		}
 		// After sending it live, because this answer can arrive later than the receipts event.
-		receipts, err := db.New(live.pool).GetChatReceipts(r.Context(), db.GetChatReceiptsParams{ChatID: chatID, CandidateID: me.candidateID})
+		about.receipts, err = db.New(live.pool).GetChatReceipts(r.Context(), db.GetChatReceiptsParams{ChatID: chatID, CandidateID: me.candidateID})
 		if err != nil { // the app tries again, and the message is not saved twice
 			httpx.WriteServerError(w, "receipts not read", err)
 			return
 		}
-		httpx.WriteJSON(w, status, messageFor(me, saved, wrote, receipts))
+		httpx.WriteJSON(w, status, messageFor(me, saved, about))
 	}
 }
 
@@ -234,19 +283,24 @@ func notifyMissed(ctx context.Context, notifier notify.Service, chatID pgtype.UU
 
 // save saves a message once. isNew is false if it was saved before: the app tries again when
 // it got no answer. Whoever ends the connection at the same moment waits, or this waits for them.
-// wrote has the representative, if one wrote it.
-func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams, otherID pgtype.UUID, now time.Time) (saved db.Message, wrote senders, isNew bool, err error) {
-	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+func (l *Live) save(ctx context.Context, me member, otherID pgtype.UUID, message db.SaveMessageParams) (saved db.Message, about details, isNew bool, err error) {
+	err = pgx.BeginFunc(ctx, l.pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 		if err := queries.LockChatToSend(ctx, message.ChatID); err != nil {
 			return err
 		}
 		saved, err = queries.GetMessage(ctx, message.ID)
 		if err == nil {
-			if saved.ChatID != message.ChatID || saved.AccountID != message.AccountID || saved.Text != message.Text {
+			firstText := saved.Text
+			if saved.Edited { // since the app sent it for the first time
+				if firstText, err = queries.GetFirstText(ctx, saved.ID); err != nil {
+					return err
+				}
+			}
+			if saved.ChatID != message.ChatID || saved.AccountID != message.AccountID || firstText != message.Text {
 				return errUsedID
 			}
-			wrote, err = readSenders(ctx, queries, saved.ID)
+			about, err = l.readDetails(ctx, queries, me, saved.ChatID, otherID, saved.ID)
 			return err
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -259,7 +313,7 @@ func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams,
 		if !connected {
 			return errEnded
 		}
-		if err := checkLimits(ctx, queries, message.AccountID, now); err != nil {
+		if err := checkLimits(ctx, queries, message.AccountID, l.Now()); err != nil {
 			return err
 		}
 		saved, err = queries.SaveMessage(ctx, message)
@@ -272,14 +326,14 @@ func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams,
 		isNew = true
 		// Here, because an error now also undoes the message. Otherwise it could be saved without
 		// being sent live.
-		wrote, err = readSenders(ctx, queries, saved.ID)
+		about, err = l.readDetails(ctx, queries, me, saved.ChatID, otherID, saved.ID)
 		return err
 	})
-	return saved, wrote, isNew, err
+	return saved, about, isNew, err
 }
 
-// checkLimits returns an error if this account can't send another message now. Call it in the
-// transaction that saves the message, or two at the same moment could pass the limit together.
+// checkLimits returns an error if this account can't send or edit another message now. Call it in
+// the transaction that saves the message, or two at the same moment could pass the limit together.
 func checkLimits(ctx context.Context, queries *db.Queries, accountID pgtype.UUID, now time.Time) error {
 	if err := queries.LockSender(ctx, accountID); err != nil {
 		return err

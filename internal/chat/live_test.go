@@ -108,12 +108,22 @@ func event(t *testing.T, chatID string, sent message, mine bool) string {
 	return messageEvent(t, chatID, sent)
 }
 
-// messageEvent is the "message" event with exactly this message.
+// messageEvent is the "message" event with this message.
 func messageEvent(t *testing.T, chatID string, one message) string {
 	t.Helper()
-	data, err := json.Marshal(map[string]any{"type": "message", "chatId": chatID, "message": map[string]any{
+	return eventOf(t, "message", chatID, one)
+}
+
+// eventOf is an event of this type with exactly this message. Only the sender learns until when
+// it can be edited.
+func eventOf(t *testing.T, eventType, chatID string, one message) string {
+	t.Helper()
+	if !one.SentByMe {
+		one.EditableUntil = nil
+	}
+	data, err := json.Marshal(map[string]any{"type": eventType, "chatId": chatID, "message": map[string]any{
 		"id": one.ID, "mine": one.Mine, "sentByMe": one.SentByMe, "sentBy": one.SentBy, "text": one.Text, "sentAt": one.SentAt,
-		"receipt": one.Receipt,
+		"receipt": one.Receipt, "edited": one.Edited, "editableUntil": one.EditableUntil,
 	}})
 	if err != nil {
 		t.Fatal(err)
