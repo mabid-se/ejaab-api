@@ -81,6 +81,16 @@ FROM chat_sides AS sides
 JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
 JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
 WHERE sides.chat_id = $1
+UNION ALL
+SELECT accounts.id, sides.candidate_id
+FROM chat_sides AS sides
+JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
+    AND candidates.verification_status = 'verified'
+JOIN representative_links AS links ON links.candidate_id = sides.candidate_id AND links.status = 'active'
+    AND 'read_conversations' = ANY(links.permissions)
+JOIN representatives ON representatives.account_id = links.account_id AND representatives.verification_status = 'verified'
+JOIN accounts ON accounts.id = links.account_id AND accounts.deleted_at IS NULL
+WHERE sides.chat_id = $1
 `
 
 type ListChatAccountsRow struct {
@@ -88,7 +98,8 @@ type ListChatAccountsRow struct {
 	CandidateID pgtype.UUID
 }
 
-// Who gets the live events of this chat now, and on which side each one is.
+// Who gets the live events of this chat now, and on which side each one is: both candidates, and
+// each representative who may read it, when both the representative and the candidate are verified.
 func (q *Queries) ListChatAccounts(ctx context.Context, chatID pgtype.UUID) ([]ListChatAccountsRow, error) {
 	rows, err := q.db.Query(ctx, listChatAccounts, chatID)
 	if err != nil {
@@ -117,7 +128,7 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
         WHERE viewable.viewer_id = sides.candidate_id AND viewable.candidate_id = sides.other_candidate_id) AS is_viewable,
     (SELECT count(*) FROM messages WHERE messages.chat_id = sides.chat_id
         AND messages.candidate_id <> sides.candidate_id) AS unread,
-    newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.text AS message_text,
+    newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
     newest.created_at AS message_created_at
 FROM chat_sides AS sides
 JOIN candidates AS other ON other.id = sides.other_candidate_id
@@ -145,6 +156,7 @@ type ListChatsRow struct {
 	Unread             int64
 	MessageID          pgtype.UUID
 	MessageCandidateID pgtype.UUID
+	MessageAccountID   pgtype.UUID
 	MessageText        pgtype.Text
 	MessageCreatedAt   pgtype.Timestamptz
 }
@@ -174,8 +186,55 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 			&i.Unread,
 			&i.MessageID,
 			&i.MessageCandidateID,
+			&i.MessageAccountID,
 			&i.MessageText,
 			&i.MessageCreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMessageSenders = `-- name: ListMessageSenders :many
+SELECT messages.id, representatives.first_name, representatives.last_name,
+    coalesce((SELECT links.relationship FROM representative_links AS links
+        WHERE links.candidate_id = messages.candidate_id AND links.account_id = messages.account_id
+            AND links.created_at <= messages.created_at
+        ORDER BY links.created_at DESC LIMIT 1), '')::text AS relationship
+FROM messages
+JOIN representatives ON representatives.account_id = messages.account_id
+WHERE messages.id = ANY($1::uuid[])
+`
+
+type ListMessageSendersRow struct {
+	ID           pgtype.UUID
+	FirstName    string
+	LastName     pgtype.Text
+	Relationship string
+}
+
+// The representative who wrote each of these messages. One that the candidate wrote has no row.
+// The relationship is the one from when it was sent, also after the access ended, as in
+// ListSentInvitations.
+func (q *Queries) ListMessageSenders(ctx context.Context, ids []pgtype.UUID) ([]ListMessageSendersRow, error) {
+	rows, err := q.db.Query(ctx, listMessageSenders, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMessageSendersRow
+	for rows.Next() {
+		var i ListMessageSendersRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.FirstName,
+			&i.LastName,
+			&i.Relationship,
 		); err != nil {
 			return nil, err
 		}

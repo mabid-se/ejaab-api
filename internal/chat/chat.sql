@@ -34,7 +34,7 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
         WHERE viewable.viewer_id = sides.candidate_id AND viewable.candidate_id = sides.other_candidate_id) AS is_viewable,
     (SELECT count(*) FROM messages WHERE messages.chat_id = sides.chat_id
         AND messages.candidate_id <> sides.candidate_id) AS unread,
-    newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.text AS message_text,
+    newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
     newest.created_at AS message_created_at
 FROM chat_sides AS sides
 JOIN candidates AS other ON other.id = sides.other_candidate_id
@@ -57,6 +57,19 @@ SELECT * FROM messages
 WHERE chat_id = @chat_id AND (sqlc.narg(before)::bigint IS NULL OR position < sqlc.narg(before)::bigint)
 ORDER BY position DESC LIMIT @page_size::bigint;
 
+-- name: ListMessageSenders :many
+-- The representative who wrote each of these messages. One that the candidate wrote has no row.
+-- The relationship is the one from when it was sent, also after the access ended, as in
+-- ListSentInvitations.
+SELECT messages.id, representatives.first_name, representatives.last_name,
+    coalesce((SELECT links.relationship FROM representative_links AS links
+        WHERE links.candidate_id = messages.candidate_id AND links.account_id = messages.account_id
+            AND links.created_at <= messages.created_at
+        ORDER BY links.created_at DESC LIMIT 1), '')::text AS relationship
+FROM messages
+JOIN representatives ON representatives.account_id = messages.account_id
+WHERE messages.id = ANY(@ids::uuid[]);
+
 -- name: SaveMessage :one
 -- Returns no row when another message has this ID already. clock_timestamp is the time now:
 -- now() is when the transaction started, which can be before the message that it waited for.
@@ -65,9 +78,20 @@ VALUES ($1, $2, $3, $4, $5, clock_timestamp())
 ON CONFLICT (id) DO NOTHING RETURNING *;
 
 -- name: ListChatAccounts :many
--- Who gets the live events of this chat now, and on which side each one is.
+-- Who gets the live events of this chat now, and on which side each one is: both candidates, and
+-- each representative who may read it, when both the representative and the candidate are verified.
 SELECT candidates.account_id::uuid AS account_id, sides.candidate_id
 FROM chat_sides AS sides
 JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
 JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
+WHERE sides.chat_id = $1
+UNION ALL
+SELECT accounts.id, sides.candidate_id
+FROM chat_sides AS sides
+JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
+    AND candidates.verification_status = 'verified'
+JOIN representative_links AS links ON links.candidate_id = sides.candidate_id AND links.status = 'active'
+    AND 'read_conversations' = ANY(links.permissions)
+JOIN representatives ON representatives.account_id = links.account_id AND representatives.verification_status = 'verified'
+JOIN accounts ON accounts.id = links.account_id AND accounts.deleted_at IS NULL
 WHERE sides.chat_id = $1;

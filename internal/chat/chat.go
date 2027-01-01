@@ -1,11 +1,12 @@
-// Package chat is the chat between two connected candidates. Never log a message, or who
-// talks to whom.
+// Package chat is the chat between two connected candidates, in which their representatives
+// can take part under their own name. Never log a message, or who talks to whom.
 package chat
 
 import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -17,34 +18,54 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/matching"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/storage"
+	"github.com/mabid-se/ejaab-api/internal/verification"
 )
 
 const pageSize = 20
 
-// member is the candidate who uses a chat.
+// member is a user of a chat: the candidate, or a representative who may read the chats.
 type member struct {
-	candidateID pgtype.UUID
+	candidateID pgtype.UUID // whose side they are on
+	accountID   pgtype.UUID
 	needed      []string // who must still verify, as in accounts.VerificationNeeded
+	maySend     bool     // has the permission for it. The candidate always has
+	mayOpen     bool     // the same for opening profiles
 }
 
-// readMember reads the candidate of this user. Reading a chat works without verification,
-// because it is their own history. Otherwise it sends the error and returns false.
+// readMember reads who this user is in their chats. A candidate reads without verification,
+// because it is their own history. A representative needs the permission, and both must be
+// verified (DEC-049). Otherwise it sends the error and returns false.
 func readMember(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, accountID pgtype.UUID) (member, bool) {
-	candidate, err := profiles.ReadCandidate(r.Context(), pool, accountID, profiles.OnlyCandidate)
-	if errors.Is(err, profiles.ErrOnlyCandidate) { // representatives come with M6-04
-		httpx.WriteError(w, http.StatusForbidden, "You do not have permission to do this.")
+	candidate, err := profiles.ReadCandidate(r.Context(), pool, accountID, profiles.ReadConversations)
+	if err != nil {
+		profiles.WriteChangeError(w, r, pool, accountID, err)
 		return member{}, false
+	}
+	queries := db.New(pool)
+	needed, isRepresentative, err := accounts.VerificationNeeded(r.Context(), queries, accountID)
+	if err != nil {
+		httpx.WriteServerError(w, "verification not read", err)
+		return member{}, false
+	}
+	me := member{candidateID: candidate.ID, accountID: accountID, needed: needed, maySend: true, mayOpen: true}
+	if !isRepresentative {
+		return me, true
+	}
+	if len(needed) > 0 {
+		verification.WriteNotVerified(w, needed, true)
+		return member{}, false
+	}
+	permissions, err := queries.GetPermissions(r.Context(), db.GetPermissionsParams{CandidateID: candidate.ID, AccountID: accountID})
+	if errors.Is(err, pgx.ErrNoRows) { // removed at this moment
+		err = profiles.ErrNoProfile
 	}
 	if err != nil {
 		profiles.WriteChangeError(w, r, pool, accountID, err)
 		return member{}, false
 	}
-	needed, _, err := accounts.VerificationNeeded(r.Context(), db.New(pool), accountID)
-	if err != nil {
-		httpx.WriteServerError(w, "verification not read", err)
-		return member{}, false
-	}
-	return member{candidate.ID, needed}, true
+	me.maySend = slices.Contains(permissions, profiles.SendMessages)
+	me.mayOpen = slices.Contains(permissions, profiles.Browse)
+	return me, true
 }
 
 // List answers GET /api/v1/chats.
@@ -117,21 +138,34 @@ func findChat(w http.ResponseWriter, r *http.Request, queries *db.Queries, me me
 }
 
 // readChats returns chats as this member sees them. There is no card when they can't open the
-// profile now: then only the first name stays, and nothing says why.
+// profile now: then only the first name stays, and nothing says why. chatReaders is about the
+// other side, without names.
 func readChats(ctx context.Context, queries *db.Queries, bucket storage.Bucket, me member, which db.ListChatsParams) ([]map[string]any, error) {
 	which.CandidateID = me.candidateID
 	rows, err := queries.ListChats(ctx, which)
 	if err != nil {
 		return nil, err
 	}
-	hasCard := func(row db.ListChatsRow) bool { return row.IsViewable && len(me.needed) == 0 }
-	var ids []pgtype.UUID
+	hasCard := func(row db.ListChatsRow) bool { return row.IsViewable && me.mayOpen && len(me.needed) == 0 }
+	var ids, others, messageIDs []pgtype.UUID
 	for _, row := range rows {
+		others = append(others, row.OtherCandidateID)
+		if row.MessageID.Valid {
+			messageIDs = append(messageIDs, row.MessageID)
+		}
 		if hasCard(row) {
 			ids = append(ids, row.OtherCandidateID)
 		}
 	}
 	cards, err := matching.ReadCards(ctx, queries, bucket, me.candidateID, ids)
+	if err != nil {
+		return nil, err
+	}
+	chatReaders, err := matching.ReadChatReaders(ctx, queries, others)
+	if err != nil {
+		return nil, err
+	}
+	senders, err := readSenders(ctx, queries, messageIDs...)
 	if err != nil {
 		return nil, err
 	}
@@ -145,12 +179,14 @@ func readChats(ctx context.Context, queries *db.Queries, bucket storage.Bucket, 
 			card, cards = cards[0], cards[1:]
 		}
 		if row.MessageID.Valid {
-			last = messageFor(me.candidateID, db.Message{
-				ID: row.MessageID, CandidateID: row.MessageCandidateID, Text: row.MessageText.String, CreatedAt: row.MessageCreatedAt,
-			})
+			last = messageFor(me.candidateID, me.accountID, db.Message{
+				ID: row.MessageID, CandidateID: row.MessageCandidateID, AccountID: row.MessageAccountID,
+				Text: row.MessageText.String, CreatedAt: row.MessageCreatedAt,
+			}, senders)
 		}
 		chats = append(chats, map[string]any{
 			"id": row.ChatID, "status": status, "name": row.FirstName, "candidate": card,
+			"chatReaders": chatReaders[row.OtherCandidateID], "canSend": row.IsOpen && me.maySend && len(me.needed) == 0,
 			"lastMessage": last, "unread": row.Unread,
 		})
 	}

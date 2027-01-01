@@ -12,10 +12,9 @@ import (
 )
 
 // Permissions are what a representative may do, in the order in which the apps get
-// them. The database and openapi.yaml have the same list. The ones after SendInvitations
-// are checked in M6.
+// them. The database and openapi.yaml have the same list.
 var Permissions = []string{
-	EditProfile, UploadPhotos, Browse, Shortlist, SendInvitations, "send_messages", "read_conversations",
+	EditProfile, UploadPhotos, Browse, Shortlist, SendInvitations, SendMessages, ReadConversations,
 }
 
 const (
@@ -24,6 +23,9 @@ const (
 	Browse          = "browse"           // search, open profiles and read the lists of people
 	Shortlist       = "shortlist"        // also mark people as "Not interested"
 	SendInvitations = "send_invitations" // also read the lists of invitations
+	SendMessages    = "send_messages"    // nobody has it without ReadConversations
+	// ReadConversations is the only permission of a wali.
+	ReadConversations = "read_conversations"
 
 	// OnlyCandidate is for what no representative may ever do. It is not in
 	// Permissions, so nobody can get it.

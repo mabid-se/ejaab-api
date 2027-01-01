@@ -16,6 +16,7 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mabid-se/ejaab-api/internal/accounts"
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/chat"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
@@ -78,6 +79,8 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("GET /api/v1/connections", login.ForUser(invitations.ListConnections(pool, photos)))
 	mux.HandleFunc("POST /api/v1/connections/{id}/end", login.ForUser(invitations.EndConnection(pool, live)))
 	mux.HandleFunc("PUT /api/v1/candidates/{id}/block", login.ForUser(invitations.Exclude(pool, live, invitations.Blocked)))
+	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(accounts.ChangeRepresentative(notifier)))
+	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(accounts.RemoveRepresentative(notifier)))
 	return &app{handler: httpx.Wrap(mux), pool: pool, live: live}
 }
 
@@ -183,10 +186,18 @@ func (a *app) end(t *testing.T, token string, which connection) {
 }
 
 type message struct {
-	ID     string
-	Mine   bool
-	Text   string
-	SentAt time.Time
+	ID       string
+	Mine     bool
+	SentByMe bool
+	SentBy   *sender
+	Text     string
+	SentAt   time.Time
+}
+
+// sender is the label of a message that a representative wrote.
+type sender struct {
+	Name         string `json:"name"`
+	Relationship string `json:"relationship"`
 }
 
 // messageID returns the ID that an app could make for its message with this number.
@@ -226,6 +237,8 @@ func (a *app) expectMessages(t *testing.T, token, chatID string, want ...string)
 type chatAnswer struct {
 	ID, Status, Name string
 	Candidate        *struct{ FirstName string }
+	ChatReaders      []string
+	CanSend          bool
 	LastMessage      *message
 	Unread           int
 }
@@ -495,12 +508,7 @@ func TestOnlyTheTwoCandidatesUseTheirChat(t *testing.T) {
 	ali, hafsa, bilal := a.candidate(t, "Ali", "male"), a.candidate(t, "Hafsa", "female"), a.candidate(t, "Bilal", "male")
 	id := a.connect(t, ali, hafsa, "Hafsa").ChatID
 	a.writeWell(t, ali, id, 1, "Salam")
-	farhan := a.signUp(t, "Farhan", "representative")
-	a.exec(t, `INSERT INTO representatives (account_id, first_name, last_name, verification_status)
-		SELECT id, 'Farhan', 'Ahmed', 'verified' FROM accounts WHERE email = 'farhan@example.com'`)
-	a.exec(t, `INSERT INTO representative_links (candidate_id, account_id, relationship, role, permissions)
-		SELECT candidates.id, accounts.id, 'brother', 'full_manager', '{send_invitations}' FROM candidates, accounts
-		WHERE candidates.first_name = 'Ali' AND accounts.email = 'farhan@example.com'`)
+	farhan := a.represent(t, "Farhan", "Ali", "full_manager", "send_invitations")
 	newcomer := a.signUp(t, "New", "candidate")
 
 	a.expectChats(t, bilal)

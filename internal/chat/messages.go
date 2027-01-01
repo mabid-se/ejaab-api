@@ -26,10 +26,34 @@ var (
 	errUsedID = errors.New("the ID belongs to another message")
 )
 
-// messageFor returns a message as one of the two candidates sees it.
-func messageFor(candidateID pgtype.UUID, one db.Message) map[string]any {
+// senders has the representative who wrote each message. One of the candidate is not in it.
+type senders map[pgtype.UUID]db.ListMessageSendersRow
+
+func readSenders(ctx context.Context, queries *db.Queries, messageIDs ...pgtype.UUID) (senders, error) {
+	rows, err := queries.ListMessageSenders(ctx, messageIDs)
+	wrote := senders{}
+	for _, row := range rows {
+		wrote[row.ID] = row
+	}
+	return wrote, err
+}
+
+// messageFor returns a message as this account on the side of this candidate sees it. The
+// other side gets only the first name of a representative: the candidate may hide the surname,
+// and it is often the same.
+func messageFor(candidateID, accountID pgtype.UUID, one db.Message, wrote senders) map[string]any {
+	mine := one.CandidateID == candidateID
+	var sentBy any // stays null in the JSON for the candidate
+	if sender, found := wrote[one.ID]; found {
+		name := sender.FirstName
+		if mine && sender.LastName.Valid {
+			name += " " + sender.LastName.String
+		}
+		sentBy = map[string]string{"name": name, "relationship": sender.Relationship}
+	}
 	return map[string]any{
-		"id": one.ID, "mine": one.CandidateID == candidateID, "text": one.Text, "sentAt": one.CreatedAt.Time.UTC(),
+		"id": one.ID, "mine": mine, "sentByMe": one.AccountID == accountID, "sentBy": sentBy,
+		"text": one.Text, "sentAt": one.CreatedAt.Time.UTC(),
 	}
 }
 
@@ -68,23 +92,37 @@ func ListMessages(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			httpx.WriteServerError(w, "messages not read", err)
 			return
 		}
+		var ids []pgtype.UUID
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		wrote, err := readSenders(r.Context(), queries, ids...)
+		if err != nil {
+			httpx.WriteServerError(w, "senders not read", err)
+			return
+		}
 		messages := []map[string]any{} // not nil, so the apps never receive null
 		for _, row := range rows {
-			messages = append(messages, messageFor(me.candidateID, row))
+			messages = append(messages, messageFor(me.candidateID, me.accountID, row, wrote))
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": messages})
 	}
 }
 
 // Send answers POST /api/v1/chats/{id}/messages. The message is saved first, and then sent to
-// the phones that are connected.
+// the phones that are connected. The sender comes from the login, so nobody can write in the
+// name of someone else.
 func Send(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		me, ok := readMember(w, r, live.pool, accountID)
 		if !ok {
 			return
 		}
-		if len(me.needed) > 0 {
+		if !me.maySend {
+			httpx.WriteError(w, http.StatusForbidden, "You do not have permission to do this.")
+			return
+		}
+		if len(me.needed) > 0 { // only a candidate: readMember has checked a representative
 			verification.WriteNotVerified(w, me.needed, false)
 			return
 		}
@@ -104,9 +142,10 @@ func Send(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgt
 		message := db.SaveMessageParams{ChatID: chatID, CandidateID: me.candidateID, AccountID: accountID, Text: text}
 		err := errUsedID
 		var saved db.Message
+		var wrote senders
 		var isNew bool
 		if message.ID.Scan(body.ID) == nil { // otherwise it is not written like an ID
-			saved, isNew, err = save(r.Context(), live.pool, message, otherID)
+			saved, wrote, isNew, err = save(r.Context(), live.pool, message, otherID)
 		}
 		switch {
 		case errors.Is(err, errUsedID):
@@ -116,17 +155,18 @@ func Send(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgt
 		case err != nil:
 			httpx.WriteServerError(w, "message not saved", err)
 		case !isNew:
-			httpx.WriteJSON(w, http.StatusOK, messageFor(me.candidateID, saved))
+			httpx.WriteJSON(w, http.StatusOK, messageFor(me.candidateID, accountID, saved, wrote))
 		default:
-			live.messageSent(r.Context(), saved)
-			httpx.WriteJSON(w, http.StatusCreated, messageFor(me.candidateID, saved))
+			live.messageSent(r.Context(), saved, wrote)
+			httpx.WriteJSON(w, http.StatusCreated, messageFor(me.candidateID, accountID, saved, wrote))
 		}
 	}
 }
 
 // save saves a message once. isNew is false if it was saved before: the app tries again when
 // it got no answer. Whoever ends the connection at the same moment waits, or this waits for them.
-func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams, otherID pgtype.UUID) (saved db.Message, isNew bool, err error) {
+// wrote has the representative, if one wrote it.
+func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams, otherID pgtype.UUID) (saved db.Message, wrote senders, isNew bool, err error) {
 	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
 		if err := queries.LockChatToSend(ctx, message.ChatID); err != nil {
@@ -137,7 +177,8 @@ func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams,
 			if saved.ChatID != message.ChatID || saved.AccountID != message.AccountID || saved.Text != message.Text {
 				return errUsedID
 			}
-			return nil
+			wrote, err = readSenders(ctx, queries, saved.ID)
+			return err
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return err
@@ -153,8 +194,14 @@ func save(ctx context.Context, pool *pgxpool.Pool, message db.SaveMessageParams,
 		if errors.Is(err, pgx.ErrNoRows) { // used in another chat at this moment
 			return errUsedID
 		}
-		isNew = err == nil
+		if err != nil {
+			return err
+		}
+		isNew = true
+		// Here, because an error now also undoes the message. Otherwise it could be saved without
+		// being sent live.
+		wrote, err = readSenders(ctx, queries, saved.ID)
 		return err
 	})
-	return saved, isNew, err
+	return saved, wrote, isNew, err
 }

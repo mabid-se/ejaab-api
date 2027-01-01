@@ -87,11 +87,19 @@ func (p *phone) expectClosed(t *testing.T, within time.Duration) error {
 	}
 }
 
-// event is a "message" event with this answer of the API, as the other side gets it.
+// event is a "message" event with this answer of the API, which a candidate got for an own
+// message. mine is true for the candidate's other phones, and false for the other side.
 func event(t *testing.T, chatID string, sent message, mine bool) string {
 	t.Helper()
+	sent.Mine, sent.SentByMe = mine, mine
+	return messageEvent(t, chatID, sent)
+}
+
+// messageEvent is the "message" event with exactly this message.
+func messageEvent(t *testing.T, chatID string, one message) string {
+	t.Helper()
 	data, err := json.Marshal(map[string]any{"type": "message", "chatId": chatID, "message": map[string]any{
-		"id": sent.ID, "mine": mine, "text": sent.Text, "sentAt": sent.SentAt,
+		"id": one.ID, "mine": one.Mine, "sentByMe": one.SentByMe, "sentBy": one.SentBy, "text": one.Text, "sentAt": one.SentAt,
 	}})
 	if err != nil {
 		t.Fatal(err)

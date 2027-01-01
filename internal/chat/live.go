@@ -161,9 +161,9 @@ func (l *Live) send(accountID pgtype.UUID, event []byte) {
 }
 
 // messageSent sends a new message to everyone in its chat, also to the other phones of the sender.
-func (l *Live) messageSent(ctx context.Context, message db.Message) {
-	l.tell(ctx, message.ChatID, func(candidateID pgtype.UUID) map[string]any {
-		return map[string]any{"type": "message", "message": messageFor(candidateID, message)}
+func (l *Live) messageSent(ctx context.Context, message db.Message, wrote senders) {
+	l.tell(ctx, message.ChatID, func(candidateID, accountID pgtype.UUID) map[string]any {
+		return map[string]any{"type": "message", "message": messageFor(candidateID, accountID, message, wrote)}
 	})
 }
 
@@ -174,12 +174,13 @@ func (l *Live) ChatChanged(ctx context.Context, oneID, otherID pgtype.UUID) {
 		slog.Error("live event not sent", "error", err)
 		return
 	}
-	l.tell(ctx, chatID, func(pgtype.UUID) map[string]any { return map[string]any{"type": "chat_changed"} })
+	l.tell(ctx, chatID, func(_, _ pgtype.UUID) map[string]any { return map[string]any{"type": "chat_changed"} })
 }
 
-// tell sends an event to everyone who may read this chat now. eventFor makes it for one of the
-// two sides. An error is only logged: what happened is saved, and the apps load it later.
-func (l *Live) tell(ctx context.Context, chatID pgtype.UUID, eventFor func(candidateID pgtype.UUID) map[string]any) {
+// tell sends an event to everyone who may read this chat now. eventFor makes it for one
+// account, which is on the side of this candidate. An error is only logged: what happened
+// is saved, and the apps load it later.
+func (l *Live) tell(ctx context.Context, chatID pgtype.UUID, eventFor func(candidateID, accountID pgtype.UUID) map[string]any) {
 	// Without the cancel, the others also get it when the sender's own request breaks off now.
 	readers, err := db.New(l.pool).ListChatAccounts(context.WithoutCancel(ctx), chatID)
 	if err != nil {
@@ -187,7 +188,7 @@ func (l *Live) tell(ctx context.Context, chatID pgtype.UUID, eventFor func(candi
 		return
 	}
 	for _, reader := range readers {
-		event := eventFor(reader.CandidateID)
+		event := eventFor(reader.CandidateID, reader.AccountID)
 		event["chatId"] = chatID
 		data, err := json.Marshal(event)
 		if err != nil {

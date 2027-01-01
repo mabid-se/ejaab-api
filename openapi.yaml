@@ -7602,7 +7602,9 @@ components:
           type: string
           example: Hafsa
         candidate:
-          description: Null when this user can't open the profile now
+          description: >-
+            Null when this user can't open the profile now. A representative needs the permission
+            browse for it
           nullable: true
           allOf:
             - $ref: "#/components/schemas/Card"

@@ -1,6 +1,6 @@
 # M6-04: Sender labels
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -60,5 +60,15 @@ As in M6-01.
 | --- | --- | --- |
 | AC-1 to AC-9 | HTTP and WebSockets, a table of roles and permissions | `internal/chat` |
 | Real use | Owner, with a representative's login, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-5, AC-7, AC-8 | `403`, a representative could not open a chat | pass |
+| AC-6 | `403` for everyone, also for who may read | pass |
+| AC-9 | `chatReaders` was missing | pass |
+
+A representative who may read the chats but not browse gets `candidate: null`, because they can't open the profile either.
 
 Decided by the owner on 2027-01-01: Someone who gets access can read all earlier messages. The other side sees in the chat that someone reads along, but gets no notification.
