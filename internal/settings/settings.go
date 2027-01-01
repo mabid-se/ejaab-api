@@ -23,6 +23,9 @@ var oneToNinety = regexp.MustCompile(`^([1-9]|[1-8][0-9]|90)$`)
 // oneToHundred matches a whole number from 1 to 100.
 var oneToHundred = regexp.MustCompile(`^([1-9][0-9]?|100)$`)
 
+// oneToYear matches a whole number from 1 to 365.
+var oneToYear = regexp.MustCompile(`^([1-9][0-9]?|[12][0-9]{2}|3[0-5][0-9]|36[0-5])$`)
+
 // zeroToHundred matches a whole number from 0 to 100.
 var zeroToHundred = regexp.MustCompile(`^(0|[1-9][0-9]?|100)$`)
 
@@ -41,6 +44,9 @@ func Problem(key, value string) string {
 	}
 	if key == "daily_invitations" && !oneToHundred.MatchString(value) {
 		return "Please enter a whole number from 1 to 100."
+	}
+	if key == "invitation_expiry_days" && !oneToYear.MatchString(value) {
+		return "Please enter a whole number from 1 to 365."
 	}
 	if key == "min_match_score" && !zeroToHundred.MatchString(value) {
 		return "Please enter a whole number from 0 to 100."
@@ -119,6 +125,12 @@ func InvitationReminderDays(ctx context.Context, database db.DBTX) (int, error) 
 // was sent, they are reminded for the last time (DEC-066).
 func InvitationSecondReminderDays(ctx context.Context, database db.DBTX) (int, error) {
 	return readNumber(ctx, database, "invitation_second_reminder_days", oneToNinety)
+}
+
+// InvitationExpiryDays returns after how many days without an answer an invitation expires
+// (DEC-056).
+func InvitationExpiryDays(ctx context.Context, database db.DBTX) (int, error) {
+	return readNumber(ctx, database, "invitation_expiry_days", oneToYear)
 }
 
 // readNumber reads a setting that holds a whole number. allowed says which ones.

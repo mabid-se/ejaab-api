@@ -33,7 +33,7 @@
 **4. Timed**
 
 - M5-06 ✅ Invitation reminders: Reminder jobs at 7 and 30 days. [F5.3: DEC-056, DEC-066]
-- M5-07 Expiry and re-invite: Expiry at 90 days; one re-invite; second expiry hides profile. [F5.3: DEC-056, DEC-066]
+- M5-07 ✅ Expiry and re-invite: Expiry at 90 days; one re-invite; second expiry hides profile. [F5.3: DEC-056, DEC-066]
 
 ## Main rules
 

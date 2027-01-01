@@ -43,8 +43,9 @@ INSERT INTO invitation_events (invitation_id, old_status, new_status, account_id
 SELECT closed.id, 'pending', 'closed', @account_id::uuid FROM closed;
 
 -- name: SaveRelationshipEvent :exec
--- Saves a rejection, a block or a hide. From now on, the other person can't find who did it:
--- the view exclusions reads this. What counts already stays as it is.
+-- Saves a rejection, a block, a hide, or that two invitations expired. From now on, the
+-- other person can't find this candidate: the view exclusions reads this. What counts already
+-- stays as it is.
 INSERT INTO relationship_events (candidate_id, other_candidate_id, kind, account_id) VALUES ($1, $2, $3, $4)
 ON CONFLICT (candidate_id, other_candidate_id, kind) WHERE undone_at IS NULL DO NOTHING;
 
@@ -143,16 +144,16 @@ JOIN viewable_candidates AS viewable
 WHERE connected.candidate_id = $1;
 
 -- name: ListSentInvitations :many
--- One page of the pending invitations of this sender, the newest first, or only the one with
--- this ID. A rejected one stays in the list while that rejection counts, and is then never
--- available, so it looks like a pending one to somebody who hid their profile. One that the
--- other side closed stays too, also when they look for someone again. The name and
+-- One page of the pending and expired invitations of this sender, the newest first, or only
+-- the one with this ID. A rejected one stays in the list while that rejection counts, and is
+-- then never available, so it looks like a pending one to somebody who hid their profile. One
+-- that the other side closed stays too, also when they look for someone again. The name and
 -- relationship are empty when the candidate sent it. concat_ws leaves out an empty surname.
 -- The relationship is the one from when it was sent.
 SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitations.note,
     (CASE WHEN invitations.status = 'closed' THEN 'closed'
         WHEN EXISTS (SELECT 1 FROM viewable_candidates AS viewable
-            WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) THEN 'pending'
+            WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) THEN invitations.status
         ELSE 'unavailable' END)::text AS shown_status,
     concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative,
     coalesce((SELECT links.relationship FROM representative_links AS links
@@ -162,7 +163,7 @@ SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitat
 FROM invitations
 LEFT JOIN representatives ON representatives.account_id = invitations.account_id
 WHERE invitations.sender_id = @sender_id::uuid
-    AND (invitations.status = 'pending' OR (invitations.status = 'rejected' AND EXISTS (
+    AND (invitations.status IN ('pending', 'expired') OR (invitations.status = 'rejected' AND EXISTS (
         SELECT 1 FROM relationship_events AS events
         WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
             AND events.kind = 'rejected' AND events.undone_at IS NULL
@@ -177,7 +178,7 @@ LIMIT @page_size::bigint OFFSET @skip::bigint;
 -- The same invitations as in ListSentInvitations.
 SELECT count(*) FROM invitations
 WHERE invitations.sender_id = $1
-    AND (invitations.status = 'pending' OR (invitations.status = 'rejected' AND EXISTS (
+    AND (invitations.status IN ('pending', 'expired') OR (invitations.status = 'rejected' AND EXISTS (
         SELECT 1 FROM relationship_events AS events
         WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
             AND events.kind = 'rejected' AND events.undone_at IS NULL
@@ -269,3 +270,20 @@ ORDER BY min(invitations.created_at);
 UPDATE invitations SET reminded_at = coalesce(reminded_at, @now),
     second_reminded_at = CASE WHEN created_at <= @second_before THEN @now::timestamptz END
 WHERE id = ANY(@ids::uuid[]) AND status = 'pending';
+
+-- name: ListInvitationsToExpire :many
+-- The pending invitations that were sent at this moment or before, the oldest first.
+SELECT id, sender_id, recipient_id FROM invitations
+WHERE status = 'pending' AND created_at <= @sent_before
+ORDER BY created_at, id;
+
+-- name: CountExpiredInvitations :one
+-- How many invitations from this sender to this recipient expired since the recipient last
+-- invited the sender, or accepted an invitation from them. Only one can be pending between
+-- two people, so the time of sending also tells which one ended first.
+SELECT count(*) FROM invitations AS expired
+WHERE expired.sender_id = @sender_id AND expired.recipient_id = @recipient_id AND expired.status = 'expired'
+    AND NOT EXISTS (SELECT 1 FROM invitations AS later
+        WHERE later.created_at > expired.created_at
+            AND ((later.sender_id = expired.recipient_id AND later.recipient_id = expired.sender_id)
+                OR (later.sender_id = expired.sender_id AND later.recipient_id = expired.recipient_id AND later.status = 'accepted')));

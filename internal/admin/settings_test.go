@@ -55,12 +55,13 @@ func TestAnAdminSeesEachSettingWithItsLastChange(t *testing.T) {
 			`{"key":"daily_invitations","value":"30","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"daily_recommendations","value":"10","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"document_reminder_days","value":"30","updatedAt":"2026-12-01T09:30:00Z"},`+
+			`{"key":"invitation_expiry_days","value":"90","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"invitation_reminder_days","value":"7","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"invitation_second_reminder_days","value":"30","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_mandatory_preferences","value":"5","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"max_photos","value":"16","updatedAt":"2026-12-01T09:30:00Z"},`+
 			`{"key":"min_match_score","value":"40","updatedAt":"2026-12-01T09:30:00Z"},`+
-			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":10,"total":10}}`)
+			`{"key":"open_markets","value":"PK","updatedAt":"2026-12-01T09:30:00Z"}],"meta":{"page":1,"pageSize":11,"total":11}}`)
 }
 
 func TestACountryThatAnAdminOpensCanBeChosenAtOnce(t *testing.T) {
@@ -178,6 +179,12 @@ func TestAnAdminChangesTheDaysBeforeAnInvitationReminder(t *testing.T) {
 func TestAnAdminChangesTheDaysBeforeTheSecondInvitationReminder(t *testing.T) {
 	t.Parallel()
 	expectAWholeNumber(t, "invitation_second_reminder_days", "30", 1, 90)
+}
+
+// M5-07, AC-7
+func TestAnAdminChangesTheDaysBeforeAnInvitationExpires(t *testing.T) {
+	t.Parallel()
+	expectAWholeNumber(t, "invitation_expiry_days", "90", 1, 365)
 }
 
 // expectAWholeNumber checks a setting that holds a number from lowest to highest: what it is

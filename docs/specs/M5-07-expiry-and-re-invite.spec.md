@@ -1,6 +1,6 @@
 # M5-07: Expiry and second invitation
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -57,5 +57,18 @@ Log how many invitations expired. Never log whose.
 | AC-1 to AC-6, AC-8 | The job with the local database and a set date; AC-5 runs both together | `internal/invitations` |
 | AC-7 | HTTP | `internal/admin` |
 | Real use | Owner sets 1 day and waits a day | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-8 (the job and the lists) | failed, because the job did nothing yet | pass |
+| AC-7 (the setting) | `404`, no such setting | pass |
+
+Built like this, where the spec left it open:
+
+- Expired invitations stay in the sent list, also after he invites her again. So she can be in it twice.
+- An invitation also expires, and counts for AC-2, when one of the two was hidden or not available while it waited.
+- If the job can't finish, it is tried again after 5 minutes and continues with what is left.
 
 Decided by the owner on 2026-12-31: Two expired invitations hide the person. Withdrawn ones don't count for that.

@@ -85,7 +85,7 @@ func readSent(ctx context.Context, queries *db.Queries, bucket storage.Bucket, w
 	}
 	var ids []pgtype.UUID
 	for _, row := range rows {
-		if row.ShownStatus == "pending" {
+		if hasCard(row.ShownStatus) {
 			ids = append(ids, row.RecipientID)
 		}
 	}
@@ -93,11 +93,17 @@ func readSent(ctx context.Context, queries *db.Queries, bucket storage.Bucket, w
 	if err != nil {
 		return nil, err
 	}
+	// By ID, because someone can be in the list twice: expired, and invited once more.
+	// Go idea: a map with keys of type any can be read with the ID as it is in the card.
+	cardOf := map[any]map[string]any{}
+	for _, card := range cards {
+		cardOf[card["id"]] = card
+	}
 	invitations := []map[string]any{} // not nil, so the apps never receive null
 	for _, row := range rows {
 		card := map[string]any(nil)
-		if row.ShownStatus == "pending" { // the cards have the same order as these rows
-			card, cards = cards[0], cards[1:]
+		if hasCard(row.ShownStatus) {
+			card = cardOf[row.RecipientID]
 		}
 		invitations = append(invitations, map[string]any{
 			"id": row.ID, "status": row.ShownStatus, "candidate": card,
@@ -107,6 +113,9 @@ func readSent(ctx context.Context, queries *db.Queries, bucket storage.Bucket, w
 	}
 	return invitations, nil
 }
+
+// hasCard says whether the sender sees who was invited.
+func hasCard(shownStatus string) bool { return shownStatus == "pending" || shownStatus == "expired" }
 
 // readReceived returns invitations as their recipient sees them. A closed one has no card, and
 // doesn't say who reads the chats.

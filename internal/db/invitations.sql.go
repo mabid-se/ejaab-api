@@ -105,6 +105,30 @@ func (q *Queries) CountExcludedPeople(ctx context.Context, arg CountExcludedPeop
 	return count, err
 }
 
+const countExpiredInvitations = `-- name: CountExpiredInvitations :one
+SELECT count(*) FROM invitations AS expired
+WHERE expired.sender_id = $1 AND expired.recipient_id = $2 AND expired.status = 'expired'
+    AND NOT EXISTS (SELECT 1 FROM invitations AS later
+        WHERE later.created_at > expired.created_at
+            AND ((later.sender_id = expired.recipient_id AND later.recipient_id = expired.sender_id)
+                OR (later.sender_id = expired.sender_id AND later.recipient_id = expired.recipient_id AND later.status = 'accepted')))
+`
+
+type CountExpiredInvitationsParams struct {
+	SenderID    pgtype.UUID
+	RecipientID pgtype.UUID
+}
+
+// How many invitations from this sender to this recipient expired since the recipient last
+// invited the sender, or accepted an invitation from them. Only one can be pending between
+// two people, so the time of sending also tells which one ended first.
+func (q *Queries) CountExpiredInvitations(ctx context.Context, arg CountExpiredInvitationsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countExpiredInvitations, arg.SenderID, arg.RecipientID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countInvitationHistory = `-- name: CountInvitationHistory :one
 SELECT count(*)
 FROM invitation_history AS history
@@ -163,7 +187,7 @@ func (q *Queries) CountReceivedInvitations(ctx context.Context, recipientID pgty
 const countSentInvitations = `-- name: CountSentInvitations :one
 SELECT count(*) FROM invitations
 WHERE invitations.sender_id = $1
-    AND (invitations.status = 'pending' OR (invitations.status = 'rejected' AND EXISTS (
+    AND (invitations.status IN ('pending', 'expired') OR (invitations.status = 'rejected' AND EXISTS (
         SELECT 1 FROM relationship_events AS events
         WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
             AND events.kind = 'rejected' AND events.undone_at IS NULL
@@ -448,6 +472,39 @@ func (q *Queries) ListInvitationHistory(ctx context.Context, arg ListInvitationH
 	return items, nil
 }
 
+const listInvitationsToExpire = `-- name: ListInvitationsToExpire :many
+SELECT id, sender_id, recipient_id FROM invitations
+WHERE status = 'pending' AND created_at <= $1
+ORDER BY created_at, id
+`
+
+type ListInvitationsToExpireRow struct {
+	ID          pgtype.UUID
+	SenderID    pgtype.UUID
+	RecipientID pgtype.UUID
+}
+
+// The pending invitations that were sent at this moment or before, the oldest first.
+func (q *Queries) ListInvitationsToExpire(ctx context.Context, sentBefore pgtype.Timestamptz) ([]ListInvitationsToExpireRow, error) {
+	rows, err := q.db.Query(ctx, listInvitationsToExpire, sentBefore)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListInvitationsToExpireRow
+	for rows.Next() {
+		var i ListInvitationsToExpireRow
+		if err := rows.Scan(&i.ID, &i.SenderID, &i.RecipientID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPeopleToRemind = `-- name: ListPeopleToRemind :many
 SELECT recipients.account_id::uuid AS account_id, array_agg(invitations.id)::uuid[] AS invitation_ids
 FROM invitations
@@ -569,7 +626,7 @@ const listSentInvitations = `-- name: ListSentInvitations :many
 SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitations.note,
     (CASE WHEN invitations.status = 'closed' THEN 'closed'
         WHEN EXISTS (SELECT 1 FROM viewable_candidates AS viewable
-            WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) THEN 'pending'
+            WHERE viewable.viewer_id = invitations.sender_id AND viewable.candidate_id = invitations.recipient_id) THEN invitations.status
         ELSE 'unavailable' END)::text AS shown_status,
     concat_ws(' ', representatives.first_name, representatives.last_name)::text AS representative,
     coalesce((SELECT links.relationship FROM representative_links AS links
@@ -579,7 +636,7 @@ SELECT invitations.id, invitations.recipient_id, invitations.created_at, invitat
 FROM invitations
 LEFT JOIN representatives ON representatives.account_id = invitations.account_id
 WHERE invitations.sender_id = $1::uuid
-    AND (invitations.status = 'pending' OR (invitations.status = 'rejected' AND EXISTS (
+    AND (invitations.status IN ('pending', 'expired') OR (invitations.status = 'rejected' AND EXISTS (
         SELECT 1 FROM relationship_events AS events
         WHERE events.candidate_id = invitations.recipient_id AND events.other_candidate_id = invitations.sender_id
             AND events.kind = 'rejected' AND events.undone_at IS NULL
@@ -608,10 +665,10 @@ type ListSentInvitationsRow struct {
 	Relationship   string
 }
 
-// One page of the pending invitations of this sender, the newest first, or only the one with
-// this ID. A rejected one stays in the list while that rejection counts, and is then never
-// available, so it looks like a pending one to somebody who hid their profile. One that the
-// other side closed stays too, also when they look for someone again. The name and
+// One page of the pending and expired invitations of this sender, the newest first, or only
+// the one with this ID. A rejected one stays in the list while that rejection counts, and is
+// then never available, so it looks like a pending one to somebody who hid their profile. One
+// that the other side closed stays too, also when they look for someone again. The name and
 // relationship are empty when the candidate sent it. concat_ws leaves out an empty surname.
 // The relationship is the one from when it was sent.
 func (q *Queries) ListSentInvitations(ctx context.Context, arg ListSentInvitationsParams) ([]ListSentInvitationsRow, error) {
@@ -695,8 +752,9 @@ type SaveRelationshipEventParams struct {
 	AccountID        pgtype.UUID
 }
 
-// Saves a rejection, a block or a hide. From now on, the other person can't find who did it:
-// the view exclusions reads this. What counts already stays as it is.
+// Saves a rejection, a block, a hide, or that two invitations expired. From now on, the
+// other person can't find this candidate: the view exclusions reads this. What counts already
+// stays as it is.
 func (q *Queries) SaveRelationshipEvent(ctx context.Context, arg SaveRelationshipEventParams) error {
 	_, err := q.db.Exec(ctx, saveRelationshipEvent,
 		arg.CandidateID,
