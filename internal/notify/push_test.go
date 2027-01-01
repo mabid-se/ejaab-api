@@ -49,9 +49,10 @@ func fakeServer(t *testing.T, status int, answer string) (url string, requests c
 	requests = make(chan string, 10)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
+		// Before the answer, so that it is there when SendNow returns.
+		requests <- r.Method + " " + r.Header.Get("Content-Type") + " " + string(body)
 		w.WriteHeader(status)
 		io.WriteString(w, answer)
-		requests <- r.Method + " " + r.Header.Get("Content-Type") + " " + string(body)
 	}))
 	t.Cleanup(server.Close)
 	return server.URL, requests
@@ -109,6 +110,10 @@ func TestEveryNotificationHasAFixedGeneralText(t *testing.T) {
 		"access_changed":         {AccessChanged, "Your access to a profile has changed."},
 		"consent_reminder":       {ConsentReminder, "A profile you manage is still waiting for the candidate."},
 		"document_expiry":        {DocumentExpiry, "Please check your ID document in Ejaab."},
+		"review_updated":         {ReviewUpdated, "There is news about your Ejaab review."},
+		"invitation_received":    {InvitationReceived, "You have a new invitation."},
+		"invitation_accepted":    {InvitationAccepted, "An invitation was accepted."},
+		"message_received":       {MessageReceived, "You have a new message."},
 		"invitation_reminder":    {InvitationReminder, "An invitation is waiting for your answer."},
 	} {
 		Service{Pool: pool, ExpoURL: url}.Send(hafsa, c.notification)

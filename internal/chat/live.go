@@ -186,9 +186,10 @@ func (l *Live) send(accountID pgtype.UUID, event []byte) (sent bool) {
 }
 
 // messageSent sends a new message to everyone in its chat, also to the other phones of the
-// sender. It is delivered to whoever of the other side is connected now.
-func (l *Live) messageSent(ctx context.Context, message db.Message, wrote senders) {
-	reached := l.tell(ctx, message.ChatID, func(reader member) map[string]any {
+// sender. It is delivered to whoever of the other side is connected now. Those of the other side
+// who are not are returned.
+func (l *Live) messageSent(ctx context.Context, message db.Message, wrote senders) (missed []member) {
+	reached, notReached := l.tell(ctx, message.ChatID, func(reader member) map[string]any {
 		return map[string]any{"type": "message", "message": messageFor(reader, message, wrote, db.ChatReceipt{})}
 	})
 	for _, reader := range reached {
@@ -196,6 +197,12 @@ func (l *Live) messageSent(ctx context.Context, message db.Message, wrote sender
 			l.loaded(ctx, reader, []pgtype.UUID{message.ChatID}, message.Position.Int64)
 		}
 	}
+	for _, reader := range notReached {
+		if reader.candidateID != message.CandidateID {
+			missed = append(missed, reader)
+		}
+	}
+	return missed
 }
 
 // ChatChanged tells both people that the chat between them opened or ended.
@@ -208,18 +215,18 @@ func (l *Live) ChatChanged(ctx context.Context, oneID, otherID pgtype.UUID) {
 	l.tell(ctx, chatID, func(member) map[string]any { return map[string]any{"type": "chat_changed"} })
 }
 
-// tell sends an event to everyone who may read this chat now, and returns those with a
-// connected phone. eventFor makes it for one of them, or returns nil for nothing. An error is
-// only logged: what happened is saved, and the apps load it later.
-func (l *Live) tell(ctx context.Context, chatID pgtype.UUID, eventFor func(reader member) map[string]any) (reached []member) {
+// tell sends an event to everyone who may read this chat now. It returns those with a connected
+// phone, and those without one. eventFor makes it for one of them, or returns nil for
+// nothing. An error is only logged: what happened is saved, and the apps load it later.
+func (l *Live) tell(ctx context.Context, chatID pgtype.UUID, eventFor func(reader member) map[string]any) (reached, missed []member) {
 	// Without the cancel, the others also get it when the sender's own request breaks off now.
 	readers, err := db.New(l.pool).ListChatAccounts(context.WithoutCancel(ctx), chatID)
 	if err != nil {
 		slog.Error("live event not sent", "error", err)
-		return nil
+		return nil, nil
 	}
 	for _, row := range readers {
-		reader := member{candidateID: row.CandidateID, accountID: row.AccountID, isCandidate: row.IsCandidate}
+		reader := member{candidateID: row.CandidateID, accountID: row.AccountID, isCandidate: row.IsCandidate, maySend: row.MaySend}
 		event := eventFor(reader)
 		if event == nil {
 			continue
@@ -228,11 +235,13 @@ func (l *Live) tell(ctx context.Context, chatID pgtype.UUID, eventFor func(reade
 		data, err := json.Marshal(event)
 		if err != nil {
 			slog.Error("live event not sent", "error", err)
-			return reached
+			return reached, missed
 		}
 		if l.send(reader.accountID, data) {
 			reached = append(reached, reader)
+		} else {
+			missed = append(missed, reader)
 		}
 	}
-	return reached
+	return reached, missed
 }

@@ -57,6 +57,10 @@ func Read(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgt
 // read saves that this member has read the messages up to this position. It tells the other
 // phones of the account, and the other side if the member is the candidate.
 func (l *Live) read(ctx context.Context, me member, chatID pgtype.UUID, position int64) error {
+	// Also when all of it was read before, or a notification could hold back the next ones.
+	if err := db.New(l.pool).ClearNotified(ctx, db.ClearNotifiedParams{ChatID: chatID, AccountID: me.accountID}); err != nil {
+		return err
+	}
 	// What was read has also arrived, even when the app loaded it in a way we didn't see.
 	if err := l.delivered(ctx, me, []pgtype.UUID{chatID}, position); err != nil {
 		return err

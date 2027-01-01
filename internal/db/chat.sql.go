@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clearNotified = `-- name: ClearNotified :exec
+UPDATE chat_members SET notified_at = NULL WHERE chat_id = $1 AND account_id = $2
+`
+
+type ClearNotifiedParams struct {
+	ChatID    pgtype.UUID
+	AccountID pgtype.UUID
+}
+
+// The account opened the chat, so the next message may notify it again.
+func (q *Queries) ClearNotified(ctx context.Context, arg ClearNotifiedParams) error {
+	_, err := q.db.Exec(ctx, clearNotified, arg.ChatID, arg.AccountID)
+	return err
+}
+
 const countChats = `-- name: CountChats :one
 SELECT count(*) FROM chat_sides WHERE candidate_id = $1
 `
@@ -158,13 +173,13 @@ func (q *Queries) GetTypist(ctx context.Context, arg GetTypistParams) (GetTypist
 }
 
 const listChatAccounts = `-- name: ListChatAccounts :many
-SELECT candidates.account_id::uuid AS account_id, sides.candidate_id, true AS is_candidate
+SELECT candidates.account_id::uuid AS account_id, sides.candidate_id, true AS is_candidate, true AS may_send
 FROM chat_sides AS sides
 JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
 JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
 WHERE sides.chat_id = $1
 UNION ALL
-SELECT accounts.id, sides.candidate_id, false
+SELECT accounts.id, sides.candidate_id, false, 'send_messages' = ANY(links.permissions)
 FROM chat_sides AS sides
 JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
     AND candidates.verification_status = 'verified'
@@ -179,10 +194,12 @@ type ListChatAccountsRow struct {
 	AccountID   pgtype.UUID
 	CandidateID pgtype.UUID
 	IsCandidate bool
+	MaySend     bool
 }
 
 // Who gets the live events of this chat now, and on which side each one is: both candidates, and
 // each representative who may read it, when both the representative and the candidate are verified.
+// may_send is about the permission: a candidate always has it.
 func (q *Queries) ListChatAccounts(ctx context.Context, chatID pgtype.UUID) ([]ListChatAccountsRow, error) {
 	rows, err := q.db.Query(ctx, listChatAccounts, chatID)
 	if err != nil {
@@ -192,7 +209,12 @@ func (q *Queries) ListChatAccounts(ctx context.Context, chatID pgtype.UUID) ([]L
 	var items []ListChatAccountsRow
 	for rows.Next() {
 		var i ListChatAccountsRow
-		if err := rows.Scan(&i.AccountID, &i.CandidateID, &i.IsCandidate); err != nil {
+		if err := rows.Scan(
+			&i.AccountID,
+			&i.CandidateID,
+			&i.IsCandidate,
+			&i.MaySend,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -520,7 +542,7 @@ WHERE chats.id = ANY($4::uuid[])
 ORDER BY chats.id
 ON CONFLICT (chat_id, account_id) DO UPDATE
 SET delivered_position = excluded.delivered_position, delivered_at = excluded.delivered_at
-WHERE chat_members.delivered_position < excluded.delivered_position
+WHERE coalesce(chat_members.delivered_position, 0) < excluded.delivered_position
 RETURNING chat_id, (SELECT messages.id FROM messages
     WHERE messages.chat_id = chat_members.chat_id AND messages.position = chat_members.delivered_position)::uuid AS message_id
 `
@@ -610,6 +632,29 @@ func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (Messa
 		&i.OpenedAt,
 	)
 	return i, err
+}
+
+const saveNotified = `-- name: SaveNotified :execrows
+INSERT INTO chat_members (chat_id, account_id, notified_at)
+SELECT $1::uuid, accounts.id, now() FROM accounts WHERE accounts.id = $2::uuid AND notify_messages
+ON CONFLICT (chat_id, account_id) DO UPDATE SET notified_at = excluded.notified_at
+WHERE chat_members.notified_at IS NULL OR chat_members.notified_at <= now() - interval '24 hours'
+`
+
+type SaveNotifiedParams struct {
+	ChatID    pgtype.UUID
+	AccountID pgtype.UUID
+}
+
+// Saves that this account is notified of a new message now. It changes no row if it was already,
+// and did not open the chat since then, in the last 24 hours. The switch is checked in notify,
+// but here too: otherwise a notification that nobody got would hold back the next one.
+func (q *Queries) SaveNotified(ctx context.Context, arg SaveNotifiedParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveNotified, arg.ChatID, arg.AccountID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const saveRead = `-- name: SaveRead :one

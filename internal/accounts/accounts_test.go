@@ -41,6 +41,8 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("PUT /api/v1/account/country", login.ForUser(SetCountry(pool)))
 	mux.HandleFunc("PUT /api/v1/account/candidate", login.ForUser(SetCandidate(pool)))
 	mux.HandleFunc("PUT /api/v1/account/analytics-consent", login.ForUser(SetAnalyticsConsent(pool)))
+	mux.HandleFunc("GET "+switchesURL, login.ForUser(GetNotificationSettings(pool)))
+	mux.HandleFunc("PUT "+switchesURL, login.ForUser(SetNotificationSettings(pool)))
 	mux.HandleFunc("PUT /api/v1/representative", login.ForUser(SetRepresentativeName(pool)))
 	mux.HandleFunc("POST /api/v1/representative/candidate", login.ForUser(CreateDraft(pool)))
 	mux.HandleFunc("PATCH /api/v1/representative/candidate", login.ForUser(CorrectDraft(pool)))

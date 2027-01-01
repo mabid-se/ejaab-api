@@ -1,6 +1,6 @@
 # M6-11: Full push notifications
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -68,5 +68,21 @@ As in M2-23.
 | AC-1 to AC-5 | WebSockets, a fake Expo and a fake email service | `internal/chat` |
 | AC-6 to AC-8 | A table of every kind of notification | `internal/notify`, `internal/accounts` |
 | Real phone | Owner, with `ejaab-mobile` closed | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | Nobody was notified | pass |
+| AC-2 | Passed at once, because AC-1 already sent only to people without a connected phone | pass |
+| AC-3, AC-5 | Every message sent a notification | pass |
+| AC-4 | A wali and someone who may only read were notified too | pass |
+| AC-6, AC-7 | No switch turned anything off | pass |
+| AC-8 | The endpoint did not exist | pass |
+
+- "Opened the chat" is `POST /api/v1/chats/{id}/read`. Loading the list of chats doesn't count.
+- A candidate whose own verification ended can still read the chat, so they are still notified.
+- Messages that come while the switch is off don't hold back the first notification after it is on again.
+- A phone that loses its network without closing the app counts as open for up to a minute. A message in that minute gives no notification.
 
 Decided by the owner on 2027-01-01: One notification per chat until it is opened or 24 hours pass, and none for a wali. Messages, invitations and reminders can be switched off, the rest can't.

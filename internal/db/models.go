@@ -19,6 +19,9 @@ type Account struct {
 	AppleID            pgtype.Text
 	AnalyticsConsent   pgtype.Bool
 	AnalyticsConsentAt pgtype.Timestamptz
+	NotifyMessages     bool
+	NotifyInvitations  bool
+	NotifyReminders    bool
 }
 
 type ActivityEvent struct {
@@ -148,10 +151,11 @@ type Chat struct {
 type ChatMember struct {
 	ChatID            pgtype.UUID
 	AccountID         pgtype.UUID
-	DeliveredPosition int64
+	DeliveredPosition pgtype.Int8
 	DeliveredAt       pgtype.Timestamptz
 	ReadPosition      pgtype.Int8
 	ReadAt            pgtype.Timestamptz
+	NotifiedAt        pgtype.Timestamptz
 }
 
 type ChatReceipt struct {

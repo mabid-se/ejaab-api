@@ -60,6 +60,7 @@ type app struct {
 	handler http.Handler
 	pool    *pgxpool.Pool
 	live    *chat.Live
+	notices testnotify.Fake
 	later   time.Duration // how far the clock of the message limits is ahead
 }
 
@@ -67,16 +68,16 @@ func newApp(t *testing.T) *app {
 	t.Helper()
 	_, photos := testr2.New(t)
 	pool := testdb.New(t)
-	notifier, _ := testnotify.New(t, pool)
+	notifier, notices := testnotify.New(t, pool)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
 	live := chat.NewLive(pool)
-	a := &app{pool: pool, live: live}
+	a := &app{pool: pool, live: live, notices: notices}
 	now := func() time.Time { return time.Now().Add(a.later) }
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+chatsURL, login.ForUser(chat.List(live, photos)))
 	mux.HandleFunc("GET "+chatsURL+"/{id}", login.ForUser(chat.Get(live, photos)))
 	mux.HandleFunc("GET "+chatsURL+"/{id}/messages", login.ForUser(chat.ListMessages(live)))
-	mux.HandleFunc("POST "+chatsURL+"/{id}/messages", login.ForUser(chat.Send(live, now)))
+	mux.HandleFunc("POST "+chatsURL+"/{id}/messages", login.ForUser(chat.Send(live, notifier, now)))
 	mux.HandleFunc("POST "+chatsURL+"/{id}/read", login.ForUser(chat.Read(live)))
 	mux.HandleFunc("PUT "+chatPrivacyURL, login.ForUser(profiles.SetChatPrivacy(pool, live.PresenceSwitched)))
 	mux.HandleFunc("GET "+liveURL, login.ForUserUntil(live.Open))

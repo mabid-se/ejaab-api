@@ -26,6 +26,23 @@ func (q *Queries) DeleteOldPushToken(ctx context.Context, arg DeleteOldPushToken
 	return err
 }
 
+const getNotificationSettings = `-- name: GetNotificationSettings :one
+SELECT notify_messages, notify_invitations, notify_reminders FROM accounts WHERE id = $1 AND deleted_at IS NULL
+`
+
+type GetNotificationSettingsRow struct {
+	NotifyMessages    bool
+	NotifyInvitations bool
+	NotifyReminders   bool
+}
+
+func (q *Queries) GetNotificationSettings(ctx context.Context, id pgtype.UUID) (GetNotificationSettingsRow, error) {
+	row := q.db.QueryRow(ctx, getNotificationSettings, id)
+	var i GetNotificationSettingsRow
+	err := row.Scan(&i.NotifyMessages, &i.NotifyInvitations, &i.NotifyReminders)
+	return i, err
+}
+
 const lockSession = `-- name: LockSession :one
 SELECT sessions.id FROM sessions JOIN accounts ON accounts.id = account_id
 WHERE sessions.refresh_token_hash = $1 AND sessions.account_id = $2 AND expires_at > now() AND deleted_at IS NULL
@@ -44,6 +61,31 @@ func (q *Queries) LockSession(ctx context.Context, arg LockSessionParams) (pgtyp
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const saveNotificationSettings = `-- name: SaveNotificationSettings :execrows
+UPDATE accounts SET notify_messages = $2, notify_invitations = $3, notify_reminders = $4
+WHERE id = $1 AND deleted_at IS NULL
+`
+
+type SaveNotificationSettingsParams struct {
+	ID                pgtype.UUID
+	NotifyMessages    bool
+	NotifyInvitations bool
+	NotifyReminders   bool
+}
+
+func (q *Queries) SaveNotificationSettings(ctx context.Context, arg SaveNotificationSettingsParams) (int64, error) {
+	result, err := q.db.Exec(ctx, saveNotificationSettings,
+		arg.ID,
+		arg.NotifyMessages,
+		arg.NotifyInvitations,
+		arg.NotifyReminders,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const savePushToken = `-- name: SavePushToken :exec

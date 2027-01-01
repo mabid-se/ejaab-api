@@ -95,13 +95,14 @@ FROM messages WHERE account_id = @account_id AND created_at > @day_ago::timestam
 -- name: ListChatAccounts :many
 -- Who gets the live events of this chat now, and on which side each one is: both candidates, and
 -- each representative who may read it, when both the representative and the candidate are verified.
-SELECT candidates.account_id::uuid AS account_id, sides.candidate_id, true AS is_candidate
+-- may_send is about the permission: a candidate always has it.
+SELECT candidates.account_id::uuid AS account_id, sides.candidate_id, true AS is_candidate, true AS may_send
 FROM chat_sides AS sides
 JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
 JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
 WHERE sides.chat_id = $1
 UNION ALL
-SELECT accounts.id, sides.candidate_id, false
+SELECT accounts.id, sides.candidate_id, false, 'send_messages' = ANY(links.permissions)
 FROM chat_sides AS sides
 JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
     AND candidates.verification_status = 'verified'
@@ -129,7 +130,7 @@ WHERE chats.id = ANY(@chat_ids::uuid[])
 ORDER BY chats.id
 ON CONFLICT (chat_id, account_id) DO UPDATE
 SET delivered_position = excluded.delivered_position, delivered_at = excluded.delivered_at
-WHERE chat_members.delivered_position < excluded.delivered_position
+WHERE coalesce(chat_members.delivered_position, 0) < excluded.delivered_position
 RETURNING chat_id, (SELECT messages.id FROM messages
     WHERE messages.chat_id = chat_members.chat_id AND messages.position = chat_members.delivered_position)::uuid AS message_id;
 
@@ -143,6 +144,19 @@ FROM (SELECT messages.id, messages.position FROM messages
 WHERE chat_members.chat_id = @chat_id::uuid AND chat_members.account_id = @account_id::uuid
     AND coalesce(chat_members.read_position, 0) < newest.position
 RETURNING newest.id;
+
+-- name: SaveNotified :execrows
+-- Saves that this account is notified of a new message now. It changes no row if it was already,
+-- and did not open the chat since then, in the last 24 hours. The switch is checked in notify,
+-- but here too: otherwise a notification that nobody got would hold back the next one.
+INSERT INTO chat_members (chat_id, account_id, notified_at)
+SELECT @chat_id::uuid, accounts.id, now() FROM accounts WHERE accounts.id = @account_id::uuid AND notify_messages
+ON CONFLICT (chat_id, account_id) DO UPDATE SET notified_at = excluded.notified_at
+WHERE chat_members.notified_at IS NULL OR chat_members.notified_at <= now() - interval '24 hours';
+
+-- name: ClearNotified :exec
+-- The account opened the chat, so the next message may notify it again.
+UPDATE chat_members SET notified_at = NULL WHERE chat_id = $1 AND account_id = $2;
 
 -- name: OpenMessages :exec
 -- Keeps the first time at which the candidate opened each message of the other side.

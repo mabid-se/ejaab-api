@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"time"
 	"unicode/utf8"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/verification"
 )
@@ -139,9 +141,9 @@ func findMessage(w http.ResponseWriter, r *http.Request, queries *db.Queries, ch
 }
 
 // Send answers POST /api/v1/chats/{id}/messages. The message is saved first, and then sent to
-// the phones that are connected. The sender comes from the login, so nobody can write in the
-// name of someone else.
-func Send(live *Live, now func() time.Time) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+// the phones that are connected. Whoever has no connected phone is notified. The sender
+// comes from the login, so nobody can write in the name of someone else.
+func Send(live *Live, notifier notify.Service, now func() time.Time) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		me, ok := readMember(w, r, live.pool, accountID)
 		if !ok {
@@ -198,7 +200,7 @@ func Send(live *Live, now func() time.Time) func(w http.ResponseWriter, r *http.
 		status := http.StatusOK
 		if isNew {
 			status = http.StatusCreated
-			live.messageSent(r.Context(), saved, wrote)
+			notifyMissed(r.Context(), notifier, chatID, live.messageSent(r.Context(), saved, wrote))
 		}
 		// After sending it live, because this answer can arrive later than the receipts event.
 		receipts, err := db.New(live.pool).GetChatReceipts(r.Context(), db.GetChatReceiptsParams{ChatID: chatID, CandidateID: me.candidateID})
@@ -207,6 +209,26 @@ func Send(live *Live, now func() time.Time) func(w http.ResponseWriter, r *http.
 			return
 		}
 		httpx.WriteJSON(w, status, messageFor(me, saved, wrote, receipts))
+	}
+}
+
+// notifyMissed notifies the people without a connected phone of a new message: the candidate, and
+// each representative who may write. Each gets one notification for this chat, and the next one
+// only after opening it or after 24 hours.
+func notifyMissed(ctx context.Context, notifier notify.Service, chatID pgtype.UUID, missed []member) {
+	ctx = context.WithoutCancel(ctx) // the message is saved, also when the sender's request breaks off now
+	for _, person := range missed {
+		if !person.maySend {
+			continue
+		}
+		isDue, err := db.New(notifier.Pool).SaveNotified(ctx, db.SaveNotifiedParams{ChatID: chatID, AccountID: person.accountID})
+		if err != nil { // only logged: the message itself is fine
+			slog.Error("notification not sent", "error", err)
+			continue
+		}
+		if isDue > 0 {
+			notifier.Send(person.accountID, notify.MessageReceived)
+		}
 	}
 }
 
