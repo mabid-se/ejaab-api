@@ -37,6 +37,7 @@ The owner approves a whole milestone at once. One session drafts all its specs, 
 5. **If blocked** or the spec is wrong, don't guess: push nothing, write the reason under "Waiting" in `docs/PROGRESS.md`, and tell the owner.
 6. **After the last slice,** give the owner one pull request title and description for the last branch, which holds the whole milestone, and a short list of what they must do.
 
+- **Notes:** each slice has `docs/specs/<slice-id>-<slug>-notes.md` next to its spec. While drafting or building, write every question to the owner there, with its options, the recommendation, the owner's answer and the date. Add what you decided without asking. If an answer changes the behaviour, update the spec too. Example: `M3-06-image-model-container-notes.md`.
 - Mockup slices are never part of a run: the owner does them separately in the app projects, one at a time.
 - When the owner must set something up (keys, accounts), write a guide in `docs/` as short, simple steps, not paragraphs.
 
