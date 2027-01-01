@@ -4445,7 +4445,9 @@ paths:
       summary: Say that messages were read
       description: >-
         For everyone who may read the chat. Send the newest message on the screen: all earlier ones are
-        read too. The other side only sees it when the candidate reads. (M6-02)
+        read too. The other side only sees it when the candidate reads. The phones of this account get
+        chat_changed, because the unread number is new. Loading chats or messages, or getting them over
+        the live connection, already counts as delivered. (M6-02)
       security:
         - accessToken: []
       requestBody:

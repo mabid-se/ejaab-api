@@ -21,6 +21,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/chat"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/invitations"
+	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 	"github.com/mabid-se/ejaab-api/internal/testnotify"
 	"github.com/mabid-se/ejaab-api/internal/testr2"
@@ -69,10 +70,12 @@ func newApp(t *testing.T) *app {
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
 	live := chat.NewLive(pool)
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET "+chatsURL, login.ForUser(chat.List(pool, photos)))
-	mux.HandleFunc("GET "+chatsURL+"/{id}", login.ForUser(chat.Get(pool, photos)))
-	mux.HandleFunc("GET "+chatsURL+"/{id}/messages", login.ForUser(chat.ListMessages(pool)))
+	mux.HandleFunc("GET "+chatsURL, login.ForUser(chat.List(live, photos)))
+	mux.HandleFunc("GET "+chatsURL+"/{id}", login.ForUser(chat.Get(live, photos)))
+	mux.HandleFunc("GET "+chatsURL+"/{id}/messages", login.ForUser(chat.ListMessages(live)))
 	mux.HandleFunc("POST "+chatsURL+"/{id}/messages", login.ForUser(chat.Send(live)))
+	mux.HandleFunc("POST "+chatsURL+"/{id}/read", login.ForUser(chat.Read(live)))
+	mux.HandleFunc("PUT "+chatPrivacyURL, login.ForUser(profiles.SetChatPrivacy(pool)))
 	mux.HandleFunc("GET "+liveURL, login.ForUserUntil(live.Open))
 	mux.HandleFunc("POST /api/v1/invitations", login.ForUser(invitations.Send(notifier, photos, time.Now)))
 	mux.HandleFunc("POST /api/v1/invitations/{id}/accept", login.ForUser(invitations.Accept(notifier, photos, live)))
@@ -192,6 +195,7 @@ type message struct {
 	SentBy   *sender
 	Text     string
 	SentAt   time.Time
+	Receipt  *string
 }
 
 // sender is the label of a message that a representative wrote.

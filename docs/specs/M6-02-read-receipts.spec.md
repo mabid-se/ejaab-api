@@ -1,6 +1,6 @@
 # M6-02: Read receipts
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -63,5 +63,17 @@ Log the cause of a `500`. Never log who read what.
 | --- | --- | --- |
 | AC-1 to AC-8 | HTTP and WebSockets, all four combinations of the switch | `internal/chat` |
 | Real use | Owner, with two phones, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-7 | `501`, and messages had no `receipt` | pass |
+| AC-8 | `chat` was missing in the privacy settings | pass |
+
+- "Delivered" follows AC-2: only the candidate's own phone counts, not a representative's.
+- Loading the list of chats also delivers, because each chat has its last message.
+- When an account reads, its own phones get `chat_changed`, so the unread number is right on all of them (AC-7).
+- After the switch changes, the other side sees it the next time the app loads the messages. There is no live event for it.
 
 Decided by the owner on 2027-01-01: Only the candidate counts for "read", not a representative or wali.

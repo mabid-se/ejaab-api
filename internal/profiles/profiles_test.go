@@ -59,6 +59,7 @@ func newAppWith(t *testing.T, r2 *testr2.Fake, photos storage.Bucket) *app {
 	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(SetPhotoPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/fields", login.ForUser(SetFieldVisibility(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/name", login.ForUser(SetNamePrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/chat", login.ForUser(SetChatPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/visibility", login.ForUser(SetProfileVisibility(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/found-match", login.ForUser(SetFoundMatch(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/phone", login.ForUser(SetPhone(pool)))

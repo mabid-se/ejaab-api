@@ -27,6 +27,7 @@ const pageSize = 20
 type member struct {
 	candidateID pgtype.UUID // whose side they are on
 	accountID   pgtype.UUID
+	isCandidate bool
 	needed      []string // who must still verify, as in accounts.VerificationNeeded
 	maySend     bool     // has the permission for it. The candidate always has
 	mayOpen     bool     // the same for opening profiles
@@ -47,7 +48,7 @@ func readMember(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, acco
 		httpx.WriteServerError(w, "verification not read", err)
 		return member{}, false
 	}
-	me := member{candidateID: candidate.ID, accountID: accountID, needed: needed, maySend: true, mayOpen: true}
+	me := member{candidateID: candidate.ID, accountID: accountID, isCandidate: !isRepresentative, needed: needed, maySend: true, mayOpen: true}
 	if !isRepresentative {
 		return me, true
 	}
@@ -69,9 +70,9 @@ func readMember(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool, acco
 }
 
 // List answers GET /api/v1/chats.
-func List(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func List(live *Live, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		me, ok := readMember(w, r, pool, accountID)
+		me, ok := readMember(w, r, live.pool, accountID)
 		if !ok {
 			return
 		}
@@ -79,13 +80,13 @@ func List(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter,
 		if !ok {
 			return
 		}
-		queries := db.New(pool)
+		queries := db.New(live.pool)
 		total, err := queries.CountChats(r.Context(), me.candidateID)
 		if err != nil {
 			httpx.WriteServerError(w, "chats not counted", err)
 			return
 		}
-		chats, err := readChats(r.Context(), queries, bucket, me, db.ListChatsParams{PageSize: pageSize, Skip: (page - 1) * pageSize})
+		chats, err := readChats(r.Context(), live, bucket, me, db.ListChatsParams{PageSize: pageSize, Skip: (page - 1) * pageSize})
 		if err != nil {
 			matching.WriteReadError(w, err)
 			return
@@ -97,18 +98,18 @@ func List(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter,
 }
 
 // Get answers GET /api/v1/chats/{id}.
-func Get(pool *pgxpool.Pool, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func Get(live *Live, bucket storage.Bucket) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		me, ok := readMember(w, r, pool, accountID)
+		me, ok := readMember(w, r, live.pool, accountID)
 		if !ok {
 			return
 		}
-		queries := db.New(pool)
+		queries := db.New(live.pool)
 		id, _, ok := findChat(w, r, queries, me)
 		if !ok {
 			return
 		}
-		chats, err := readChats(r.Context(), queries, bucket, me, db.ListChatsParams{ID: id, PageSize: 1})
+		chats, err := readChats(r.Context(), live, bucket, me, db.ListChatsParams{ID: id, PageSize: 1})
 		if err != nil {
 			matching.WriteReadError(w, err)
 			return
@@ -139,19 +140,23 @@ func findChat(w http.ResponseWriter, r *http.Request, queries *db.Queries, me me
 
 // readChats returns chats as this member sees them. There is no card when they can't open the
 // profile now: then only the first name stays, and nothing says why. chatReaders is about the
-// other side, without names.
-func readChats(ctx context.Context, queries *db.Queries, bucket storage.Bucket, me member, which db.ListChatsParams) ([]map[string]any, error) {
-	which.CandidateID = me.candidateID
+// other side, without names. The last messages count as delivered now.
+func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member, which db.ListChatsParams) ([]map[string]any, error) {
+	queries := db.New(live.pool)
+	which.CandidateID, which.AccountID = me.candidateID, me.accountID
 	rows, err := queries.ListChats(ctx, which)
 	if err != nil {
 		return nil, err
 	}
 	hasCard := func(row db.ListChatsRow) bool { return row.IsViewable && me.mayOpen && len(me.needed) == 0 }
-	var ids, others, messageIDs []pgtype.UUID
+	var ids, others, messageIDs, chatIDs []pgtype.UUID
+	var newest int64 // the newest message of all these chats
 	for _, row := range rows {
 		others = append(others, row.OtherCandidateID)
 		if row.MessageID.Valid {
 			messageIDs = append(messageIDs, row.MessageID)
+			chatIDs = append(chatIDs, row.ChatID)
+			newest = max(newest, row.MessagePosition.Int64)
 		}
 		if hasCard(row) {
 			ids = append(ids, row.OtherCandidateID)
@@ -179,10 +184,11 @@ func readChats(ctx context.Context, queries *db.Queries, bucket storage.Bucket, 
 			card, cards = cards[0], cards[1:]
 		}
 		if row.MessageID.Valid {
-			last = messageFor(me.candidateID, me.accountID, db.Message{
+			last = messageFor(me, db.Message{
 				ID: row.MessageID, CandidateID: row.MessageCandidateID, AccountID: row.MessageAccountID,
 				Text: row.MessageText.String, CreatedAt: row.MessageCreatedAt,
-			}, senders)
+				Position: row.MessagePosition, OpenedAt: row.MessageOpenedAt,
+			}, senders, db.ChatReceipt{DeliveredPosition: row.DeliveredPosition, ShowsRead: row.ShowsRead})
 		}
 		chats = append(chats, map[string]any{
 			"id": row.ChatID, "status": status, "name": row.FirstName, "candidate": card,
@@ -190,5 +196,6 @@ func readChats(ctx context.Context, queries *db.Queries, bucket storage.Bucket, 
 			"lastMessage": last, "unread": row.Unread,
 		})
 	}
+	live.loaded(ctx, me, chatIDs, newest)
 	return chats, nil
 }

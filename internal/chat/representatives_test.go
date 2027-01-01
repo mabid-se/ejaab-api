@@ -185,10 +185,14 @@ func TestARemovedRepresentativeGetsNoFurtherMessage(t *testing.T) {
 
 	// Everyone gets the message as they would read it.
 	sent := a.writeWell(t, farhan, id, 1, "From Farhan")
+	sent.Receipt = new("sent")
 	brother.expectEvent(t, messageEvent(t, id, sent))
 	sent.SentByMe = false
 	his.expectEvent(t, messageEvent(t, id, sent))
-	sent.Mine, sent.SentBy = false, &sender{"Farhan", "brother"}
+	for _, p := range []*phone{brother, his} {
+		p.expectEvent(t, receiptsEvent(id, 1, "delivered"))
+	}
+	sent.Mine, sent.SentBy, sent.Receipt = false, &sender{"Farhan", "brother"}, nil
 	hers.expectEvent(t, messageEvent(t, id, sent))
 
 	// Without a valid ID he may not read, so he gets nothing.

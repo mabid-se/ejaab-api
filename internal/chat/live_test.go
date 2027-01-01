@@ -91,7 +91,10 @@ func (p *phone) expectClosed(t *testing.T, within time.Duration) error {
 // message. mine is true for the candidate's other phones, and false for the other side.
 func event(t *testing.T, chatID string, sent message, mine bool) string {
 	t.Helper()
-	sent.Mine, sent.SentByMe = mine, mine
+	sent.Mine, sent.SentByMe, sent.Receipt = mine, mine, nil
+	if mine {
+		sent.Receipt = new("sent") // it is sent to the phones before it can be delivered
+	}
 	return messageEvent(t, chatID, sent)
 }
 
@@ -100,6 +103,7 @@ func messageEvent(t *testing.T, chatID string, one message) string {
 	t.Helper()
 	data, err := json.Marshal(map[string]any{"type": "message", "chatId": chatID, "message": map[string]any{
 		"id": one.ID, "mine": one.Mine, "sentByMe": one.SentByMe, "sentBy": one.SentBy, "text": one.Text, "sentAt": one.SentAt,
+		"receipt": one.Receipt,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -120,6 +124,7 @@ func TestAMessageArrivesAtOnceOnEveryPhone(t *testing.T) {
 	hers.expectEvent(t, event(t, id, sent, false))
 	herOther.expectEvent(t, event(t, id, sent, false))
 	his.expectEvent(t, event(t, id, sent, true))
+	his.expectEvent(t, receiptsEvent(id, 1, "delivered"))
 
 	// A second try of the app saves nothing, so it sends nothing.
 	a.write(ali, id, messageID(1), "Salam")

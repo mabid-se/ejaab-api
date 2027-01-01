@@ -54,6 +54,7 @@ func GetPrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request,
 			"phone":             readPhone(profile.Candidate),
 			"profileVisibility": profile.Candidate.ProfileVisibility,
 			"foundMatch":        foundMatch,
+			"chat":              map[string]bool{"readReceipts": profile.Candidate.ReadReceipts},
 		})
 	}
 }
@@ -192,6 +193,24 @@ func SetNamePrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Requ
 			return db.New(tx).SaveNamePrivacy(ctx, db.SaveNamePrivacyParams{
 				ID: candidate.ID, FirstNameOnly: *body.FirstNameOnly,
 			})
+		})
+	}
+}
+
+// SetChatPrivacy answers PUT /api/v1/profile/privacy/chat (DEC-063).
+func SetChatPrivacy(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+		var body struct {
+			ReadReceipts *bool // nil when left out, so they are never switched by accident
+		}
+		if !httpx.ReadJSON(w, r, &body) {
+			return
+		}
+		saveSection(w, r, pool, accountID, OnlyCandidate, func(ctx context.Context, tx pgx.Tx, candidate db.Candidate) error {
+			if body.ReadReceipts == nil {
+				return wrongAnswer{"readReceipts", optionProblem}
+			}
+			return db.New(tx).SaveChatPrivacy(ctx, db.SaveChatPrivacyParams{ID: candidate.ID, ReadReceipts: *body.ReadReceipts})
 		})
 	}
 }

@@ -38,11 +38,15 @@ func readSenders(ctx context.Context, queries *db.Queries, messageIDs ...pgtype.
 	return wrote, err
 }
 
-// messageFor returns a message as this account on the side of this candidate sees it. The
+// messageFor returns a message as this member sees it, with the receipts of their side. The
 // other side gets only the first name of a representative: the candidate may hide the surname,
 // and it is often the same.
-func messageFor(candidateID, accountID pgtype.UUID, one db.Message, wrote senders) map[string]any {
-	mine := one.CandidateID == candidateID
+func messageFor(me member, one db.Message, wrote senders, receipts db.ChatReceipt) map[string]any {
+	mine := one.CandidateID == me.candidateID
+	var receipt any // also null for the messages of the other side
+	if mine {
+		receipt = receiptFor(one, receipts)
+	}
 	var sentBy any // stays null in the JSON for the candidate
 	if sender, found := wrote[one.ID]; found {
 		name := sender.FirstName
@@ -52,37 +56,27 @@ func messageFor(candidateID, accountID pgtype.UUID, one db.Message, wrote sender
 		sentBy = map[string]string{"name": name, "relationship": sender.Relationship}
 	}
 	return map[string]any{
-		"id": one.ID, "mine": mine, "sentByMe": one.AccountID == accountID, "sentBy": sentBy,
-		"text": one.Text, "sentAt": one.CreatedAt.Time.UTC(),
+		"id": one.ID, "mine": mine, "sentByMe": one.AccountID == me.accountID, "sentBy": sentBy,
+		"text": one.Text, "sentAt": one.CreatedAt.Time.UTC(), "receipt": receipt,
 	}
 }
 
 // ListMessages answers GET /api/v1/chats/{id}/messages.
-func ListMessages(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func ListMessages(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
-		me, ok := readMember(w, r, pool, accountID)
+		me, ok := readMember(w, r, live.pool, accountID)
 		if !ok {
 			return
 		}
-		queries := db.New(pool)
+		queries := db.New(live.pool)
 		id, _, ok := findChat(w, r, queries, me)
 		if !ok {
 			return
 		}
 		which := db.ListMessagesParams{ChatID: id, PageSize: messagesPageSize}
 		if before := r.URL.Query().Get("before"); before != "" {
-			var beforeID pgtype.UUID
-			var message db.Message
-			if beforeID.Scan(before) == nil { // otherwise it is not an ID, so no message has it
-				var err error
-				message, err = queries.GetMessage(r.Context(), beforeID)
-				if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-					httpx.WriteServerError(w, "message not read", err)
-					return
-				}
-			}
-			if message.ChatID != id { // also when there is no such message
-				httpx.WriteError(w, http.StatusNotFound, "Message not found.")
+			message, ok := findMessage(w, r, queries, id, before)
+			if !ok {
 				return
 			}
 			which.Before = message.Position
@@ -101,12 +95,40 @@ func ListMessages(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reques
 			httpx.WriteServerError(w, "senders not read", err)
 			return
 		}
+		receipts, err := queries.GetChatReceipts(r.Context(), db.GetChatReceiptsParams{ChatID: id, CandidateID: me.candidateID})
+		if err != nil {
+			httpx.WriteServerError(w, "receipts not read", err)
+			return
+		}
 		messages := []map[string]any{} // not nil, so the apps never receive null
 		for _, row := range rows {
-			messages = append(messages, messageFor(me.candidateID, me.accountID, row, wrote))
+			messages = append(messages, messageFor(me, row, wrote, receipts))
+		}
+		if len(rows) > 0 {
+			live.loaded(r.Context(), me, []pgtype.UUID{id}, rows[0].Position.Int64) // the newest one
 		}
 		httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": messages})
 	}
+}
+
+// findMessage returns the message of this chat with the ID that the app sent. If there is none,
+// it sends the error and returns false.
+func findMessage(w http.ResponseWriter, r *http.Request, queries *db.Queries, chatID pgtype.UUID, text string) (db.Message, bool) {
+	var id pgtype.UUID
+	var message db.Message
+	if id.Scan(text) == nil { // otherwise it is not written like an ID, so no message has it
+		var err error
+		message, err = queries.GetMessage(r.Context(), id)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			httpx.WriteServerError(w, "message not read", err)
+			return message, false
+		}
+	}
+	if message.ChatID != chatID { // also when there is no such message
+		httpx.WriteError(w, http.StatusNotFound, "Message not found.")
+		return message, false
+	}
+	return message, true
 }
 
 // Send answers POST /api/v1/chats/{id}/messages. The message is saved first, and then sent to
@@ -154,12 +176,22 @@ func Send(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgt
 			httpx.WriteError(w, http.StatusConflict, "This chat has ended.")
 		case err != nil:
 			httpx.WriteServerError(w, "message not saved", err)
-		case !isNew:
-			httpx.WriteJSON(w, http.StatusOK, messageFor(me.candidateID, accountID, saved, wrote))
-		default:
-			live.messageSent(r.Context(), saved, wrote)
-			httpx.WriteJSON(w, http.StatusCreated, messageFor(me.candidateID, accountID, saved, wrote))
 		}
+		if err != nil {
+			return
+		}
+		status := http.StatusOK
+		if isNew {
+			status = http.StatusCreated
+			live.messageSent(r.Context(), saved, wrote)
+		}
+		// After sending it live, because this answer can arrive later than the receipts event.
+		receipts, err := db.New(live.pool).GetChatReceipts(r.Context(), db.GetChatReceiptsParams{ChatID: chatID, CandidateID: me.candidateID})
+		if err != nil { // the app tries again, and the message is not saved twice
+			httpx.WriteServerError(w, "receipts not read", err)
+			return
+		}
+		httpx.WriteJSON(w, status, messageFor(me, saved, wrote, receipts))
 	}
 }
 

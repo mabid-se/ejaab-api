@@ -39,8 +39,30 @@ func (q *Queries) FindChat(ctx context.Context, arg FindChatParams) (pgtype.UUID
 	return chat_id, err
 }
 
+const getChatReceipts = `-- name: GetChatReceipts :one
+SELECT chat_id, candidate_id, delivered_position, shows_read FROM chat_receipts WHERE chat_id = $1 AND candidate_id = $2
+`
+
+type GetChatReceiptsParams struct {
+	ChatID      pgtype.UUID
+	CandidateID pgtype.UUID
+}
+
+// What this side may know about its own messages.
+func (q *Queries) GetChatReceipts(ctx context.Context, arg GetChatReceiptsParams) (ChatReceipt, error) {
+	row := q.db.QueryRow(ctx, getChatReceipts, arg.ChatID, arg.CandidateID)
+	var i ChatReceipt
+	err := row.Scan(
+		&i.ChatID,
+		&i.CandidateID,
+		&i.DeliveredPosition,
+		&i.ShowsRead,
+	)
+	return i, err
+}
+
 const getMessage = `-- name: GetMessage :one
-SELECT id, chat_id, candidate_id, account_id, text, position, created_at FROM messages WHERE id = $1
+SELECT id, chat_id, candidate_id, account_id, text, position, created_at, opened_at FROM messages WHERE id = $1
 `
 
 func (q *Queries) GetMessage(ctx context.Context, id pgtype.UUID) (Message, error) {
@@ -54,6 +76,7 @@ func (q *Queries) GetMessage(ctx context.Context, id pgtype.UUID) (Message, erro
 		&i.Text,
 		&i.Position,
 		&i.CreatedAt,
+		&i.OpenedAt,
 	)
 	return i, err
 }
@@ -76,13 +99,13 @@ func (q *Queries) GetOtherCandidate(ctx context.Context, arg GetOtherCandidatePa
 }
 
 const listChatAccounts = `-- name: ListChatAccounts :many
-SELECT candidates.account_id::uuid AS account_id, sides.candidate_id
+SELECT candidates.account_id::uuid AS account_id, sides.candidate_id, true AS is_candidate
 FROM chat_sides AS sides
 JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
 JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
 WHERE sides.chat_id = $1
 UNION ALL
-SELECT accounts.id, sides.candidate_id
+SELECT accounts.id, sides.candidate_id, false
 FROM chat_sides AS sides
 JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
     AND candidates.verification_status = 'verified'
@@ -96,6 +119,7 @@ WHERE sides.chat_id = $1
 type ListChatAccountsRow struct {
 	AccountID   pgtype.UUID
 	CandidateID pgtype.UUID
+	IsCandidate bool
 }
 
 // Who gets the live events of this chat now, and on which side each one is: both candidates, and
@@ -109,7 +133,7 @@ func (q *Queries) ListChatAccounts(ctx context.Context, chatID pgtype.UUID) ([]L
 	var items []ListChatAccountsRow
 	for rows.Next() {
 		var i ListChatAccountsRow
-		if err := rows.Scan(&i.AccountID, &i.CandidateID); err != nil {
+		if err := rows.Scan(&i.AccountID, &i.CandidateID, &i.IsCandidate); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -127,20 +151,25 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
     EXISTS (SELECT 1 FROM viewable_candidates AS viewable
         WHERE viewable.viewer_id = sides.candidate_id AND viewable.candidate_id = sides.other_candidate_id) AS is_viewable,
     (SELECT count(*) FROM messages WHERE messages.chat_id = sides.chat_id
-        AND messages.candidate_id <> sides.candidate_id) AS unread,
+        AND messages.candidate_id <> sides.candidate_id
+        AND messages.position > coalesce((SELECT members.read_position FROM chat_members AS members
+            WHERE members.chat_id = sides.chat_id AND members.account_id = $1::uuid), 0)) AS unread,
     newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
-    newest.created_at AS message_created_at
+    newest.created_at AS message_created_at, newest.position AS message_position, newest.opened_at AS message_opened_at,
+    receipts.delivered_position, receipts.shows_read
 FROM chat_sides AS sides
 JOIN candidates AS other ON other.id = sides.other_candidate_id
+JOIN chat_receipts AS receipts ON receipts.chat_id = sides.chat_id AND receipts.candidate_id = sides.candidate_id
 LEFT JOIN messages AS newest ON newest.chat_id = sides.chat_id
     AND newest.position = (SELECT max(messages.position) FROM messages WHERE messages.chat_id = sides.chat_id)
-WHERE sides.candidate_id = $1::uuid
-    AND ($2::uuid IS NULL OR sides.chat_id = $2::uuid)
+WHERE sides.candidate_id = $2::uuid
+    AND ($3::uuid IS NULL OR sides.chat_id = $3::uuid)
 ORDER BY greatest(sides.opened_at, newest.created_at) DESC, sides.chat_id
-LIMIT $3::bigint OFFSET $4::bigint
+LIMIT $4::bigint OFFSET $5::bigint
 `
 
 type ListChatsParams struct {
+	AccountID   pgtype.UUID
 	CandidateID pgtype.UUID
 	ID          pgtype.UUID
 	PageSize    int64
@@ -159,12 +188,17 @@ type ListChatsRow struct {
 	MessageAccountID   pgtype.UUID
 	MessageText        pgtype.Text
 	MessageCreatedAt   pgtype.Timestamptz
+	MessagePosition    pgtype.Int8
+	MessageOpenedAt    pgtype.Timestamptz
+	DeliveredPosition  int64
+	ShowsRead          pgtype.Bool
 }
 
 // One page of the chats of this candidate, the newest activity first, or only the one with
 // this ID. An ended one stays. The last message is empty before the first one.
 func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListChatsRow, error) {
 	rows, err := q.db.Query(ctx, listChats,
+		arg.AccountID,
 		arg.CandidateID,
 		arg.ID,
 		arg.PageSize,
@@ -189,6 +223,10 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 			&i.MessageAccountID,
 			&i.MessageText,
 			&i.MessageCreatedAt,
+			&i.MessagePosition,
+			&i.MessageOpenedAt,
+			&i.DeliveredPosition,
+			&i.ShowsRead,
 		); err != nil {
 			return nil, err
 		}
@@ -247,7 +285,7 @@ func (q *Queries) ListMessageSenders(ctx context.Context, ids []pgtype.UUID) ([]
 }
 
 const listMessages = `-- name: ListMessages :many
-SELECT id, chat_id, candidate_id, account_id, text, position, created_at FROM messages
+SELECT id, chat_id, candidate_id, account_id, text, position, created_at, opened_at FROM messages
 WHERE chat_id = $1 AND ($2::bigint IS NULL OR position < $2::bigint)
 ORDER BY position DESC LIMIT $3::bigint
 `
@@ -276,6 +314,7 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]M
 			&i.Text,
 			&i.Position,
 			&i.CreatedAt,
+			&i.OpenedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -333,10 +372,83 @@ func (q *Queries) OpenChat(ctx context.Context, arg OpenChatParams) error {
 	return err
 }
 
+const openMessages = `-- name: OpenMessages :exec
+UPDATE messages SET opened_at = now()
+WHERE chat_id = $1 AND candidate_id <> $2 AND position <= $3::bigint AND opened_at IS NULL
+`
+
+type OpenMessagesParams struct {
+	ChatID      pgtype.UUID
+	CandidateID pgtype.UUID
+	Position    int64
+}
+
+// Keeps the first time at which the candidate opened each message of the other side.
+func (q *Queries) OpenMessages(ctx context.Context, arg OpenMessagesParams) error {
+	_, err := q.db.Exec(ctx, openMessages, arg.ChatID, arg.CandidateID, arg.Position)
+	return err
+}
+
+const saveDelivered = `-- name: SaveDelivered :many
+INSERT INTO chat_members (chat_id, account_id, delivered_position, delivered_at)
+SELECT chats.id, $1::uuid, newest.position, now()
+FROM chats
+CROSS JOIN LATERAL (SELECT messages.position FROM messages
+    WHERE messages.chat_id = chats.id AND messages.candidate_id <> $2::uuid AND messages.position <= $3::bigint
+    ORDER BY messages.position DESC LIMIT 1) AS newest
+WHERE chats.id = ANY($4::uuid[])
+ORDER BY chats.id
+ON CONFLICT (chat_id, account_id) DO UPDATE
+SET delivered_position = excluded.delivered_position, delivered_at = excluded.delivered_at
+WHERE chat_members.delivered_position < excluded.delivered_position
+RETURNING chat_id, (SELECT messages.id FROM messages
+    WHERE messages.chat_id = chat_members.chat_id AND messages.position = chat_members.delivered_position)::uuid AS message_id
+`
+
+type SaveDeliveredParams struct {
+	AccountID   pgtype.UUID
+	CandidateID pgtype.UUID
+	Position    int64
+	ChatIds     []pgtype.UUID
+}
+
+type SaveDeliveredRow struct {
+	ChatID    pgtype.UUID
+	MessageID pgtype.UUID
+}
+
+// Saves that the messages of the other side up to this position reached this account. Returns
+// the newest one of each chat where that is new. The order of the chats is always the same, or
+// two phones that load them at the same moment could block each other.
+func (q *Queries) SaveDelivered(ctx context.Context, arg SaveDeliveredParams) ([]SaveDeliveredRow, error) {
+	rows, err := q.db.Query(ctx, saveDelivered,
+		arg.AccountID,
+		arg.CandidateID,
+		arg.Position,
+		arg.ChatIds,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SaveDeliveredRow
+	for rows.Next() {
+		var i SaveDeliveredRow
+		if err := rows.Scan(&i.ChatID, &i.MessageID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const saveMessage = `-- name: SaveMessage :one
 INSERT INTO messages (id, chat_id, candidate_id, account_id, text, created_at)
 VALUES ($1, $2, $3, $4, $5, clock_timestamp())
-ON CONFLICT (id) DO NOTHING RETURNING id, chat_id, candidate_id, account_id, text, position, created_at
+ON CONFLICT (id) DO NOTHING RETURNING id, chat_id, candidate_id, account_id, text, position, created_at, opened_at
 `
 
 type SaveMessageParams struct {
@@ -366,6 +478,38 @@ func (q *Queries) SaveMessage(ctx context.Context, arg SaveMessageParams) (Messa
 		&i.Text,
 		&i.Position,
 		&i.CreatedAt,
+		&i.OpenedAt,
 	)
 	return i, err
+}
+
+const saveRead = `-- name: SaveRead :one
+UPDATE chat_members SET read_position = newest.position, read_at = now()
+FROM (SELECT messages.id, messages.position FROM messages
+    WHERE messages.chat_id = $1::uuid AND messages.candidate_id <> $2::uuid AND messages.position <= $3::bigint
+    ORDER BY messages.position DESC LIMIT 1) AS newest
+WHERE chat_members.chat_id = $1::uuid AND chat_members.account_id = $4::uuid
+    AND coalesce(chat_members.read_position, 0) < newest.position
+RETURNING newest.id
+`
+
+type SaveReadParams struct {
+	ChatID      pgtype.UUID
+	CandidateID pgtype.UUID
+	Position    int64
+	AccountID   pgtype.UUID
+}
+
+// Saves that this account read the messages of the other side up to this position, and returns
+// the newest one. No row means that it read them before. SaveDelivered comes first.
+func (q *Queries) SaveRead(ctx context.Context, arg SaveReadParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, saveRead,
+		arg.ChatID,
+		arg.CandidateID,
+		arg.Position,
+		arg.AccountID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }

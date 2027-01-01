@@ -127,6 +127,7 @@ type Candidate struct {
 	VerificationStatus        string
 	ApprovalStatus            string
 	ProfileVisibility         string
+	ReadReceipts              bool
 }
 
 type CandidateLanguage struct {
@@ -140,6 +141,22 @@ type Chat struct {
 	CandidateID1 pgtype.UUID
 	CandidateID2 pgtype.UUID
 	OpenedAt     pgtype.Timestamptz
+}
+
+type ChatMember struct {
+	ChatID            pgtype.UUID
+	AccountID         pgtype.UUID
+	DeliveredPosition int64
+	DeliveredAt       pgtype.Timestamptz
+	ReadPosition      pgtype.Int8
+	ReadAt            pgtype.Timestamptz
+}
+
+type ChatReceipt struct {
+	ChatID            pgtype.UUID
+	CandidateID       pgtype.UUID
+	DeliveredPosition int64
+	ShowsRead         pgtype.Bool
 }
 
 type ChatSide struct {
@@ -343,6 +360,7 @@ type Message struct {
 	Text        string
 	Position    pgtype.Int8
 	CreatedAt   pgtype.Timestamptz
+	OpenedAt    pgtype.Timestamptz
 }
 
 type Option struct {

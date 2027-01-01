@@ -33,11 +33,15 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
     EXISTS (SELECT 1 FROM viewable_candidates AS viewable
         WHERE viewable.viewer_id = sides.candidate_id AND viewable.candidate_id = sides.other_candidate_id) AS is_viewable,
     (SELECT count(*) FROM messages WHERE messages.chat_id = sides.chat_id
-        AND messages.candidate_id <> sides.candidate_id) AS unread,
+        AND messages.candidate_id <> sides.candidate_id
+        AND messages.position > coalesce((SELECT members.read_position FROM chat_members AS members
+            WHERE members.chat_id = sides.chat_id AND members.account_id = @account_id::uuid), 0)) AS unread,
     newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
-    newest.created_at AS message_created_at
+    newest.created_at AS message_created_at, newest.position AS message_position, newest.opened_at AS message_opened_at,
+    receipts.delivered_position, receipts.shows_read
 FROM chat_sides AS sides
 JOIN candidates AS other ON other.id = sides.other_candidate_id
+JOIN chat_receipts AS receipts ON receipts.chat_id = sides.chat_id AND receipts.candidate_id = sides.candidate_id
 LEFT JOIN messages AS newest ON newest.chat_id = sides.chat_id
     AND newest.position = (SELECT max(messages.position) FROM messages WHERE messages.chat_id = sides.chat_id)
 WHERE sides.candidate_id = @candidate_id::uuid
@@ -80,13 +84,13 @@ ON CONFLICT (id) DO NOTHING RETURNING *;
 -- name: ListChatAccounts :many
 -- Who gets the live events of this chat now, and on which side each one is: both candidates, and
 -- each representative who may read it, when both the representative and the candidate are verified.
-SELECT candidates.account_id::uuid AS account_id, sides.candidate_id
+SELECT candidates.account_id::uuid AS account_id, sides.candidate_id, true AS is_candidate
 FROM chat_sides AS sides
 JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
 JOIN accounts ON accounts.id = candidates.account_id AND accounts.deleted_at IS NULL
 WHERE sides.chat_id = $1
 UNION ALL
-SELECT accounts.id, sides.candidate_id
+SELECT accounts.id, sides.candidate_id, false
 FROM chat_sides AS sides
 JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
     AND candidates.verification_status = 'verified'
@@ -95,3 +99,41 @@ JOIN representative_links AS links ON links.candidate_id = sides.candidate_id AN
 JOIN representatives ON representatives.account_id = links.account_id AND representatives.verification_status = 'verified'
 JOIN accounts ON accounts.id = links.account_id AND accounts.deleted_at IS NULL
 WHERE sides.chat_id = $1;
+
+-- name: GetChatReceipts :one
+-- What this side may know about its own messages.
+SELECT * FROM chat_receipts WHERE chat_id = $1 AND candidate_id = $2;
+
+-- name: SaveDelivered :many
+-- Saves that the messages of the other side up to this position reached this account. Returns
+-- the newest one of each chat where that is new. The order of the chats is always the same, or
+-- two phones that load them at the same moment could block each other.
+INSERT INTO chat_members (chat_id, account_id, delivered_position, delivered_at)
+SELECT chats.id, @account_id::uuid, newest.position, now()
+FROM chats
+CROSS JOIN LATERAL (SELECT messages.position FROM messages
+    WHERE messages.chat_id = chats.id AND messages.candidate_id <> @candidate_id::uuid AND messages.position <= @position::bigint
+    ORDER BY messages.position DESC LIMIT 1) AS newest
+WHERE chats.id = ANY(@chat_ids::uuid[])
+ORDER BY chats.id
+ON CONFLICT (chat_id, account_id) DO UPDATE
+SET delivered_position = excluded.delivered_position, delivered_at = excluded.delivered_at
+WHERE chat_members.delivered_position < excluded.delivered_position
+RETURNING chat_id, (SELECT messages.id FROM messages
+    WHERE messages.chat_id = chat_members.chat_id AND messages.position = chat_members.delivered_position)::uuid AS message_id;
+
+-- name: SaveRead :one
+-- Saves that this account read the messages of the other side up to this position, and returns
+-- the newest one. No row means that it read them before. SaveDelivered comes first.
+UPDATE chat_members SET read_position = newest.position, read_at = now()
+FROM (SELECT messages.id, messages.position FROM messages
+    WHERE messages.chat_id = @chat_id::uuid AND messages.candidate_id <> @candidate_id::uuid AND messages.position <= @position::bigint
+    ORDER BY messages.position DESC LIMIT 1) AS newest
+WHERE chat_members.chat_id = @chat_id::uuid AND chat_members.account_id = @account_id::uuid
+    AND coalesce(chat_members.read_position, 0) < newest.position
+RETURNING newest.id;
+
+-- name: OpenMessages :exec
+-- Keeps the first time at which the candidate opened each message of the other side.
+UPDATE messages SET opened_at = now()
+WHERE chat_id = @chat_id AND candidate_id <> @candidate_id AND position <= @position::bigint AND opened_at IS NULL;

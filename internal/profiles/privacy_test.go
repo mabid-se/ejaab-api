@@ -13,6 +13,7 @@ const (
 	anyoneVerified = `{"whoCanInvite":"anyone_verified"}`
 	meetsMandatory = `{"whoCanInvite":"meets_mandatory"}`
 
+	chatPrivacyURL  = "/api/v1/profile/privacy/chat"
 	photoPrivacyURL = "/api/v1/profile/privacy/photos"
 	openAlbum       = `{"albumVisibility":"verified_users","blurUntilAccepted":false}` // the starting value
 )
@@ -108,12 +109,32 @@ func TestTheAlbumNeedsAKnownLevelAndABlurAnswer(t *testing.T) {
 	a.expectPrivacy(t, hafsa, meetsMandatory, strict)
 }
 
+// M6-02: AC-8, and the switch of AC-3 and AC-5
+func TestReadReceiptsAreOnUntilTheCandidateSwitchesThemOff(t *testing.T) {
+	t.Parallel()
+	a := newApp(t)
+	hafsa, ali := a.candidate(t, "hafsa", "female"), a.candidate(t, "ali", "male")
+	a.expectPrivacyPart(t, hafsa, "chat", `{"readReceipts":true}`)
+
+	expect(t, a.send("PUT", chatPrivacyURL, hafsa, `{"readReceipts":false}`), http.StatusNoContent, "")
+	a.expectPrivacyPart(t, hafsa, "chat", `{"readReceipts":false}`)
+	a.expectPrivacyPart(t, ali, "chat", `{"readReceipts":true}`)   // only hers changed
+	for _, body := range []string{`{}`, `{"readReceipts":null}`} { // never switched on by accident
+		expectFieldError(t, a.send("PUT", chatPrivacyURL, hafsa, body), "readReceipts", chooseOption)
+	}
+	a.expectPrivacyPart(t, hafsa, "chat", `{"readReceipts":false}`)
+
+	expect(t, a.send("PUT", chatPrivacyURL, hafsa, `{"readReceipts":true}`), http.StatusNoContent, "")
+	a.expectPrivacyPart(t, hafsa, "chat", `{"readReceipts":true}`)
+}
+
 // changes are right requests, one for each address that changes a privacy setting.
 var changes = []struct{ method, url, body string }{
 	{"PUT", invitationsURL, anyoneVerified},
 	{"PUT", photoPrivacyURL, openAlbum},
 	{"PUT", fieldPrivacyURL, `{"smoking":"only_me"}`},
 	{"PUT", namePrivacyURL, `{"firstNameOnly":true}`},
+	{"PUT", chatPrivacyURL, `{"readReceipts":false}`},
 	{"PUT", hideProfileURL, hideMe},
 	{"PUT", "/api/v1/profile/found-match", `{"storyConsent":false}`},
 	{"PUT", phoneURL, privatePhone},

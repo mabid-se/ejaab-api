@@ -147,24 +147,32 @@ func (l *Live) drop(accountID pgtype.UUID, events chan []byte) {
 }
 
 // send gives an event to every phone of an account. It never waits: a phone that is too slow
-// is closed, and loads everything again when it comes back.
-func (l *Live) send(accountID pgtype.UUID, event []byte) {
+// is closed, and loads everything again when it comes back. It returns false if no phone is there.
+func (l *Live) send(accountID pgtype.UUID, event []byte) (sent bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for events := range l.phones[accountID] {
 		select {
 		case events <- event:
+			sent = true
 		default: // no room left
 			l.drop(accountID, events)
 		}
 	}
+	return sent
 }
 
-// messageSent sends a new message to everyone in its chat, also to the other phones of the sender.
+// messageSent sends a new message to everyone in its chat, also to the other phones of the
+// sender. It is delivered to whoever of the other side is connected now.
 func (l *Live) messageSent(ctx context.Context, message db.Message, wrote senders) {
-	l.tell(ctx, message.ChatID, func(candidateID, accountID pgtype.UUID) map[string]any {
-		return map[string]any{"type": "message", "message": messageFor(candidateID, accountID, message, wrote)}
+	reached := l.tell(ctx, message.ChatID, func(reader member) map[string]any {
+		return map[string]any{"type": "message", "message": messageFor(reader, message, wrote, db.ChatReceipt{})}
 	})
+	for _, reader := range reached {
+		if reader.candidateID != message.CandidateID {
+			l.loaded(ctx, reader, []pgtype.UUID{message.ChatID}, message.Position.Int64)
+		}
+	}
 }
 
 // ChatChanged tells both people that the chat between them opened or ended.
@@ -174,27 +182,34 @@ func (l *Live) ChatChanged(ctx context.Context, oneID, otherID pgtype.UUID) {
 		slog.Error("live event not sent", "error", err)
 		return
 	}
-	l.tell(ctx, chatID, func(_, _ pgtype.UUID) map[string]any { return map[string]any{"type": "chat_changed"} })
+	l.tell(ctx, chatID, func(member) map[string]any { return map[string]any{"type": "chat_changed"} })
 }
 
-// tell sends an event to everyone who may read this chat now. eventFor makes it for one
-// account, which is on the side of this candidate. An error is only logged: what happened
-// is saved, and the apps load it later.
-func (l *Live) tell(ctx context.Context, chatID pgtype.UUID, eventFor func(candidateID, accountID pgtype.UUID) map[string]any) {
+// tell sends an event to everyone who may read this chat now, and returns those with a
+// connected phone. eventFor makes it for one of them, or returns nil for nothing. An error is
+// only logged: what happened is saved, and the apps load it later.
+func (l *Live) tell(ctx context.Context, chatID pgtype.UUID, eventFor func(reader member) map[string]any) (reached []member) {
 	// Without the cancel, the others also get it when the sender's own request breaks off now.
 	readers, err := db.New(l.pool).ListChatAccounts(context.WithoutCancel(ctx), chatID)
 	if err != nil {
 		slog.Error("live event not sent", "error", err)
-		return
+		return nil
 	}
-	for _, reader := range readers {
-		event := eventFor(reader.CandidateID, reader.AccountID)
+	for _, row := range readers {
+		reader := member{candidateID: row.CandidateID, accountID: row.AccountID, isCandidate: row.IsCandidate}
+		event := eventFor(reader)
+		if event == nil {
+			continue
+		}
 		event["chatId"] = chatID
 		data, err := json.Marshal(event)
 		if err != nil {
 			slog.Error("live event not sent", "error", err)
-			return
+			return reached
 		}
-		l.send(reader.AccountID, data)
+		if l.send(reader.accountID, data) {
+			reached = append(reached, reader)
+		}
 	}
+	return reached
 }
