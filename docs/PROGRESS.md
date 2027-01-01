@@ -86,6 +86,7 @@ Update this file at the end of every slice.
 - **M6-01:** Real-time text chat. Two connected candidates have one chat, also before the first message, and a message of up to 2,000 characters arrives at once on every phone. Nothing is saved twice or lost when the network fails. After the connection ends, or after a block, both can still read but not write, and connecting again opens the same chat. Whoever is not verified only reads. Not yet tried on `ejaab-dev`.
 - **M6-04:** Sender labels. A representative with the permission reads the candidate's chats, also the earlier messages, and writes in them under their own name. Everyone sees on the message who wrote it and how they are related, and the other side sees only the first name. Each chat says which kinds of people read along on the other side. The representative and the candidate must both be verified, and a removed one gets nothing more, at once. Not yet tried on `ejaab-dev`.
 - **M6-02:** Read receipts. The sender sees when a message was delivered to the other candidate's phone and when they read it, at once if online. A representative or wali who reads it doesn't count. Whoever switches read receipts off no longer shows or sees "read", also for older messages, but "delivered" stays. Each account has its own unread number, the same on all its phones. Not yet tried on `ejaab-dev`.
+- **M6-03:** Typing and online status. Connected people see in the chat when the other candidate is online, was last seen or is typing, and the typing of a representative shows their name. One switch hides all three, at once, and whoever uses it still sees the others. Nobody else ever sees it, and nothing more after the connection ends. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -96,7 +97,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 1. M6-01 ✅ Real-time text chat
 2. M6-04 ✅ Sender labels
 3. M6-02 ✅ Read receipts
-4. M6-03 Typing and online status
+4. M6-03 ✅ Typing and online status
 5. M6-05 Text checks and limits
 6. M6-11 Full push notifications
 7. M6-07 Edit messages
@@ -118,7 +119,7 @@ Each slice adds its steps here.
 1. Before M3-06: turn on virtualization and install Docker with `docs/DOCKER_SETUP.md`. Drive `C:` had only 11 GB free on 2027-01-01, so free some space first, and move Docker's disk image to `D:` in its settings.
 2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
 3. Every slice: run `goose up` once, after the last slice.
-4. M6-01, M6-04 and M6-02: try steps 56 to 58 under "Test with the apps".
+4. M6-01, M6-04, M6-02 and M6-03: try steps 56 to 59 under "Test with the apps".
 5. Add the decisions of 2027-01-01 at the end of the M6 specs to the decisions log in `ejaab-requirements`.
 
 ## M5: built and merged
@@ -343,6 +344,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 56. M6-01: in `ejaab-mobile`, on two phones, log in as two connected people: each must have a chat with the other, also if they connected before this slice. Send a message: it must be on the other phone within 2 seconds. Turn off the network of one phone, send it two messages, and turn it on again: both must be there, in the right order. End the connection: both must still read the chat, neither can write, and nothing says who ended it. Connect again: the same chat must open with the old messages.
 57. M6-04: in `ejaab-mobile`, log in as a verified Full manager of one of the two people of step 56: all earlier messages must be there. Send a message: the other person must see it under the first name and the relationship of the representative, and the candidate under the full name. The other person's chat must say that a representative reads along. In the candidate's app, switch off "send messages": the representative must still read, but not write. Remove the representative while their app shows the chat: no new message may arrive there, and the old ones keep their name.
 58. M6-02: in `ejaab-mobile`, with the two people of step 56 on two phones: close the app on one phone and send it a message. It must say "sent". Open the app there, but not the chat: now "delivered". Open the chat: now "read", at once. Switch off read receipts on one phone: after loading the chat again, neither sees "read" any more, also on older messages, but "delivered" still works. Switch them on again: "read" is back. Let a representative of the receiver open a new message first: it must not say "read".
+59. M6-03: in `ejaab-mobile`, with the two people of step 56 on two phones: open the app on both: each must see "online". Close it on one phone: the other must show when that person was last seen. Type on one phone: the other must say so within 2 seconds, and stop about 5 seconds after you stop. Let a representative type: the other person must see their first name and relationship. Switch off the online status on one phone: the other must at once show neither online, last seen nor typing, while the first still sees them. End the connection: nobody sees it any more.
 
 **Before the API goes live:**
 

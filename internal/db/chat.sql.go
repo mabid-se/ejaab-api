@@ -98,6 +98,41 @@ func (q *Queries) GetOtherCandidate(ctx context.Context, arg GetOtherCandidatePa
 	return other_candidate_id, err
 }
 
+const getTypist = `-- name: GetTypist :one
+SELECT sides.candidate_id, representatives.first_name, links.relationship
+FROM chat_sides AS sides
+JOIN connected_candidates AS connected ON connected.candidate_id = sides.candidate_id
+    AND connected.other_candidate_id = sides.other_candidate_id
+JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
+    AND candidates.verification_status = 'verified'
+JOIN accounts ON accounts.id = $1::uuid AND accounts.deleted_at IS NULL
+LEFT JOIN representative_links AS links ON links.candidate_id = candidates.id AND links.account_id = accounts.id
+    AND links.status = 'active' AND 'send_messages' = ANY(links.permissions)
+LEFT JOIN representatives ON representatives.account_id = links.account_id AND representatives.verification_status = 'verified'
+WHERE sides.chat_id = $2
+    AND ((candidates.account_id = accounts.id AND candidates.online_status) OR representatives.account_id IS NOT NULL)
+`
+
+type GetTypistParams struct {
+	AccountID pgtype.UUID
+	ChatID    pgtype.UUID
+}
+
+type GetTypistRow struct {
+	CandidateID  pgtype.UUID
+	FirstName    pgtype.Text
+	Relationship pgtype.Text
+}
+
+// Who types in this chat, if they may write there now and don't hide it. The name is empty for
+// the candidate. The switch is only about the candidate's own typing.
+func (q *Queries) GetTypist(ctx context.Context, arg GetTypistParams) (GetTypistRow, error) {
+	row := q.db.QueryRow(ctx, getTypist, arg.AccountID, arg.ChatID)
+	var i GetTypistRow
+	err := row.Scan(&i.CandidateID, &i.FirstName, &i.Relationship)
+	return i, err
+}
+
 const listChatAccounts = `-- name: ListChatAccounts :many
 SELECT candidates.account_id::uuid AS account_id, sides.candidate_id, true AS is_candidate
 FROM chat_sides AS sides
@@ -156,7 +191,8 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
             WHERE members.chat_id = sides.chat_id AND members.account_id = $1::uuid), 0)) AS unread,
     newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
     newest.created_at AS message_created_at, newest.position AS message_position, newest.opened_at AS message_opened_at,
-    receipts.delivered_position, receipts.shows_read
+    receipts.delivered_position, receipts.shows_read,
+    other.account_id AS other_account_id, other.online_status, other.last_seen_at
 FROM chat_sides AS sides
 JOIN candidates AS other ON other.id = sides.other_candidate_id
 JOIN chat_receipts AS receipts ON receipts.chat_id = sides.chat_id AND receipts.candidate_id = sides.candidate_id
@@ -192,6 +228,9 @@ type ListChatsRow struct {
 	MessageOpenedAt    pgtype.Timestamptz
 	DeliveredPosition  int64
 	ShowsRead          pgtype.Bool
+	OtherAccountID     pgtype.UUID
+	OnlineStatus       bool
+	LastSeenAt         pgtype.Timestamptz
 }
 
 // One page of the chats of this candidate, the newest activity first, or only the one with
@@ -227,6 +266,9 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 			&i.MessageOpenedAt,
 			&i.DeliveredPosition,
 			&i.ShowsRead,
+			&i.OtherAccountID,
+			&i.OnlineStatus,
+			&i.LastSeenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -315,6 +357,49 @@ func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]M
 			&i.Position,
 			&i.CreatedAt,
 			&i.OpenedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPresenceChats = `-- name: ListPresenceChats :many
+SELECT sides.chat_id, sides.candidate_id, candidates.online_status, candidates.last_seen_at
+FROM candidates
+JOIN chat_sides AS sides ON sides.candidate_id = candidates.id
+JOIN connected_candidates AS connected ON connected.candidate_id = sides.candidate_id
+    AND connected.other_candidate_id = sides.other_candidate_id
+WHERE candidates.account_id = $1 AND candidates.deleted_at IS NULL
+`
+
+type ListPresenceChatsRow struct {
+	ChatID       pgtype.UUID
+	CandidateID  pgtype.UUID
+	OnlineStatus bool
+	LastSeenAt   pgtype.Timestamptz
+}
+
+// The open chats of the candidate with this account, and what the other side may see there. A
+// representative has none, because only their typing is shown.
+func (q *Queries) ListPresenceChats(ctx context.Context, accountID pgtype.UUID) ([]ListPresenceChatsRow, error) {
+	rows, err := q.db.Query(ctx, listPresenceChats, accountID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListPresenceChatsRow
+	for rows.Next() {
+		var i ListPresenceChatsRow
+		if err := rows.Scan(
+			&i.ChatID,
+			&i.CandidateID,
+			&i.OnlineStatus,
+			&i.LastSeenAt,
 		); err != nil {
 			return nil, err
 		}
@@ -443,6 +528,15 @@ func (q *Queries) SaveDelivered(ctx context.Context, arg SaveDeliveredParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const saveLastSeen = `-- name: SaveLastSeen :exec
+UPDATE candidates SET last_seen_at = now() WHERE account_id = $1 AND deleted_at IS NULL
+`
+
+func (q *Queries) SaveLastSeen(ctx context.Context, accountID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, saveLastSeen, accountID)
+	return err
 }
 
 const saveMessage = `-- name: SaveMessage :one

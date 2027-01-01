@@ -75,7 +75,7 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("GET "+chatsURL+"/{id}/messages", login.ForUser(chat.ListMessages(live)))
 	mux.HandleFunc("POST "+chatsURL+"/{id}/messages", login.ForUser(chat.Send(live)))
 	mux.HandleFunc("POST "+chatsURL+"/{id}/read", login.ForUser(chat.Read(live)))
-	mux.HandleFunc("PUT "+chatPrivacyURL, login.ForUser(profiles.SetChatPrivacy(pool)))
+	mux.HandleFunc("PUT "+chatPrivacyURL, login.ForUser(profiles.SetChatPrivacy(pool, live.PresenceSwitched)))
 	mux.HandleFunc("GET "+liveURL, login.ForUserUntil(live.Open))
 	mux.HandleFunc("POST /api/v1/invitations", login.ForUser(invitations.Send(notifier, photos, time.Now)))
 	mux.HandleFunc("POST /api/v1/invitations/{id}/accept", login.ForUser(invitations.Accept(notifier, photos, live)))

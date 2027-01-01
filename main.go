@@ -95,7 +95,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("PUT /api/v1/profile/privacy/photos", login.ForUser(profiles.SetPhotoPrivacy(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/fields", login.ForUser(profiles.SetFieldVisibility(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/name", login.ForUser(profiles.SetNamePrivacy(pool)))
-	mux.HandleFunc("PUT /api/v1/profile/privacy/chat", login.ForUser(profiles.SetChatPrivacy(pool)))
+	mux.HandleFunc("PUT /api/v1/profile/privacy/chat", login.ForUser(profiles.SetChatPrivacy(pool, live.PresenceSwitched)))
 	mux.HandleFunc("PUT /api/v1/profile/privacy/visibility", login.ForUser(profiles.SetProfileVisibility(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/found-match", login.ForUser(profiles.SetFoundMatch(pool)))
 	mux.HandleFunc("PUT /api/v1/profile/phone", login.ForUser(profiles.SetPhone(pool)))

@@ -61,7 +61,7 @@ var upgrader = websocket.Upgrader{
 // the latest when the access token expires.
 func (l *Live) Open(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID, expiresAt time.Time) {
 	// Before the phone hears that it is connected, so it can't miss an event in between.
-	events := l.add(accountID)
+	events, isFirst := l.add(accountID)
 	defer l.remove(accountID, events)
 	conn, err := upgrader.Upgrade(w, r, nil)
 	if err != nil {
@@ -73,13 +73,35 @@ func (l *Live) Open(w http.ResponseWriter, r *http.Request, accountID pgtype.UUI
 		l.write(conn, events, expiresAt)
 	}()
 
-	// A phone answers each ping with a pong by itself. The app sends nothing else yet, but only
-	// reading shows that a phone is gone.
+	l.saveLastSeen(r.Context(), accountID)
+	if isFirst {
+		l.tellPresence(r.Context(), accountID, false)
+	}
+	defer func() {
+		l.remove(accountID, events)
+		if !l.isOnline(accountID) { // otherwise another phone is still there
+			l.saveLastSeen(r.Context(), accountID)
+			l.tellPresence(r.Context(), accountID, false)
+		}
+	}()
+
+	// A phone answers each ping with a pong by itself. Reading also shows that a phone is gone.
 	conn.SetReadLimit(1024)
 	stillThere := func(string) error { return conn.SetReadDeadline(time.Now().Add(l.Silence)) }
 	conn.SetPongHandler(stillThere)
-	for err = stillThere(""); err == nil; {
-		_, _, err = conn.NextReader()
+	stillThere("")
+	var limit messageLimit
+	for {
+		_, data, err := conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		if limit.exceeded(time.Now()) {
+			reason := websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "Too many messages.")
+			conn.WriteControl(websocket.CloseMessage, reason, time.Now().Add(writeTimeout))
+			return
+		}
+		l.received(r.Context(), accountID, data)
 	}
 }
 
@@ -111,18 +133,19 @@ func (l *Live) write(conn *websocket.Conn, events <-chan []byte, expiresAt time.
 	}
 }
 
-// add starts to collect the events for one phone.
-func (l *Live) add(accountID pgtype.UUID) chan []byte {
+// add starts to collect the events for one phone. isFirst is true if the account had no other.
+func (l *Live) add(accountID pgtype.UUID) (events chan []byte, isFirst bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	events := make(chan []byte, maxWaiting)
+	events = make(chan []byte, maxWaiting)
+	isFirst = len(l.phones[accountID]) == 0
 	if l.phones[accountID] == nil {
 		l.phones[accountID] = map[chan []byte]bool{}
 	}
 	l.phones[accountID][events] = true
 	l.count++
 	slog.Info("live connections", "count", l.count)
-	return events
+	return events, isFirst
 }
 
 // remove forgets a phone. It does nothing if that happened already.

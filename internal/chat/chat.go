@@ -190,10 +190,14 @@ func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member
 				Position: row.MessagePosition, OpenedAt: row.MessageOpenedAt,
 			}, senders, db.ChatReceipt{DeliveredPosition: row.DeliveredPosition, ShowsRead: row.ShowsRead})
 		}
+		var presence any // null when hidden or not connected, and nothing says which
+		if row.IsOpen && row.OnlineStatus {
+			presence = live.presenceOf(row.OtherAccountID, row.LastSeenAt)
+		}
 		chats = append(chats, map[string]any{
 			"id": row.ChatID, "status": status, "name": row.FirstName, "candidate": card,
 			"chatReaders": chatReaders[row.OtherCandidateID], "canSend": row.IsOpen && me.maySend && len(me.needed) == 0,
-			"lastMessage": last, "unread": row.Unread,
+			"presence": presence, "lastMessage": last, "unread": row.Unread,
 		})
 	}
 	live.loaded(ctx, me, chatIDs, newest)

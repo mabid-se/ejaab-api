@@ -1,7 +1,6 @@
 package chat_test
 
 import (
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -27,7 +26,7 @@ func (a *app) open(t *testing.T, token, chatID string, number int) {
 
 func (a *app) switchReceipts(t *testing.T, token string, on bool) {
 	t.Helper()
-	expect(t, a.send("PUT", chatPrivacyURL, token, fmt.Sprintf(`{"readReceipts":%t}`, on)), http.StatusNoContent, "")
+	a.switchChat(t, token, on, true)
 }
 
 func (m message) receipt() string {

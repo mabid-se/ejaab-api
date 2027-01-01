@@ -17,9 +17,11 @@ const liveURL = "/api/v1/live"
 
 // phone is one live connection of a user.
 type phone struct {
-	conn   *websocket.Conn
-	events chan string // each event as JSON. It is closed with the connection
-	closed chan error  // why it was closed
+	conn     *websocket.Conn
+	events   chan string // each event as JSON. It is closed with the connection
+	presence chan string // the presence events, apart, because every opened phone sends them
+	closed   chan error  // why it was closed
+	pongs    chan bool   // the answers of the server to a ping
 }
 
 // serve starts a real server, because a live connection needs a real network.
@@ -39,7 +41,11 @@ func open(t *testing.T, server *httptest.Server, token string) *phone {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { conn.Close() })
-	p := &phone{conn: conn, events: make(chan string, 100), closed: make(chan error, 1)}
+	p := &phone{conn: conn, events: make(chan string, 100), presence: make(chan string, 100), closed: make(chan error, 1), pongs: make(chan bool, 100)}
+	conn.SetPongHandler(func(string) error {
+		p.pongs <- true
+		return nil
+	})
 	go func() {
 		defer close(p.events)
 		for {
@@ -47,6 +53,10 @@ func open(t *testing.T, server *httptest.Server, token string) *phone {
 			if err != nil {
 				p.closed <- err
 				return
+			}
+			if bytes.Contains(data, []byte(`"type":"presence"`)) {
+				p.presence <- string(data)
+				continue
 			}
 			p.events <- string(bytes.TrimSpace(data))
 		}

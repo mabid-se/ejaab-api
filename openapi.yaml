@@ -4544,7 +4544,7 @@ paths:
         token and connect again. After each new connection, load the chats and the open chat again. Close
         it when the app goes to the background, or no push notifications arrive.
         The app sends only one thing here, at most every 3 seconds while someone types:
-        {"type":"typing","chatId":"..."}. (M6-01, M6-03)
+        {"type":"typing","chatId":"..."}. More than 10 messages in one second close the connection. (M6-01, M6-03)
       security:
         - accessToken: []
       responses:

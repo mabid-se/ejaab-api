@@ -128,6 +128,8 @@ type Candidate struct {
 	ApprovalStatus            string
 	ProfileVisibility         string
 	ReadReceipts              bool
+	OnlineStatus              bool
+	LastSeenAt                pgtype.Timestamptz
 }
 
 type CandidateLanguage struct {

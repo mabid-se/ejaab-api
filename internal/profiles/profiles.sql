@@ -128,7 +128,7 @@ ON CONFLICT (candidate_id, field) DO UPDATE SET level = excluded.level;
 UPDATE candidates SET first_name_only = $2 WHERE id = $1;
 
 -- name: SaveChatPrivacy :exec
-UPDATE candidates SET read_receipts = $2 WHERE id = $1;
+UPDATE candidates SET read_receipts = $2, online_status = $3 WHERE id = $1;
 
 -- name: SaveProfileVisibility :exec
 UPDATE candidates SET profile_visibility = $2 WHERE id = $1;

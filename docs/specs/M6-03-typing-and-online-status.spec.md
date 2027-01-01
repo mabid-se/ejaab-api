@@ -1,6 +1,6 @@
 # M6-03: Typing and online status
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -55,7 +55,20 @@ Never log who is online or typing.
 
 | Criterion | Test | Where |
 | --- | --- | --- |
-| AC-1 to AC-8 | WebSockets with the local database and a fake clock | `internal/chat` |
+| AC-1 to AC-8 | WebSockets with the local database | `internal/chat` |
 | Real use | Owner, with two phones, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 to AC-7 | `presence` was missing, no live event, no switch | pass |
+| AC-8 | no typing event at all | pass |
+
+- The tests use the real clock, because only the limit of 10 messages in one second depends on it.
+- The app hides "typing" 5 seconds after the last event (AC-4). The API only passes each event on at once.
+- Only the other side gets `presence` and `typing`. To their own side, typing without a name would look like the other person.
+- The switch sends a `presence` event at once, with `null` when switched off. Otherwise Ali's app would go on showing "online". While it is off, coming and going sends nothing.
+- A representative's typing is also shown when the candidate has switched it off, because the switch is only about the candidate.
 
 Decided by the owner on 2027-01-01: One switch hides online, last seen and typing. Whoever switches it off still sees the others.

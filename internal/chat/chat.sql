@@ -38,7 +38,8 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
             WHERE members.chat_id = sides.chat_id AND members.account_id = @account_id::uuid), 0)) AS unread,
     newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
     newest.created_at AS message_created_at, newest.position AS message_position, newest.opened_at AS message_opened_at,
-    receipts.delivered_position, receipts.shows_read
+    receipts.delivered_position, receipts.shows_read,
+    other.account_id AS other_account_id, other.online_status, other.last_seen_at
 FROM chat_sides AS sides
 JOIN candidates AS other ON other.id = sides.other_candidate_id
 JOIN chat_receipts AS receipts ON receipts.chat_id = sides.chat_id AND receipts.candidate_id = sides.candidate_id
@@ -137,3 +138,32 @@ RETURNING newest.id;
 -- Keeps the first time at which the candidate opened each message of the other side.
 UPDATE messages SET opened_at = now()
 WHERE chat_id = @chat_id AND candidate_id <> @candidate_id AND position <= @position::bigint AND opened_at IS NULL;
+
+-- name: SaveLastSeen :exec
+UPDATE candidates SET last_seen_at = now() WHERE account_id = $1 AND deleted_at IS NULL;
+
+-- name: ListPresenceChats :many
+-- The open chats of the candidate with this account, and what the other side may see there. A
+-- representative has none, because only their typing is shown.
+SELECT sides.chat_id, sides.candidate_id, candidates.online_status, candidates.last_seen_at
+FROM candidates
+JOIN chat_sides AS sides ON sides.candidate_id = candidates.id
+JOIN connected_candidates AS connected ON connected.candidate_id = sides.candidate_id
+    AND connected.other_candidate_id = sides.other_candidate_id
+WHERE candidates.account_id = $1 AND candidates.deleted_at IS NULL;
+
+-- name: GetTypist :one
+-- Who types in this chat, if they may write there now and don't hide it. The name is empty for
+-- the candidate. The switch is only about the candidate's own typing.
+SELECT sides.candidate_id, representatives.first_name, links.relationship
+FROM chat_sides AS sides
+JOIN connected_candidates AS connected ON connected.candidate_id = sides.candidate_id
+    AND connected.other_candidate_id = sides.other_candidate_id
+JOIN candidates ON candidates.id = sides.candidate_id AND candidates.deleted_at IS NULL
+    AND candidates.verification_status = 'verified'
+JOIN accounts ON accounts.id = @account_id::uuid AND accounts.deleted_at IS NULL
+LEFT JOIN representative_links AS links ON links.candidate_id = candidates.id AND links.account_id = accounts.id
+    AND links.status = 'active' AND 'send_messages' = ANY(links.permissions)
+LEFT JOIN representatives ON representatives.account_id = links.account_id AND representatives.verification_status = 'verified'
+WHERE sides.chat_id = @chat_id
+    AND ((candidates.account_id = accounts.id AND candidates.online_status) OR representatives.account_id IS NOT NULL);

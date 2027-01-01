@@ -109,23 +109,33 @@ func TestTheAlbumNeedsAKnownLevelAndABlurAnswer(t *testing.T) {
 	a.expectPrivacy(t, hafsa, meetsMandatory, strict)
 }
 
-// M6-02: AC-8, and the switch of AC-3 and AC-5
-func TestReadReceiptsAreOnUntilTheCandidateSwitchesThemOff(t *testing.T) {
+// M6-02: AC-8, and the switch of AC-3 and AC-5. M6-03: the switch of AC-3
+func TestTheChatSwitchesAreOnUntilTheCandidateSwitchesThemOff(t *testing.T) {
 	t.Parallel()
 	a := newApp(t)
 	hafsa, ali := a.candidate(t, "hafsa", "female"), a.candidate(t, "ali", "male")
-	a.expectPrivacyPart(t, hafsa, "chat", `{"readReceipts":true}`)
+	const bothOn = `{"onlineStatus":true,"readReceipts":true}`
+	a.expectPrivacyPart(t, hafsa, "chat", bothOn)
 
-	expect(t, a.send("PUT", chatPrivacyURL, hafsa, `{"readReceipts":false}`), http.StatusNoContent, "")
-	a.expectPrivacyPart(t, hafsa, "chat", `{"readReceipts":false}`)
-	a.expectPrivacyPart(t, ali, "chat", `{"readReceipts":true}`)   // only hers changed
-	for _, body := range []string{`{}`, `{"readReceipts":null}`} { // never switched on by accident
-		expectFieldError(t, a.send("PUT", chatPrivacyURL, hafsa, body), "readReceipts", chooseOption)
+	for _, body := range []string{
+		`{"onlineStatus":true,"readReceipts":false}`, `{"onlineStatus":false,"readReceipts":true}`, `{"onlineStatus":false,"readReceipts":false}`,
+	} {
+		expect(t, a.send("PUT", chatPrivacyURL, hafsa, body), http.StatusNoContent, "")
+		a.expectPrivacyPart(t, hafsa, "chat", body)
 	}
-	a.expectPrivacyPart(t, hafsa, "chat", `{"readReceipts":false}`)
+	a.expectPrivacyPart(t, ali, "chat", bothOn) // only hers changed
 
-	expect(t, a.send("PUT", chatPrivacyURL, hafsa, `{"readReceipts":true}`), http.StatusNoContent, "")
-	a.expectPrivacyPart(t, hafsa, "chat", `{"readReceipts":true}`)
+	// Never switched on by accident.
+	for body, field := range map[string]string{
+		`{}`: "readReceipts", `{"onlineStatus":true}`: "readReceipts", `{"onlineStatus":true,"readReceipts":null}`: "readReceipts",
+		`{"readReceipts":true}`: "onlineStatus", `{"onlineStatus":null,"readReceipts":true}`: "onlineStatus",
+	} {
+		expectFieldError(t, a.send("PUT", chatPrivacyURL, hafsa, body), field, chooseOption)
+	}
+	a.expectPrivacyPart(t, hafsa, "chat", `{"onlineStatus":false,"readReceipts":false}`)
+
+	expect(t, a.send("PUT", chatPrivacyURL, hafsa, bothOn), http.StatusNoContent, "")
+	a.expectPrivacyPart(t, hafsa, "chat", bothOn)
 }
 
 // changes are right requests, one for each address that changes a privacy setting.
@@ -134,7 +144,7 @@ var changes = []struct{ method, url, body string }{
 	{"PUT", photoPrivacyURL, openAlbum},
 	{"PUT", fieldPrivacyURL, `{"smoking":"only_me"}`},
 	{"PUT", namePrivacyURL, `{"firstNameOnly":true}`},
-	{"PUT", chatPrivacyURL, `{"readReceipts":false}`},
+	{"PUT", chatPrivacyURL, `{"readReceipts":false,"onlineStatus":false}`},
 	{"PUT", hideProfileURL, hideMe},
 	{"PUT", "/api/v1/profile/found-match", `{"storyConsent":false}`},
 	{"PUT", phoneURL, privatePhone},
