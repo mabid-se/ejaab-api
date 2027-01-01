@@ -123,9 +123,7 @@ No slice here waits for another project. `ejaab-mobile` waits for the same slice
 
 Each slice adds its steps here. Steps 1 and 2 are for the last three slices. Step 3 is for the ten that are merged. Their migrations 00064 to 00070 have run on `ejaab-dev`, and their decisions are DEC-203 to DEC-209 in `ejaab-requirements`.
 
-1. M3-06: Docker is installed, with its storage on `D:` (done 2027-01-02). Two things are left:
-   - Add `IMAGE_MODEL_URL=http://localhost:8000` to `.env`.
-   - Do section 4 of `docs/DOCKER_SETUP.md` once: it starts the API and the model with your real `.env`.
+1. M3-06: Docker is installed, with its storage on `D:` (done 2027-01-02). The API and the model both started with the real `.env` (owner, 2027-01-02). Left: add `IMAGE_MODEL_URL=http://localhost:8000` to `.env`, for `go run .`.
 2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
 3. M6-01 to M6-05 and M6-07 to M6-11: try steps 56 to 65 under "Test with the apps".
 

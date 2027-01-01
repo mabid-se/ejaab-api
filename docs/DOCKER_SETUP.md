@@ -80,7 +80,7 @@ It answers a number from 0 (normal) to 1 (explicit), such as `{"nsfw": 0.0004}`.
 |---|---|
 | Docker or WSL says virtualization is off | Do section 1 again, and check in the Task Manager |
 | "port is already allocated" | The API still runs with `go run .`. Stop it |
-| `docker` is not recognized | Close the terminal and open a new one |
+| `docker` is not recognized | Close all windows of VS Code, or of the app your terminal is in, and open it again |
 | The computer becomes slow | Close Docker Desktop when you don't use it |
 | Something else in section 4 | Give the log to Claude. First remove passwords, keys and email addresses |
 

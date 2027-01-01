@@ -60,7 +60,7 @@ Log the duration and the cause of a failure. Never log the picture, its address 
 
 Results on 2027-01-02:
 
-- **AC-1:** passed. Both containers started, and the API's container reached the model by its name. Made-up settings were used, not the real `.env`.
+- **AC-1:** passed. Both containers started, and the API's container reached the model by its name. This was with made-up settings. The owner then started both with the real `.env`, and both answered `ok`.
 - **AC-2:** the test first failed (got 0, expected 0.02), then passed. The real model gave 0.0004 to 0.005 for four harmless pictures drawn by the computer, and refused a PNG, text, an empty file and a cut JPEG.
 - **AC-3:** the tests first failed (an answer without a number counted as 0, a slow model took 15 seconds), then passed. A check stops after 9 seconds.
 - **AC-4:** the test first failed (no such setting), then passed. The API also went on while the model was stopped.
