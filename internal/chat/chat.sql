@@ -26,7 +26,8 @@ SELECT chat_id FROM chat_sides WHERE candidate_id = @one_id AND other_candidate_
 
 -- name: ListChats :many
 -- One page of the chats of this candidate, the newest activity first, or only the one with
--- this ID. An ended one stays. The last message is empty before the first one.
+-- this ID. They are those in the inbox of this account, or those that it archived, but the one
+-- with an ID is found in both. An ended one stays. The last message is empty before the first one.
 SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::text AS first_name,
     EXISTS (SELECT 1 FROM connected_candidates AS connected
         WHERE connected.candidate_id = sides.candidate_id AND connected.other_candidate_id = sides.other_candidate_id) AS is_open,
@@ -34,25 +35,43 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
         WHERE viewable.viewer_id = sides.candidate_id AND viewable.candidate_id = sides.other_candidate_id) AS is_viewable,
     (SELECT count(*) FROM messages WHERE messages.chat_id = sides.chat_id
         AND messages.candidate_id <> sides.candidate_id
-        AND messages.position > coalesce((SELECT members.read_position FROM chat_members AS members
-            WHERE members.chat_id = sides.chat_id AND members.account_id = @account_id::uuid), 0)) AS unread,
+        AND messages.position > coalesce(mine.read_position, 0)) AS unread,
     newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
     newest.created_at AS message_created_at, newest.position AS message_position, newest.opened_at AS message_opened_at,
     newest.edited AS message_edited,
     receipts.delivered_position, receipts.shows_read,
-    other.account_id AS other_account_id, other.online_status, other.last_seen_at
+    other.account_id AS other_account_id, other.online_status, other.last_seen_at,
+    (mine.archived_at IS NOT NULL)::boolean AS is_archived
 FROM chat_sides AS sides
+LEFT JOIN chat_members AS mine ON mine.chat_id = sides.chat_id AND mine.account_id = @account_id::uuid
 JOIN candidates AS other ON other.id = sides.other_candidate_id
 JOIN chat_receipts AS receipts ON receipts.chat_id = sides.chat_id AND receipts.candidate_id = sides.candidate_id
 LEFT JOIN messages AS newest ON newest.chat_id = sides.chat_id
     AND newest.position = (SELECT max(messages.position) FROM messages WHERE messages.chat_id = sides.chat_id)
 WHERE sides.candidate_id = @candidate_id::uuid
-    AND (sqlc.narg(id)::uuid IS NULL OR sides.chat_id = sqlc.narg(id)::uuid)
+    AND CASE WHEN sqlc.narg(id)::uuid IS NULL THEN (mine.archived_at IS NOT NULL) = @archived::boolean
+        ELSE sides.chat_id = sqlc.narg(id)::uuid END
 ORDER BY greatest(sides.opened_at, newest.created_at) DESC, sides.chat_id
 LIMIT @page_size::bigint OFFSET @skip::bigint;
 
 -- name: CountChats :one
-SELECT count(*) FROM chat_sides WHERE candidate_id = $1;
+-- How many chats ListChats finds on all its pages.
+SELECT count(*) FROM chat_sides AS sides
+LEFT JOIN chat_members AS mine ON mine.chat_id = sides.chat_id AND mine.account_id = @account_id::uuid
+WHERE sides.candidate_id = @candidate_id::uuid AND (mine.archived_at IS NOT NULL) = @archived::boolean;
+
+-- name: ArchiveChat :exec
+-- Puts the chat away in the inbox of this account. There is no row yet if no message arrived.
+INSERT INTO chat_members (chat_id, account_id, archived_at) VALUES ($1, $2, now())
+ON CONFLICT (chat_id, account_id) DO UPDATE SET archived_at = excluded.archived_at
+WHERE chat_members.archived_at IS NULL;
+
+-- name: UnarchiveChat :exec
+UPDATE chat_members SET archived_at = NULL WHERE chat_id = $1 AND account_id = $2;
+
+-- name: UnarchiveForEveryone :exec
+-- A new message brings the chat back to the inbox of everyone in it.
+UPDATE chat_members SET archived_at = NULL WHERE chat_id = $1 AND archived_at IS NOT NULL;
 
 -- name: GetMessage :one
 SELECT * FROM messages WHERE id = $1;

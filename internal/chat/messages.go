@@ -323,6 +323,9 @@ func (l *Live) save(ctx context.Context, me member, otherID pgtype.UUID, message
 		if err != nil {
 			return err
 		}
+		if err := queries.UnarchiveForEveryone(ctx, saved.ChatID); err != nil {
+			return err
+		}
 		isNew = true
 		// Here, because an error now also undoes the message. Otherwise it could be saved without
 		// being sent live.

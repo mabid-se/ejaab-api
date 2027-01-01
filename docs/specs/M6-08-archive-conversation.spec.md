@@ -1,6 +1,6 @@
 # M6-08: Archive conversation
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -56,5 +56,19 @@ Log the cause of a `500`.
 | --- | --- | --- |
 | AC-1 to AC-6 | HTTP with the local database | `internal/chat` |
 | Real use | Owner, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1 | Did not compile, because there was no way to archive | pass |
+| AC-2 | The chat stayed in the archive | pass |
+| AC-3 | The chat stayed in the archive after a new message | pass |
+| AC-4 | The archives were separate at once, but a new message did not bring the chat back | pass |
+| AC-5, AC-6 | Passed at once, because of AC-1 | pass |
+
+- Connecting again without a message leaves an archived chat in the archive.
+- Another phone of the same account sees the change when it loads the chats again. There is no live event for it.
+- `archived` with another value than `true` or `false` gives `400`.
 
 Decided by the owner on 2027-01-01: A new message brings an archived chat back to the inbox.

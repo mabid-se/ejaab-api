@@ -11,6 +11,23 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const archiveChat = `-- name: ArchiveChat :exec
+INSERT INTO chat_members (chat_id, account_id, archived_at) VALUES ($1, $2, now())
+ON CONFLICT (chat_id, account_id) DO UPDATE SET archived_at = excluded.archived_at
+WHERE chat_members.archived_at IS NULL
+`
+
+type ArchiveChatParams struct {
+	ChatID    pgtype.UUID
+	AccountID pgtype.UUID
+}
+
+// Puts the chat away in the inbox of this account. There is no row yet if no message arrived.
+func (q *Queries) ArchiveChat(ctx context.Context, arg ArchiveChatParams) error {
+	_, err := q.db.Exec(ctx, archiveChat, arg.ChatID, arg.AccountID)
+	return err
+}
+
 const clearNotified = `-- name: ClearNotified :exec
 UPDATE chat_members SET notified_at = NULL WHERE chat_id = $1 AND account_id = $2
 `
@@ -27,11 +44,20 @@ func (q *Queries) ClearNotified(ctx context.Context, arg ClearNotifiedParams) er
 }
 
 const countChats = `-- name: CountChats :one
-SELECT count(*) FROM chat_sides WHERE candidate_id = $1
+SELECT count(*) FROM chat_sides AS sides
+LEFT JOIN chat_members AS mine ON mine.chat_id = sides.chat_id AND mine.account_id = $1::uuid
+WHERE sides.candidate_id = $2::uuid AND (mine.archived_at IS NOT NULL) = $3::boolean
 `
 
-func (q *Queries) CountChats(ctx context.Context, candidateID pgtype.UUID) (int64, error) {
-	row := q.db.QueryRow(ctx, countChats, candidateID)
+type CountChatsParams struct {
+	AccountID   pgtype.UUID
+	CandidateID pgtype.UUID
+	Archived    bool
+}
+
+// How many chats ListChats finds on all its pages.
+func (q *Queries) CountChats(ctx context.Context, arg CountChatsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countChats, arg.AccountID, arg.CandidateID, arg.Archived)
 	var count int64
 	err := row.Scan(&count)
 	return count, err
@@ -280,28 +306,31 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
         WHERE viewable.viewer_id = sides.candidate_id AND viewable.candidate_id = sides.other_candidate_id) AS is_viewable,
     (SELECT count(*) FROM messages WHERE messages.chat_id = sides.chat_id
         AND messages.candidate_id <> sides.candidate_id
-        AND messages.position > coalesce((SELECT members.read_position FROM chat_members AS members
-            WHERE members.chat_id = sides.chat_id AND members.account_id = $1::uuid), 0)) AS unread,
+        AND messages.position > coalesce(mine.read_position, 0)) AS unread,
     newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
     newest.created_at AS message_created_at, newest.position AS message_position, newest.opened_at AS message_opened_at,
     newest.edited AS message_edited,
     receipts.delivered_position, receipts.shows_read,
-    other.account_id AS other_account_id, other.online_status, other.last_seen_at
+    other.account_id AS other_account_id, other.online_status, other.last_seen_at,
+    (mine.archived_at IS NOT NULL)::boolean AS is_archived
 FROM chat_sides AS sides
+LEFT JOIN chat_members AS mine ON mine.chat_id = sides.chat_id AND mine.account_id = $1::uuid
 JOIN candidates AS other ON other.id = sides.other_candidate_id
 JOIN chat_receipts AS receipts ON receipts.chat_id = sides.chat_id AND receipts.candidate_id = sides.candidate_id
 LEFT JOIN messages AS newest ON newest.chat_id = sides.chat_id
     AND newest.position = (SELECT max(messages.position) FROM messages WHERE messages.chat_id = sides.chat_id)
 WHERE sides.candidate_id = $2::uuid
-    AND ($3::uuid IS NULL OR sides.chat_id = $3::uuid)
+    AND CASE WHEN $3::uuid IS NULL THEN (mine.archived_at IS NOT NULL) = $4::boolean
+        ELSE sides.chat_id = $3::uuid END
 ORDER BY greatest(sides.opened_at, newest.created_at) DESC, sides.chat_id
-LIMIT $4::bigint OFFSET $5::bigint
+LIMIT $5::bigint OFFSET $6::bigint
 `
 
 type ListChatsParams struct {
 	AccountID   pgtype.UUID
 	CandidateID pgtype.UUID
 	ID          pgtype.UUID
+	Archived    bool
 	PageSize    int64
 	Skip        int64
 }
@@ -326,15 +355,18 @@ type ListChatsRow struct {
 	OtherAccountID     pgtype.UUID
 	OnlineStatus       bool
 	LastSeenAt         pgtype.Timestamptz
+	IsArchived         bool
 }
 
 // One page of the chats of this candidate, the newest activity first, or only the one with
-// this ID. An ended one stays. The last message is empty before the first one.
+// this ID. They are those in the inbox of this account, or those that it archived, but the one
+// with an ID is found in both. An ended one stays. The last message is empty before the first one.
 func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListChatsRow, error) {
 	rows, err := q.db.Query(ctx, listChats,
 		arg.AccountID,
 		arg.CandidateID,
 		arg.ID,
+		arg.Archived,
 		arg.PageSize,
 		arg.Skip,
 	)
@@ -365,6 +397,7 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 			&i.OtherAccountID,
 			&i.OnlineStatus,
 			&i.LastSeenAt,
+			&i.IsArchived,
 		); err != nil {
 			return nil, err
 		}
@@ -748,5 +781,29 @@ SELECT id, text, clock_timestamp() FROM messages WHERE id = $1
 // Keeps the text that a message has now. EditMessage comes next.
 func (q *Queries) SaveVersion(ctx context.Context, id pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, saveVersion, id)
+	return err
+}
+
+const unarchiveChat = `-- name: UnarchiveChat :exec
+UPDATE chat_members SET archived_at = NULL WHERE chat_id = $1 AND account_id = $2
+`
+
+type UnarchiveChatParams struct {
+	ChatID    pgtype.UUID
+	AccountID pgtype.UUID
+}
+
+func (q *Queries) UnarchiveChat(ctx context.Context, arg UnarchiveChatParams) error {
+	_, err := q.db.Exec(ctx, unarchiveChat, arg.ChatID, arg.AccountID)
+	return err
+}
+
+const unarchiveForEveryone = `-- name: UnarchiveForEveryone :exec
+UPDATE chat_members SET archived_at = NULL WHERE chat_id = $1 AND archived_at IS NOT NULL
+`
+
+// A new message brings the chat back to the inbox of everyone in it.
+func (q *Queries) UnarchiveForEveryone(ctx context.Context, chatID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, unarchiveForEveryone, chatID)
 	return err
 }

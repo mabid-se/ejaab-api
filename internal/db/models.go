@@ -156,6 +156,7 @@ type ChatMember struct {
 	ReadPosition      pgtype.Int8
 	ReadAt            pgtype.Timestamptz
 	NotifiedAt        pgtype.Timestamptz
+	ArchivedAt        pgtype.Timestamptz
 }
 
 type ChatReceipt struct {

@@ -138,6 +138,8 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("POST /api/v1/chats/{id}/messages", login.ForUser(chat.Send(live, notifier)))
 	mux.HandleFunc("PATCH /api/v1/chats/{id}/messages/{messageId}", login.ForUser(chat.Edit(live)))
 	mux.HandleFunc("POST /api/v1/chats/{id}/read", login.ForUser(chat.Read(live)))
+	mux.HandleFunc("PUT /api/v1/chats/{id}/archive", login.ForUser(chat.SetArchived(pool, true)))
+	mux.HandleFunc("DELETE /api/v1/chats/{id}/archive", login.ForUser(chat.SetArchived(pool, false)))
 	mux.HandleFunc("GET /api/v1/live", login.ForUserUntil(live.Open))
 	mux.HandleFunc("GET /api/v1/invitations/history", login.ForUser(invitations.ListHistory(pool)))
 	mux.HandleFunc("GET /api/v1/profile/selected-users", login.ForUser(matching.ListSelectedUsers(pool, photos)))

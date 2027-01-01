@@ -83,13 +83,21 @@ func List(live *Live, bucket storage.Bucket) func(w http.ResponseWriter, r *http
 		if !ok {
 			return
 		}
-		queries := db.New(live.pool)
-		total, err := queries.CountChats(r.Context(), me.candidateID)
+		archived := r.URL.Query().Get("archived")
+		if archived != "" && archived != "true" && archived != "false" {
+			httpx.WriteFieldError(w, "archived", "Please choose true or false.")
+			return
+		}
+		total, err := db.New(live.pool).CountChats(r.Context(), db.CountChatsParams{
+			AccountID: accountID, CandidateID: me.candidateID, Archived: archived == "true",
+		})
 		if err != nil {
 			httpx.WriteServerError(w, "chats not counted", err)
 			return
 		}
-		chats, err := readChats(r.Context(), live, bucket, me, db.ListChatsParams{PageSize: pageSize, Skip: (page - 1) * pageSize})
+		chats, err := readChats(r.Context(), live, bucket, me, db.ListChatsParams{
+			Archived: archived == "true", PageSize: pageSize, Skip: (page - 1) * pageSize,
+		})
 		if err != nil {
 			matching.WriteReadError(w, err)
 			return
@@ -204,7 +212,7 @@ func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member
 		chats = append(chats, map[string]any{
 			"id": row.ChatID, "status": status, "name": row.FirstName, "candidate": card,
 			"chatReaders": chatReaders[row.OtherCandidateID], "canSend": canWrite,
-			"presence": presence, "lastMessage": last, "unread": row.Unread,
+			"presence": presence, "lastMessage": last, "unread": row.Unread, "archived": row.IsArchived,
 		})
 	}
 	live.loaded(ctx, me, chatIDs, newest)

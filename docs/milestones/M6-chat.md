@@ -24,7 +24,7 @@
 - M6-11 ✅ Full push notifications: Notifications for messages, invitations, reminders, verification results. _(also in `ejaab-mobile`)_ [F6.6]
 - M6-06 Chat images: Image upload to temporary storage; automated moderation with the image model from M3-06; deliver, reject or send to review. _(also in `ejaab-mobile`, `ejaab-admin`)_ [F6.2: DEC-018] **Needs M3-06.**
 - M6-07 ✅ Edit messages: Edit within 3 hours if unread, 15 minutes after opened; original kept. _(also in `ejaab-mobile`)_ [F6.3: DEC-074, DEC-075]
-- M6-08 Archive conversation. _(also in `ejaab-mobile`)_ [F6.3: DEC-074, DEC-075]
+- M6-08 ✅ Archive conversation. _(also in `ejaab-mobile`)_ [F6.3: DEC-074, DEC-075]
 
 **3. Access and states**
 

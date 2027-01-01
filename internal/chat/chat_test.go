@@ -80,6 +80,8 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("POST "+chatsURL+"/{id}/messages", login.ForUser(chat.Send(live, notifier)))
 	mux.HandleFunc("PATCH "+chatsURL+"/{id}/messages/{messageId}", login.ForUser(chat.Edit(live)))
 	mux.HandleFunc("POST "+chatsURL+"/{id}/read", login.ForUser(chat.Read(live)))
+	mux.HandleFunc("PUT "+chatsURL+"/{id}/archive", login.ForUser(chat.SetArchived(pool, true)))
+	mux.HandleFunc("DELETE "+chatsURL+"/{id}/archive", login.ForUser(chat.SetArchived(pool, false)))
 	mux.HandleFunc("PUT "+chatPrivacyURL, login.ForUser(profiles.SetChatPrivacy(pool, live.PresenceSwitched)))
 	mux.HandleFunc("GET "+liveURL, login.ForUserUntil(live.Open))
 	mux.HandleFunc("POST /api/v1/invitations", login.ForUser(invitations.Send(notifier, photos, time.Now)))
@@ -254,6 +256,7 @@ type chatAnswer struct {
 	CanSend          bool
 	LastMessage      *message
 	Unread           int
+	Archived         bool
 }
 
 // text writes a chat as "Hafsa open, card, 2 unread, last: Salam".
