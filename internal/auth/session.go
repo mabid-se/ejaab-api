@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
@@ -63,13 +64,21 @@ func (s Service) Logout(w http.ResponseWriter, r *http.Request) {
 // Go idea: a function can receive and return other functions. This one takes a
 // handler that needs an account and returns an ordinary handler for the mux.
 func (s Service) ForUser(next func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID)) http.HandlerFunc {
+	return s.ForUserUntil(func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID, _ time.Time) {
+		next(w, r, accountID)
+	})
+}
+
+// ForUserUntil is ForUser for an endpoint that stays open: next also gets the time at which
+// the access token expires, and must stop then.
+func (s Service) ForUserUntil(next func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID, expiresAt time.Time)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		accountID, err := s.readAccessToken(BearerToken(r))
+		accountID, expiresAt, err := s.readAccessToken(BearerToken(r))
 		if err != nil {
 			WriteLogInAgain(w)
 			return
 		}
-		next(w, r, accountID)
+		next(w, r, accountID, expiresAt)
 	}
 }
 
@@ -86,20 +95,20 @@ func (s Service) ForUserOrGuest(next func(w http.ResponseWriter, r *http.Request
 	}
 }
 
-// readAccessToken checks the signature and the time, and returns the account.
-func (s Service) readAccessToken(token string) (pgtype.UUID, error) {
+// readAccessToken checks the signature and the time, and returns the account and when the
+// token expires.
+func (s Service) readAccessToken(token string) (accountID pgtype.UUID, expiresAt time.Time, err error) {
 	var claims jwt.RegisteredClaims
-	var accountID pgtype.UUID
 	// The token itself says how it was signed, so a stranger could write "not
 	// signed" there. That is why only our own method (HS256) is accepted.
-	_, err := jwt.ParseWithClaims(token, &claims, func(*jwt.Token) (any, error) {
+	_, err = jwt.ParseWithClaims(token, &claims, func(*jwt.Token) (any, error) {
 		return s.Secret, nil
 	}, jwt.WithValidMethods([]string{"HS256"}), jwt.WithExpirationRequired())
 	if err != nil {
-		return accountID, err
+		return accountID, expiresAt, err
 	}
 	err = accountID.Scan(claims.Subject) // fails if it is not an ID
-	return accountID, err
+	return accountID, claims.ExpiresAt.Time, err
 }
 
 // BearerToken returns the token from the header "Authorization: Bearer <token>",

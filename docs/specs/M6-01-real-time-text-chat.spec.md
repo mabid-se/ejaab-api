@@ -1,6 +1,6 @@
 # M6-01: Real-time text chat
 
-Status: approved
+Status: implemented
 
 ## Goal
 
@@ -82,5 +82,12 @@ Log the cause of a `500` and the number of live connections. Never log a message
 | AC-1 to AC-10 | HTTP and real WebSockets with the local database | `internal/chat` |
 | AC-6, AC-7 | Ending and connecting again; a message and the end of the connection at the same moment | `internal/chat` |
 | Real use | Owner, with two phones, from `ejaab-mobile` | By hand |
+
+Results (2027-01-01):
+
+| Criterion | First run | Now |
+| --- | --- | --- |
+| AC-1, AC-3 to AC-9 | `501`, the endpoints did nothing yet | pass |
+| AC-2, AC-10 and the live events | the live connection was refused | pass |
 
 Decided by the owner on 2027-01-01: Messages have up to 2,000 characters. Both can still read the chat after the connection ended or one blocked the other, and nobody is told who did it. When two people connect again, they continue in the same chat.

@@ -13,7 +13,7 @@
 
 **1. Core**
 
-- M6-01 Real-time text chat: Real-time one-to-one text chat for accepted connections. _(also in `ejaab-mobile`)_ [F6.1: DEC-064, DEC-077]
+- M6-01 ✅ Real-time text chat: Real-time one-to-one text chat for accepted connections. _(also in `ejaab-mobile`)_ [F6.1: DEC-064, DEC-077]
 - M6-04 Sender labels: Sender labels for representatives (DEC-046). _(also in `ejaab-mobile`)_ [F6.1: DEC-064, DEC-077]
 - M6-02 Read receipts: Delivered and read receipts with the reciprocal setting (DEC-063). _(also in `ejaab-mobile`)_ [F6.1: DEC-064, DEC-077]
 - M6-03 Typing and online status: Typing, online and last seen, visible only to connections and switchable (DEC-063, DEC-064). _(also in `ejaab-mobile`)_ [F6.1: DEC-064, DEC-077]

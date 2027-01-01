@@ -204,7 +204,7 @@ func (q *Queries) CountSentInvitations(ctx context.Context, senderID pgtype.UUID
 	return count, err
 }
 
-const endConnection = `-- name: EndConnection :exec
+const endConnection = `-- name: EndConnection :execrows
 WITH ended AS (
     UPDATE connections SET ended_at = now()
     WHERE ended_at IS NULL AND ($1::uuid IS NULL OR connections.id = $1::uuid)
@@ -224,15 +224,18 @@ type EndConnectionParams struct {
 }
 
 // Ends the open connection between these two people, or only the one with this ID, and saves
-// who ended it: the view exclusions reads that. Does nothing when there is none.
-func (q *Queries) EndConnection(ctx context.Context, arg EndConnectionParams) error {
-	_, err := q.db.Exec(ctx, endConnection,
+// who ended it: the view exclusions reads that. Returns 0 when there is none.
+func (q *Queries) EndConnection(ctx context.Context, arg EndConnectionParams) (int64, error) {
+	result, err := q.db.Exec(ctx, endConnection,
 		arg.ID,
 		arg.CandidateID,
 		arg.OtherCandidateID,
 		arg.AccountID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const getConnection = `-- name: GetConnection :one
@@ -302,8 +305,10 @@ func (q *Queries) ListAccountsToTell(ctx context.Context, id pgtype.UUID) ([]pgt
 }
 
 const listConnections = `-- name: ListConnections :many
-SELECT connected.id, connected.other_candidate_id, connected.created_at
+SELECT connected.id, connected.other_candidate_id, connected.created_at, sides.chat_id
 FROM connected_candidates AS connected
+JOIN chat_sides AS sides
+    ON sides.candidate_id = connected.candidate_id AND sides.other_candidate_id = connected.other_candidate_id
 JOIN viewable_candidates AS viewable
     ON viewable.viewer_id = connected.candidate_id AND viewable.candidate_id = connected.other_candidate_id
 WHERE connected.candidate_id = $1::uuid
@@ -323,6 +328,7 @@ type ListConnectionsRow struct {
 	ID               pgtype.UUID
 	OtherCandidateID pgtype.UUID
 	CreatedAt        pgtype.Timestamptz
+	ChatID           pgtype.UUID
 }
 
 // One page of the open connections of this candidate, the newest first, or only the one with
@@ -341,7 +347,12 @@ func (q *Queries) ListConnections(ctx context.Context, arg ListConnectionsParams
 	var items []ListConnectionsRow
 	for rows.Next() {
 		var i ListConnectionsRow
-		if err := rows.Scan(&i.ID, &i.OtherCandidateID, &i.CreatedAt); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.OtherCandidateID,
+			&i.CreatedAt,
+			&i.ChatID,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

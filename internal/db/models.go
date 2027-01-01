@@ -135,6 +135,20 @@ type CandidateLanguage struct {
 	Level       string
 }
 
+type Chat struct {
+	ID           pgtype.UUID
+	CandidateID1 pgtype.UUID
+	CandidateID2 pgtype.UUID
+	OpenedAt     pgtype.Timestamptz
+}
+
+type ChatSide struct {
+	ChatID           pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+	OpenedAt         pgtype.Timestamptz
+}
+
 type ClosedInvitation struct {
 	InvitationID pgtype.UUID
 	CandidateID  pgtype.UUID
@@ -319,6 +333,16 @@ type LoginCode struct {
 	CreatedAt  pgtype.Timestamptz
 	UsedAt     pgtype.Timestamptz
 	ForAdmin   bool
+}
+
+type Message struct {
+	ID          pgtype.UUID
+	ChatID      pgtype.UUID
+	CandidateID pgtype.UUID
+	AccountID   pgtype.UUID
+	Text        string
+	Position    pgtype.Int8
+	CreatedAt   pgtype.Timestamptz
 }
 
 type Option struct {

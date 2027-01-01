@@ -63,6 +63,7 @@ docker compose down                 # stop
 | `internal/admin/`            | Admin login with an emailed code and an authenticator app, logout, admin roles, admin users and option lists |
 | `internal/apidocs/`          | The Swagger page at `/api/docs`, only when `API_DOCS=true`                          |
 | `internal/notify/`           | Sends emails through Resend                                                         |
+| `internal/chat/`             | The chat between two connected people, and the live connection that delivers messages |
 | `internal/options/`          | The lists that users choose from, such as professions                               |
 | `internal/profiles/`         | Reads the profile of a candidate and saves it, one section at a time                |
 | `internal/settings/`         | Platform settings read from the database, e.g. the open markets                     |

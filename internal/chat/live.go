@@ -1,0 +1,199 @@
+package chat
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"sync"
+	"time"
+
+	"github.com/gorilla/websocket"
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mabid-se/ejaab-api/internal/db"
+	"github.com/mabid-se/ejaab-api/internal/httpx"
+)
+
+const (
+	writeTimeout = 10 * time.Second // for a phone with a slow network
+	maxWaiting   = 100              // events that wait for one phone
+)
+
+// Live knows which phones are connected now and sends them events. It is only in the memory
+// of this one server. A phone that misses an event finds everything in the database when it
+// connects again.
+//
+// Go idea: many requests use the map at the same moment, and Go crashes when they change it
+// together. The mutex lets one in at a time.
+type Live struct {
+	pool *pgxpool.Pool
+	// Silence is how long a phone may stay silent before it is closed.
+	Silence time.Duration
+
+	mu     sync.Mutex
+	phones map[pgtype.UUID]map[chan []byte]bool // the open connections of each account
+	count  int
+}
+
+// NewLive returns a Live without any connected phone.
+func NewLive(pool *pgxpool.Pool) *Live {
+	return &Live{pool: pool, Silence: time.Minute, phones: map[pgtype.UUID]map[chan []byte]bool{}}
+}
+
+// upgrader turns a request into a WebSocket: a connection that stays open, over which the
+// server can send something at any time.
+var upgrader = websocket.Upgrader{
+	// This check protects logins in cookies from other websites. Ours is in a header, which
+	// another website can't send.
+	CheckOrigin: func(*http.Request) bool { return true },
+	Error: func(w http.ResponseWriter, _ *http.Request, status int, reason error) {
+		if status == http.StatusInternalServerError {
+			httpx.WriteServerError(w, "live connection not opened", reason)
+			return
+		}
+		httpx.WriteError(w, http.StatusBadRequest, "The request could not be read.")
+	},
+}
+
+// Open answers GET /api/v1/live, and keeps running until the connection closes. That is at
+// the latest when the access token expires.
+func (l *Live) Open(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID, expiresAt time.Time) {
+	// Before the phone hears that it is connected, so it can't miss an event in between.
+	events := l.add(accountID)
+	defer l.remove(accountID, events)
+	conn, err := upgrader.Upgrade(w, r, nil)
+	if err != nil {
+		return // upgrader.Error has answered
+	}
+	defer conn.Close()
+	go func() {
+		defer conn.Close() // this also ends the loop below
+		l.write(conn, events, expiresAt)
+	}()
+
+	// A phone answers each ping with a pong by itself. The app sends nothing else yet, but only
+	// reading shows that a phone is gone.
+	conn.SetReadLimit(1024)
+	stillThere := func(string) error { return conn.SetReadDeadline(time.Now().Add(l.Silence)) }
+	conn.SetPongHandler(stillThere)
+	for err = stillThere(""); err == nil; {
+		_, _, err = conn.NextReader()
+	}
+}
+
+// write sends the events to one phone, and a ping to check that it is still there.
+func (l *Live) write(conn *websocket.Conn, events <-chan []byte, expiresAt time.Time) {
+	ping := time.NewTicker(l.Silence / 2)
+	defer ping.Stop()
+	expired := time.After(time.Until(expiresAt))
+	// Go idea: select waits for whichever of these channels has something first.
+	for {
+		var err error
+		select {
+		case event, open := <-events:
+			if !open {
+				return
+			}
+			conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+			err = conn.WriteMessage(websocket.TextMessage, event)
+		case <-ping.C:
+			err = conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeTimeout))
+		case <-expired:
+			reason := websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "The access token expired.")
+			conn.WriteControl(websocket.CloseMessage, reason, time.Now().Add(writeTimeout))
+			return
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+// add starts to collect the events for one phone.
+func (l *Live) add(accountID pgtype.UUID) chan []byte {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	events := make(chan []byte, maxWaiting)
+	if l.phones[accountID] == nil {
+		l.phones[accountID] = map[chan []byte]bool{}
+	}
+	l.phones[accountID][events] = true
+	l.count++
+	slog.Info("live connections", "count", l.count)
+	return events
+}
+
+// remove forgets a phone. It does nothing if that happened already.
+func (l *Live) remove(accountID pgtype.UUID, events chan []byte) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.drop(accountID, events)
+}
+
+// drop is remove for a caller that has locked the mutex.
+func (l *Live) drop(accountID pgtype.UUID, events chan []byte) {
+	if !l.phones[accountID][events] {
+		return
+	}
+	close(events) // ends write
+	delete(l.phones[accountID], events)
+	if len(l.phones[accountID]) == 0 {
+		delete(l.phones, accountID)
+	}
+	l.count--
+	slog.Info("live connections", "count", l.count)
+}
+
+// send gives an event to every phone of an account. It never waits: a phone that is too slow
+// is closed, and loads everything again when it comes back.
+func (l *Live) send(accountID pgtype.UUID, event []byte) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	for events := range l.phones[accountID] {
+		select {
+		case events <- event:
+		default: // no room left
+			l.drop(accountID, events)
+		}
+	}
+}
+
+// messageSent sends a new message to everyone in its chat, also to the other phones of the sender.
+func (l *Live) messageSent(ctx context.Context, message db.Message) {
+	l.tell(ctx, message.ChatID, func(candidateID pgtype.UUID) map[string]any {
+		return map[string]any{"type": "message", "message": messageFor(candidateID, message)}
+	})
+}
+
+// ChatChanged tells both people that the chat between them opened or ended.
+func (l *Live) ChatChanged(ctx context.Context, oneID, otherID pgtype.UUID) {
+	chatID, err := db.New(l.pool).FindChat(context.WithoutCancel(ctx), db.FindChatParams{OneID: oneID, OtherID: otherID})
+	if err != nil {
+		slog.Error("live event not sent", "error", err)
+		return
+	}
+	l.tell(ctx, chatID, func(pgtype.UUID) map[string]any { return map[string]any{"type": "chat_changed"} })
+}
+
+// tell sends an event to everyone who may read this chat now. eventFor makes it for one of the
+// two sides. An error is only logged: what happened is saved, and the apps load it later.
+func (l *Live) tell(ctx context.Context, chatID pgtype.UUID, eventFor func(candidateID pgtype.UUID) map[string]any) {
+	// Without the cancel, the others also get it when the sender's own request breaks off now.
+	readers, err := db.New(l.pool).ListChatAccounts(context.WithoutCancel(ctx), chatID)
+	if err != nil {
+		slog.Error("live event not sent", "error", err)
+		return
+	}
+	for _, reader := range readers {
+		event := eventFor(reader.CandidateID)
+		event["chatId"] = chatID
+		data, err := json.Marshal(event)
+		if err != nil {
+			slog.Error("live event not sent", "error", err)
+			return
+		}
+		l.send(reader.AccountID, data)
+	}
+}

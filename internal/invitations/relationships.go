@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/mabid-se/ejaab-api/internal/chat"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/matching"
@@ -29,13 +30,15 @@ var (
 
 // EndConnection answers POST /api/v1/connections/{id}/end. The other person is not told, and
 // no longer finds this candidate (DEC-057). Never log who left whom.
-func EndConnection(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func EndConnection(pool *pgxpool.Pool, live *chat.Live) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		candidate, ok := readOnlyCandidate(w, r, pool, accountID)
 		if !ok {
 			return
 		}
 		ctx := r.Context()
+		var other pgtype.UUID
+		var ended bool
 		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			queries := db.New(tx)
 			var id pgtype.UUID
@@ -49,7 +52,7 @@ func EndConnection(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reque
 			if err != nil {
 				return err
 			}
-			other := connection.SenderID
+			other = connection.SenderID
 			switch candidate.ID {
 			case connection.SenderID:
 				other = connection.RecipientID
@@ -60,9 +63,10 @@ func EndConnection(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reque
 			if err := queries.LockPair(ctx, []pgtype.UUID{candidate.ID, other}); err != nil {
 				return err
 			}
-			return queries.EndConnection(ctx, db.EndConnectionParams{
+			ended, err = endConnection(ctx, queries, db.EndConnectionParams{
 				ID: id, CandidateID: candidate.ID, OtherCandidateID: other, AccountID: accountID,
 			})
+			return err
 		})
 		switch {
 		case errors.Is(err, errNoConnection):
@@ -70,14 +74,28 @@ func EndConnection(pool *pgxpool.Pool) func(w http.ResponseWriter, r *http.Reque
 		case err != nil:
 			httpx.WriteServerError(w, "connection not ended", err)
 		default:
+			if ended {
+				live.ChatChanged(ctx, candidate.ID, other)
+			}
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}
 }
 
+// endConnection ends a connection, and says if there was an open one. A message that is being
+// sent waits, so none is saved after the end.
+func endConnection(ctx context.Context, queries *db.Queries, which db.EndConnectionParams) (bool, error) {
+	err := queries.LockChat(ctx, db.LockChatParams{OneID: which.CandidateID, OtherID: which.OtherCandidateID})
+	if err != nil {
+		return false, err
+	}
+	ended, err := queries.EndConnection(ctx, which)
+	return ended > 0, err
+}
+
 // Exclude answers PUT /api/v1/candidates/{id}/block and /hide. The other person is not told.
 // Never log who blocked or hid from whom.
-func Exclude(pool *pgxpool.Pool, kind string) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
+func Exclude(pool *pgxpool.Pool, live *chat.Live, kind string) func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 	return func(w http.ResponseWriter, r *http.Request, accountID pgtype.UUID) {
 		candidate, ok := readOnlyCandidate(w, r, pool, accountID)
 		if !ok {
@@ -88,10 +106,12 @@ func Exclude(pool *pgxpool.Pool, kind string) func(w http.ResponseWriter, r *htt
 			matching.WriteNotAvailable(w)
 			return
 		}
-		err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
-			return exclude(r.Context(), db.New(tx), db.SaveRelationshipEventParams{
+		var ended bool
+		err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) (err error) {
+			ended, err = exclude(r.Context(), db.New(tx), db.SaveRelationshipEventParams{
 				CandidateID: candidate.ID, OtherCandidateID: other, Kind: kind, AccountID: accountID,
 			})
+			return err
 		})
 		switch {
 		case errors.Is(err, matching.ErrNotAvailable):
@@ -101,43 +121,47 @@ func Exclude(pool *pgxpool.Pool, kind string) func(w http.ResponseWriter, r *htt
 		case err != nil:
 			httpx.WriteServerError(w, "block or hide not saved", err)
 		default:
+			if ended { // otherwise a live event would tell the other person about the block
+				live.ChatChanged(r.Context(), candidate.ID, other)
+			}
 			w.WriteHeader(http.StatusNoContent)
 		}
 	}
 }
 
 // exclude saves a block or a hide, and ends what there still is between the two people.
-func exclude(ctx context.Context, queries *db.Queries, event db.SaveRelationshipEventParams) error {
+// It says if that was an open connection.
+func exclude(ctx context.Context, queries *db.Queries, event db.SaveRelationshipEventParams) (ended bool, err error) {
 	me, other := event.CandidateID, event.OtherCandidateID
 	// An invitation or an accept at the same moment waits, so a blocked person is never connected.
 	if err := queries.LockPair(ctx, []pgtype.UUID{me, other}); err != nil {
-		return err
+		return false, err
 	}
 	allowed, err := queries.MayExclude(ctx, db.MayExcludeParams{CandidateID: me, OtherCandidateID: other, Kind: event.Kind})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if !allowed {
-		return matching.ErrNotAvailable
+		return false, matching.ErrNotAvailable
 	}
 	if event.Kind == HiddenFrom {
 		connected, err := queries.IsConnected(ctx, db.IsConnectedParams{OneID: me, OtherID: other})
 		if err != nil {
-			return err
+			return false, err
 		}
 		if connected {
-			return errConnected
+			return false, errConnected
 		}
 	}
 	// Without an ID, this ends the open connection between the two, if there is one.
-	err = queries.EndConnection(ctx, db.EndConnectionParams{CandidateID: me, OtherCandidateID: other, AccountID: event.AccountID})
+	ended, err = endConnection(ctx, queries, db.EndConnectionParams{CandidateID: me, OtherCandidateID: other, AccountID: event.AccountID})
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := answerPending(ctx, queries, event); err != nil {
-		return err
+		return false, err
 	}
-	return queries.SaveRelationshipEvent(ctx, event)
+	return ended, queries.SaveRelationshipEvent(ctx, event)
 }
 
 // answerPending rejects a pending invitation from the person in event, or withdraws the one

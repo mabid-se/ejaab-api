@@ -363,6 +363,8 @@ func TestEveryConnectionIsOnExactlyOnePage(t *testing.T) {
 				FROM candidates AS his, candidates AS hers WHERE his.first_name = 'Ali' AND hers.gender = 'female') AS pairs
 			RETURNING id, sender_id, recipient_id)
 		INSERT INTO connections (invitation_id, sender_id, recipient_id) SELECT id, sender_id, recipient_id FROM accepted`)
+	a.exec(t, `INSERT INTO chats (candidate_id_1, candidate_id_2)
+		SELECT least(sender_id, recipient_id), greatest(sender_id, recipient_id) FROM connections`) // as accepting does
 	seen := map[string]bool{}
 	for page, size := range map[string]int{"1": 20, "2": 5, "3": 0} {
 		var list struct {

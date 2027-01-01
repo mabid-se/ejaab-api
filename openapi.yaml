@@ -7575,7 +7575,7 @@ components:
           type: string
           format: uuid
         chatId:
-          description: Comes with M6-01
+          description: The chat with this person (M6-01)
           type: string
           format: uuid
         candidate:

@@ -18,6 +18,7 @@ import (
 	"github.com/mabid-se/ejaab-api/internal/admin"
 	"github.com/mabid-se/ejaab-api/internal/apidocs"
 	"github.com/mabid-se/ejaab-api/internal/auth"
+	"github.com/mabid-se/ejaab-api/internal/chat"
 	"github.com/mabid-se/ejaab-api/internal/config"
 	"github.com/mabid-se/ejaab-api/internal/health"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
@@ -52,6 +53,7 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 // pattern, so "GET /health" does not answer POST requests.
 func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.Bucket, fingerprintKey []byte, wa whatsapp.Service, showDocs bool) http.Handler {
 	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
+	live := chat.NewLive(pool)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("GET /health/ready", health.Ready(pool))
@@ -116,17 +118,22 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("POST /api/v1/invitations", login.ForUser(invitations.Send(notifier, photos, time.Now)))
 	mux.HandleFunc("GET /api/v1/invitations/sent", login.ForUser(invitations.ListSent(pool, photos, time.Now)))
 	mux.HandleFunc("GET /api/v1/invitations/received", login.ForUser(invitations.ListReceived(pool, photos)))
-	mux.HandleFunc("POST /api/v1/invitations/{id}/accept", login.ForUser(invitations.Accept(notifier, photos)))
+	mux.HandleFunc("POST /api/v1/invitations/{id}/accept", login.ForUser(invitations.Accept(notifier, photos, live)))
 	mux.HandleFunc("POST /api/v1/invitations/{id}/reject", login.ForUser(invitations.Reject(pool)))
 	mux.HandleFunc("POST /api/v1/invitations/{id}/withdraw", login.ForUser(invitations.Withdraw(pool)))
 	mux.HandleFunc("GET /api/v1/connections", login.ForUser(invitations.ListConnections(pool, photos)))
-	mux.HandleFunc("POST /api/v1/connections/{id}/end", login.ForUser(invitations.EndConnection(pool)))
-	mux.HandleFunc("PUT /api/v1/candidates/{id}/block", login.ForUser(invitations.Exclude(pool, invitations.Blocked)))
+	mux.HandleFunc("POST /api/v1/connections/{id}/end", login.ForUser(invitations.EndConnection(pool, live)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/block", login.ForUser(invitations.Exclude(pool, live, invitations.Blocked)))
 	mux.HandleFunc("DELETE /api/v1/candidates/{id}/block", login.ForUser(invitations.UndoExclude(pool, invitations.Blocked)))
-	mux.HandleFunc("PUT /api/v1/candidates/{id}/hide", login.ForUser(invitations.Exclude(pool, invitations.HiddenFrom)))
+	mux.HandleFunc("PUT /api/v1/candidates/{id}/hide", login.ForUser(invitations.Exclude(pool, live, invitations.HiddenFrom)))
 	mux.HandleFunc("DELETE /api/v1/candidates/{id}/hide", login.ForUser(invitations.UndoExclude(pool, invitations.HiddenFrom)))
 	mux.HandleFunc("GET /api/v1/blocked", login.ForUser(invitations.ListExcluded(pool, invitations.Blocked)))
 	mux.HandleFunc("GET /api/v1/hidden-from", login.ForUser(invitations.ListExcluded(pool, invitations.HiddenFrom)))
+	mux.HandleFunc("GET /api/v1/chats", login.ForUser(chat.List(pool, photos)))
+	mux.HandleFunc("GET /api/v1/chats/{id}", login.ForUser(chat.Get(pool, photos)))
+	mux.HandleFunc("GET /api/v1/chats/{id}/messages", login.ForUser(chat.ListMessages(pool)))
+	mux.HandleFunc("POST /api/v1/chats/{id}/messages", login.ForUser(chat.Send(live)))
+	mux.HandleFunc("GET /api/v1/live", login.ForUserUntil(live.Open))
 	mux.HandleFunc("GET /api/v1/invitations/history", login.ForUser(invitations.ListHistory(pool)))
 	mux.HandleFunc("GET /api/v1/profile/selected-users", login.ForUser(matching.ListSelectedUsers(pool, photos)))
 	mux.HandleFunc("PUT /api/v1/profile/selected-users/{id}", login.ForUser(matching.SelectUser(pool)))

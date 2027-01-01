@@ -83,6 +83,7 @@ Update this file at the end of every slice.
 - **M5-12:** Phone number visibility. A profile shows the phone number, and if it was verified. Connected people always see it. An Open number is also for verified users who pass "Who can send me invitations". For everyone else it looks like there is no number, and cards never have one. Not yet tried on `ejaab-dev`.
 - **M5-06:** Invitation reminders. Whoever has not answered an invitation is reminded after 7 and after 30 days, at 10:00 in Pakistan, without a name and at most once a day. Nobody is reminded about someone who is not available to them now. Admins can change both periods, `invitation_reminder_days` and `invitation_second_reminder_days` (1 to 90). Not yet tried on `ejaab-dev`.
 - **M5-07:** Expiry and second invitation. An invitation without an answer expires after 90 days. Nobody is told: it leaves the received list, and the sent list says `expired`. The sender can try once more. If that one expires too, they no longer find that person, exactly as after a rejection, until that person invites them. Admins can change the period, `invitation_expiry_days` (1 to 365). Not yet tried on `ejaab-dev`.
+- **M6-01:** Real-time text chat. Two connected candidates have one chat, also before the first message, and a message of up to 2,000 characters arrives at once on every phone. Nothing is saved twice or lost when the network fails. After the connection ends, or after a block, both can still read but not write, and connecting again opens the same chat. Whoever is not verified only reads. Not yet tried on `ejaab-dev`.
 
 ## Next
 
@@ -90,7 +91,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 
 **Build M6 now.** The owner approved all 11 specs on 2027-01-01, and the endpoints are in `openapi.yaml`. Build one slice per session, each on a branch started from the one before. The first starts from `M6-Specs`.
 
-1. M6-01 Real-time text chat
+1. M6-01 ✅ Real-time text chat
 2. M6-04 Sender labels
 3. M6-02 Read receipts
 4. M6-03 Typing and online status
@@ -115,7 +116,8 @@ Each slice adds its steps here.
 1. Before M3-06: turn on virtualization and install Docker with `docs/DOCKER_SETUP.md`. Drive `C:` had only 11 GB free on 2027-01-01, so free some space first, and move Docker's disk image to `D:` in its settings.
 2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
 3. Every slice: run `goose up` once, after the last slice.
-4. Add the decisions of 2027-01-01 at the end of the M6 specs to the decisions log in `ejaab-requirements`.
+4. M6-01: try step 56 under "Test with the apps".
+5. Add the decisions of 2027-01-01 at the end of the M6 specs to the decisions log in `ejaab-requirements`.
 
 ## M5: built and merged
 
@@ -336,6 +338,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 53. M5-12: in `ejaab-mobile`, let a woman add a phone number as Private and invite a man: her profile must not show him the number. After he accepts, it must, with "Not verified". End the connection: it must be gone. Let her change it to Open: another verified man must see it. Let her make "never smokes" Mandatory while he smokes: it must be gone, without a reason. Let her choose "anyone verified": he must see it again.
 54. M5-06: in `ejaab-admin`, set `invitation_reminder_days` to 1. In `ejaab-mobile`, as a verified man, invite a woman, and don't answer. Keep the server running, or start it again later. At the first 10:00 (Pakistan time) that is more than 24 hours later, her phone must show "An invitation is waiting for your answer.", and not again the next day. Then set it back to 7.
 55. M5-07: in `ejaab-admin`, set `invitation_expiry_days` to 1. This also ends every other invitation on `ejaab-dev` that waits longer than a day. In `ejaab-mobile`, as a verified man, invite a woman who never had an invitation from him, and don't answer. Keep the server running, or start it again later. After the first 10:00 (Pakistan time) that is more than 24 hours later, his sent list must say that it expired, it must be gone from her list, and nobody gets a notification. Invite her again and wait once more: now he must not find her, and she must still find him. Then set it back to 90.
+56. M6-01: in `ejaab-mobile`, on two phones, log in as two connected people: each must have a chat with the other, also if they connected before this slice. Send a message: it must be on the other phone within 2 seconds. Turn off the network of one phone, send it two messages, and turn it on again: both must be there, in the right order. End the connection: both must still read the chat, neither can write, and nothing says who ended it. Connect again: the same chat must open with the old messages.
 
 **Before the API goes live:**
 
