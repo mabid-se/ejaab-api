@@ -28,12 +28,16 @@ const (
 	profileApproved  = "profile_approved"
 	profileRejected  = "profile_rejected"
 	userViewed       = "user_viewed"
+
+	chatImageViewed   = "chat_image_viewed"
+	chatImageApproved = "chat_image_approved"
+	chatImageRejected = "chat_image_rejected"
 )
 
 var allActions = []string{
 	loggedIn, adminAdded, adminRoleChanged, adminRemoved, settingChanged, optionAdded, optionChanged,
 	identityViewed, identityApproved, identityRejected, selfieViewed, profileApproved, profileRejected,
-	userViewed,
+	userViewed, chatImageViewed, chatImageApproved, chatImageRejected,
 }
 
 const auditPageSize = 50

@@ -17,11 +17,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/mabid-se/ejaab-api/internal/accounts"
+	"github.com/mabid-se/ejaab-api/internal/admin"
 	"github.com/mabid-se/ejaab-api/internal/auth"
 	"github.com/mabid-se/ejaab-api/internal/chat"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/invitations"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
+	"github.com/mabid-se/ejaab-api/internal/storage"
 	"github.com/mabid-se/ejaab-api/internal/testdb"
 	"github.com/mabid-se/ejaab-api/internal/testnotify"
 	"github.com/mabid-se/ejaab-api/internal/testr2"
@@ -62,16 +64,23 @@ type app struct {
 	live    *chat.Live
 	notices testnotify.Fake
 	later   time.Duration // how far the clock of the chat is ahead
+	images  *testr2.Fake  // the files of the chat images
+	score   string        // what the fake image model answers. Empty: it is broken
 }
 
 func newApp(t *testing.T) *app {
 	t.Helper()
 	_, photos := testr2.New(t)
+	files, chatImages := testr2.New(t)
 	pool := testdb.New(t)
 	notifier, notices := testnotify.New(t, pool)
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
-	live := chat.NewLive(pool)
-	a := &app{pool: pool, live: live, notices: notices}
+	live := chat.NewLive(pool, chatImages)
+	a := &app{pool: pool, live: live, notices: notices, images: files}
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		fmt.Fprintf(w, `{"nsfw":%s}`, a.score)
+	}))
+	t.Cleanup(model.Close)
 	live.Now = func() time.Time { return time.Now().Add(a.later) }
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+chatsURL, login.ForUser(chat.List(live, photos)))
@@ -79,6 +88,7 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("GET "+chatsURL+"/{id}/messages", login.ForUser(chat.ListMessages(live)))
 	mux.HandleFunc("POST "+chatsURL+"/{id}/messages", login.ForUser(chat.Send(live, notifier)))
 	mux.HandleFunc("PATCH "+chatsURL+"/{id}/messages/{messageId}", login.ForUser(chat.Edit(live)))
+	mux.HandleFunc("PUT "+chatsURL+"/{id}/images/{messageId}", login.ForUser(chat.SendImage(live, notifier, model.URL)))
 	mux.HandleFunc("POST "+chatsURL+"/{id}/read", login.ForUser(chat.Read(live)))
 	mux.HandleFunc("PUT "+chatsURL+"/{id}/archive", login.ForUser(chat.SetArchived(pool, true)))
 	mux.HandleFunc("DELETE "+chatsURL+"/{id}/archive", login.ForUser(chat.SetArchived(pool, false)))
@@ -92,6 +102,7 @@ func newApp(t *testing.T) *app {
 	mux.HandleFunc("PATCH /api/v1/profile/representatives/{id}", login.ForUser(accounts.ChangeRepresentative(notifier, live.ReadersChanged)))
 	mux.HandleFunc("DELETE /api/v1/profile/representatives/{id}", login.ForUser(accounts.RemoveRepresentative(notifier, live.ReadersChanged)))
 	mux.HandleFunc("POST /api/v1/profile/representatives/{id}/confirm", login.ForUser(accounts.ConfirmRepresentative(notifier, live.ReadersChanged)))
+	admin.AddRoutes(mux, login, photos, storage.Bucket{}, chatImages, nil, notifier, live)
 	a.handler = httpx.Wrap(mux)
 	return a
 }
@@ -202,12 +213,19 @@ type message struct {
 	Mine     bool
 	SentByMe bool
 	SentBy   *sender
-	Text     string
+	Text     string // empty for an image
+	Image    *picture
 	SentAt   time.Time
 	Receipt  *string
 
 	Edited        bool
 	EditableUntil *time.Time
+}
+
+// picture is the image of a message. The fields are in the order of the JSON.
+type picture struct {
+	URL    *string `json:"url"`
+	Status string  `json:"status"`
 }
 
 // sender is the label of a message that a representative wrote.

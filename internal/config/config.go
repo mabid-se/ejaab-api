@@ -28,9 +28,9 @@ type Config struct {
 
 	ImageModelURL string // empty: no picture can be checked
 
-	// Cloudflare R2, for photos and ID images. Without a bucket, its images are off.
-	// Without one of the other three, both are off.
-	R2AccountID, R2AccessKeyID, R2SecretAccessKey, R2PhotosBucket, R2IDBucket string
+	// Cloudflare R2, for photos, ID images and chat images. Without a bucket, its images are
+	// off. Without one of the other three, all are off.
+	R2AccountID, R2AccessKeyID, R2SecretAccessKey, R2PhotosBucket, R2IDBucket, R2ChatBucket string
 
 	IDFingerprintKey []byte // empty: an identity can't be approved
 
@@ -99,6 +99,7 @@ func Load() (Config, error) {
 		R2SecretAccessKey: os.Getenv("R2_SECRET_ACCESS_KEY"),
 		R2PhotosBucket:    os.Getenv("R2_PHOTOS_BUCKET"),
 		R2IDBucket:        os.Getenv("R2_ID_BUCKET"),
+		R2ChatBucket:      os.Getenv("R2_CHAT_BUCKET"),
 
 		IDFingerprintKey: []byte(fingerprintKey),
 

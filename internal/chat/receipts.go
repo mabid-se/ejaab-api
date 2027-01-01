@@ -42,7 +42,7 @@ func Read(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgt
 		if !httpx.ReadJSON(w, r, &body) {
 			return
 		}
-		message, ok := findMessage(w, r, queries, chatID, body.MessageID)
+		message, ok := findMessage(w, r, queries, me, chatID, body.MessageID)
 		if !ok {
 			return
 		}

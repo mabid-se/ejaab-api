@@ -11,7 +11,7 @@ func TestTheHomePageShowsHowMuchWorkWaits(t *testing.T) {
 	t.Parallel()
 	a, _, bilal := newReviewAPI(t)
 	sana := "Bearer " + a.logIn(t, "sana@example.com")
-	expectJSON(t, a.call("GET", homeURL, sana), http.StatusOK, `{"editReviews":0,"identityChecks":0,"profileReviews":0}`)
+	expectJSON(t, a.call("GET", homeURL, sana), http.StatusOK, `{"chatImages":0,"editReviews":0,"identityChecks":0,"profileReviews":0}`)
 
 	// Hafsa's and Ayesha's identities are verified, so only their profiles wait. Maryam's
 	// profile is not in the queue yet, because her identity still waits.
@@ -24,11 +24,11 @@ func TestTheHomePageShowsHowMuchWorkWaits(t *testing.T) {
 	a.submitRepresentative(t, "Farhan", "")
 	a.submitProfile(t, "Gone") // deleted people are in no queue
 	a.exec(t, "UPDATE candidates SET deleted_at = now() WHERE first_name = 'Gone'")
-	expectJSON(t, a.call("GET", homeURL, sana), http.StatusOK, `{"editReviews":0,"identityChecks":3,"profileReviews":2}`)
+	expectJSON(t, a.call("GET", homeURL, sana), http.StatusOK, `{"chatImages":0,"editReviews":0,"identityChecks":3,"profileReviews":2}`)
 
 	// A decision counts at once: Maryam's profile moves to the other queue.
 	expectJSON(t, a.approve(maryam, bilal, goodApproval), http.StatusNoContent, "")
-	expectJSON(t, a.call("GET", homeURL, sana), http.StatusOK, `{"editReviews":0,"identityChecks":2,"profileReviews":3}`)
+	expectJSON(t, a.call("GET", homeURL, sana), http.StatusOK, `{"chatImages":0,"editReviews":0,"identityChecks":2,"profileReviews":3}`)
 	a.notices.Expect(t, "maryam"+reviewNews)
 }
 
@@ -42,7 +42,7 @@ func TestTheHomePageHasTheSameNumbersAsTheQueues(t *testing.T) {
 	a.submitProfile(t, "Maryam")
 	a.submitCandidate(t, "Zainab")
 
-	expectJSON(t, a.call("GET", homeURL, sana), http.StatusOK, `{"editReviews":1,"identityChecks":2,"profileReviews":1}`)
+	expectJSON(t, a.call("GET", homeURL, sana), http.StatusOK, `{"chatImages":0,"editReviews":1,"identityChecks":2,"profileReviews":1}`)
 	if got := a.readQueue(t, bilal, ""); len(got.Data) != 2 || got.Meta.Total != 2 {
 		t.Errorf("expected 2 identity checks, got %+v", got)
 	}
@@ -51,7 +51,7 @@ func TestTheHomePageHasTheSameNumbersAsTheQueues(t *testing.T) {
 	}
 
 	expectJSON(t, a.rejectProfile(mainPhoto, omar, `{"reasons":["photo_not_you"]}`), http.StatusNoContent, "")
-	expectJSON(t, a.call("GET", homeURL, sana), http.StatusOK, `{"editReviews":0,"identityChecks":2,"profileReviews":1}`)
+	expectJSON(t, a.call("GET", homeURL, sana), http.StatusOK, `{"chatImages":0,"editReviews":0,"identityChecks":2,"profileReviews":1}`)
 	a.notices.Expect(t, "hafsa"+reviewNews)
 }
 
@@ -63,10 +63,10 @@ func TestEachRoleSeesOnlyTheNumbersOfItsOwnQueues(t *testing.T) {
 	a.verify(t, check)
 	a.submitCandidate(t, "Zainab")
 	const (
-		everything = `{"editReviews":1,"identityChecks":1,"profileReviews":1}`
-		identities = `{"editReviews":null,"identityChecks":1,"profileReviews":null}`
-		profiles   = `{"editReviews":1,"identityChecks":null,"profileReviews":1}`
-		nothing    = `{"editReviews":null,"identityChecks":null,"profileReviews":null}`
+		everything = `{"chatImages":0,"editReviews":1,"identityChecks":1,"profileReviews":1}`
+		identities = `{"chatImages":null,"editReviews":null,"identityChecks":1,"profileReviews":null}`
+		profiles   = `{"chatImages":0,"editReviews":1,"identityChecks":null,"profileReviews":1}`
+		nothing    = `{"chatImages":null,"editReviews":null,"identityChecks":null,"profileReviews":null}`
 	)
 	for role, want := range map[string]string{
 		"super_admin": everything, "admin": everything, "senior_moderator": profiles,
@@ -90,7 +90,7 @@ func TestOnlyALoggedInAdminSeesTheHomePage(t *testing.T) {
 
 func TestAFailedCountIsReported(t *testing.T) {
 	t.Parallel()
-	for _, table := range []string{"identity_checks", "profile_reviews"} {
+	for _, table := range []string{"identity_checks", "profile_reviews", "chat_images"} {
 		t.Run(table, func(t *testing.T) {
 			t.Parallel()
 			a := newAPI(t)
@@ -99,4 +99,12 @@ func TestAFailedCountIsReported(t *testing.T) {
 			expectError(t, a.call("GET", homeURL, sana), http.StatusInternalServerError, "", somethingWrong)
 		})
 	}
+}
+
+func TestTheHomePageCountsTheWaitingChatImages(t *testing.T) {
+	t.Parallel()
+	a, omar, image, _ := newImageAPI(t)
+	expectJSON(t, a.call("GET", homeURL, omar), http.StatusOK, `{"chatImages":2,"editReviews":0,"identityChecks":null,"profileReviews":0}`)
+	expectJSON(t, a.call("POST", imagesURL+"/"+image+"/reject", omar), http.StatusNoContent, "")
+	expectJSON(t, a.call("GET", homeURL, omar), http.StatusOK, `{"chatImages":1,"editReviews":0,"identityChecks":null,"profileReviews":0}`)
 }

@@ -94,6 +94,7 @@ Update this file at the end of every slice.
 - **M6-09:** Wali chat view. A verified wali reads all the candidate's chats, also live, and can't write, edit or show typing. Nobody sees that he read a message or is online. The other side sees in the chat at once when a wali or another reader is added or removed, also in an ended chat, without a notification. Not yet tried on `ejaab-dev`.
 - **M6-10:** Chat profile states. A chat goes on when someone hides the profile or found a match. While the other person's ID is expired or their profile is not approved, the chat is paused: it can be read, but not written in, and it goes on by itself afterwards. When the other person is deleted, it is closed and shows "Deleted member". Online, last seen and typing show only in an open chat. Not yet tried on `ejaab-dev`.
 - **M3-06:** Image model container. Our own server can say how explicit a picture is, from 0 to 1, without internet, so no picture leaves it. If the model is off, slow or strange, the API gets an error within 10 seconds and never "clean". Nothing uses the answer yet: M6-06 and M3-07 will. Tried in Docker on the owner's computer with drawn pictures and one normal photo (2027-01-02).
+- **M6-06:** Chat images. Connected people send images, and our own image model checks each one first. A normal one arrives at once, an explicit one never does, and the rest waits for a moderator, who sees only the image. The sender sees "being checked" or that it was not delivered, and the other side notices nothing. An approved image arrives as a new message at that moment. Each person can send 30 images in 24 hours. Not yet tried with the real R2.
 
 ## Next
 
@@ -112,7 +113,7 @@ M1 is merged (2026-12-27), and all its new migrations have run on `ejaab-dev`.
 9. M6-09 ✅ Wali chat view
 10. M6-10 ✅ Chat profile states
 11. M3-06 ✅ Image model container
-12. M6-06 Chat images (**needs the chat bucket**)
+12. M6-06 ✅ Chat images
 13. M3-07 Automatic edit checks
 
 M3-06 and M3-07 are part of this run (owner, 2027-01-01). M3-07 must also keep photos that wait for a moderator out of the cards and profiles of M4.
@@ -121,11 +122,13 @@ No slice here waits for another project. `ejaab-mobile` waits for the same slice
 
 ## Owner steps of M6
 
-Each slice adds its steps here. Steps 1 and 2 are for the last three slices. Step 3 is for the ten that are merged. Their migrations 00064 to 00070 have run on `ejaab-dev`, and their decisions are DEC-203 to DEC-209 in `ejaab-requirements`.
+Each slice adds its steps here. Steps 1 to 4 are for the last three slices. Step 5 is for the ten that are merged. Their migrations 00064 to 00070 have run on `ejaab-dev`, and their decisions are DEC-203 to DEC-209 in `ejaab-requirements`.
 
 1. M3-06: Docker is installed, with its storage on `D:` (done 2027-01-02). The API and the model both started with the real `.env` (owner, 2027-01-02). Left: add `IMAGE_MODEL_URL=http://localhost:8000` to `.env`, for `go run .`.
-2. Before the real test of M6-06: create the private EU bucket `ejaab-dev-chat` as in `docs/R2_SETUP.md`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`.
-3. M6-01 to M6-05 and M6-07 to M6-11: try steps 56 to 65 under "Test with the apps".
+2. M6-06: create the private EU bucket `ejaab-dev-chat`, give the key access to it, and add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env`. The steps are in `docs/R2_SETUP.md`, under "If you already have the first two buckets".
+3. M6-06: run `goose up` once, after the last slice. Migration 00071 adds the table `chat_images` and lets a message be without a text, so no data can be lost.
+4. M6-06: try step 66 under "Test with the apps".
+5. M6-01 to M6-05 and M6-07 to M6-11: try steps 56 to 65 under "Test with the apps".
 
 ## M5: built and merged
 
@@ -355,6 +358,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 63. M6-08: in `ejaab-mobile`, with the two people of step 56 on two phones, archive the chat on one phone: it must leave the inbox there and be under "Archived", and the other phone must show no change. Take it out again: it must be back in its place. Archive it again and send a message from the other phone: it must come back by itself. A representative who archives it must not change the candidate's inbox. End the connection: the chat must still go into the archive.
 64. M6-09: in `ejaab-mobile`, with the two people of step 56 on two phones, open the chat on one phone. On the other, make a verified representative a wali: the open chat must at once say that a wali reads along, without a notification. Log in as the wali: all earlier messages must be there, new ones must arrive by themselves, and there must be no way to write. The sender must not see "read" when only the wali opened it. Take the role away: the wali's app must no longer open the chats, and the line must disappear on the other phone.
 65. M6-10: in `ejaab-mobile`, with the two people of step 56, hide the profile of one of them from everyone: both must still write to each other. Show it again.
+66. M6-06: start the image model. In `ejaab-mobile`, with the two people of step 56 on two phones, send a normal photo: it must be on the other phone within 30 seconds. Stop the image model and send another: the sender must see that it is being checked, and the other phone nothing. In `ejaab-admin`, the home page must count it. Open it as a moderator: only the image must show, without names. Approve it: it must arrive as the newest message. Do the same once more and reject it: the sender must see that it was not delivered, and the other phone nothing.
 
 **Before the API goes live:**
 
@@ -365,6 +369,7 @@ The owner decided on 2026-12-27 to do these in the real apps, because the apps a
 
 - M7-07: a deactivated person must not be able to write in their own chats. M6-10 pauses a chat only for the other side
 - Tests: on the owner's computer, `go test ./...` can now fail with `out of shared memory`, because too many test databases are made at the same moment. `go test -p 3 ./...` runs the same tests and passes. On 2026-12-31 it also failed with `-p 3`. If that happens, run the packages that failed again with `go test -p 2 -parallel 6 <packages>`. Three groups of packages at the same time, each with `go test -p 1 -parallel 4`, also passed, in about 7 minutes. On 2027-01-01, `internal/verification` failed once with `CloseIdleConnections called`: the fake servers of two tests got in each other's way. Running that package again passed. `TestHowLongAMessageCanBeEdited` in `internal/chat` can fail on a busy computer, because it allows only 1 second between two steps. Alone it passes
+- M7-10: a chat image that was rejected or not delivered stays in the chat bucket (M6-06). Decide how long we keep it
 - M7-04: a final ID rejection (M3-02) can't be undone until appeals exist
 - M7-10: decide how long we keep a draft that the candidate never answers (M2-22). Now it stays until the representative cancels it
 - M7-10: if R2 fails while an old ID image or selfie is deleted, the file stays in the bucket and only its ID is in the log (M2-18). M7-10 should also delete the files in the ID bucket that no candidate has

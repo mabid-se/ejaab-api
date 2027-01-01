@@ -12,7 +12,7 @@ import (
 // same counts as the queues, so the numbers are the same as there.
 func (s service) home(w http.ResponseWriter, r *http.Request, admin db.GetLoggedInAdminRow) {
 	// Go idea: nil becomes null in the JSON. It stays for a queue that this admin may not open.
-	counts := map[string]any{"identityChecks": nil, "profileReviews": nil, "editReviews": nil}
+	counts := map[string]any{"identityChecks": nil, "profileReviews": nil, "editReviews": nil, "chatImages": nil}
 	allowed := permissionsOf(admin.Role)
 	q := db.New(s.Pool)
 	if slices.Contains(allowed, reviewIdentity) {
@@ -30,6 +30,10 @@ func (s service) home(w http.ResponseWriter, r *http.Request, admin db.GetLogged
 			return
 		}
 		counts["profileReviews"], counts["editReviews"] = waiting.Profiles, waiting.Edits
+		if counts["chatImages"], err = q.CountWaitingImages(r.Context()); err != nil {
+			httpx.WriteServerError(w, "chat images not counted", err)
+			return
+		}
 	}
 	httpx.WriteJSON(w, http.StatusOK, counts)
 }

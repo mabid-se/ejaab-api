@@ -80,8 +80,8 @@ func shownPhotos(candidate db.Candidate, photos []db.ListPhotosOfRow, viewer pro
 	return shown
 }
 
-// errNoLink says that the photo storage did not answer.
-var errNoLink = errors.New("photo link not made")
+// ErrNoLink says that the photo storage did not answer.
+var ErrNoLink = errors.New("photo link not made")
 
 // photo returns one of the person's photos for the JSON, with a link to the blurred copy if
 // they blur their photos.
@@ -93,7 +93,7 @@ func (p person) photo(ctx context.Context, bucket storage.Bucket, id pgtype.UUID
 	link, err := bucket.Link(ctx, file)
 	if err != nil {
 		// Go idea: Join keeps both errors, so the cause is still in the log.
-		return nil, errors.Join(errNoLink, err)
+		return nil, errors.Join(ErrNoLink, err)
 	}
 	return map[string]any{"url": link, "blurred": p.BlurUntilAccepted}, nil
 }

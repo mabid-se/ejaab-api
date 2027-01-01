@@ -63,10 +63,30 @@ func (q *Queries) CountChats(ctx context.Context, arg CountChatsParams) (int64, 
 	return count, err
 }
 
+const countSentImages = `-- name: CountSentImages :one
+SELECT count(*) FROM chat_images AS images JOIN messages ON messages.id = images.message_id
+WHERE messages.account_id = $1 AND images.sent_at > $2::timestamptz
+`
+
+type CountSentImagesParams struct {
+	AccountID pgtype.UUID
+	Since     pgtype.Timestamptz
+}
+
+// How many images this account sent since this moment, in all its chats, also rejected ones.
+func (q *Queries) CountSentImages(ctx context.Context, arg CountSentImagesParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countSentImages, arg.AccountID, arg.Since)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countSentMessages = `-- name: CountSentMessages :one
 SELECT count(*) AS since_day, count(*) FILTER (WHERE sent.at > $1::timestamptz) AS since_minute
 FROM (
-    SELECT messages.created_at AS at FROM messages WHERE messages.account_id = $2
+    SELECT coalesce(images.sent_at, messages.created_at) AS at FROM messages
+    LEFT JOIN chat_images AS images ON images.message_id = messages.id
+    WHERE messages.account_id = $2
     UNION ALL
     SELECT versions.shown_until FROM messages
     JOIN message_versions AS versions ON versions.message_id = messages.id
@@ -88,6 +108,7 @@ type CountSentMessagesRow struct {
 
 // How many messages this account sent since two moments, in all its chats. Each edit counts as one
 // more. Only a message of the last 3 hours can be edited, so older ones are not searched for edits.
+// An image counts when it was sent, not when a moderator approved it.
 func (q *Queries) CountSentMessages(ctx context.Context, arg CountSentMessagesParams) (CountSentMessagesRow, error) {
 	row := q.db.QueryRow(ctx, countSentMessages, arg.MinuteAgo, arg.AccountID, arg.DayAgo)
 	var i CountSentMessagesRow
@@ -95,17 +116,32 @@ func (q *Queries) CountSentMessages(ctx context.Context, arg CountSentMessagesPa
 	return i, err
 }
 
+const decideChatImage = `-- name: DecideChatImage :exec
+UPDATE chat_images SET status = $2, decided_by = $3, decided_at = now() WHERE message_id = $1
+`
+
+type DecideChatImageParams struct {
+	MessageID pgtype.UUID
+	Status    string
+	DecidedBy pgtype.UUID
+}
+
+func (q *Queries) DecideChatImage(ctx context.Context, arg DecideChatImageParams) error {
+	_, err := q.db.Exec(ctx, decideChatImage, arg.MessageID, arg.Status, arg.DecidedBy)
+	return err
+}
+
 const editMessage = `-- name: EditMessage :one
-UPDATE messages SET text = $2, edited = true WHERE id = $1 RETURNING id, chat_id, candidate_id, account_id, text, position, created_at, opened_at, edited
+UPDATE messages SET text = $1::text, edited = true WHERE id = $2 RETURNING id, chat_id, candidate_id, account_id, text, position, created_at, opened_at, edited
 `
 
 type EditMessageParams struct {
-	ID   pgtype.UUID
 	Text string
+	ID   pgtype.UUID
 }
 
 func (q *Queries) EditMessage(ctx context.Context, arg EditMessageParams) (Message, error) {
-	row := q.db.QueryRow(ctx, editMessage, arg.ID, arg.Text)
+	row := q.db.QueryRow(ctx, editMessage, arg.Text, arg.ID)
 	var i Message
 	err := row.Scan(
 		&i.ID,
@@ -136,6 +172,56 @@ func (q *Queries) FindChat(ctx context.Context, arg FindChatParams) (pgtype.UUID
 	var chat_id pgtype.UUID
 	err := row.Scan(&chat_id)
 	return chat_id, err
+}
+
+const findMessage = `-- name: FindMessage :one
+SELECT id, chat_id, candidate_id, account_id, text, position, created_at, opened_at, edited FROM messages
+WHERE messages.id = $1 AND messages.chat_id = $2
+    AND (messages.candidate_id = $3 OR EXISTS (SELECT 1 FROM arrived_messages AS arrived WHERE arrived.id = messages.id))
+`
+
+type FindMessageParams struct {
+	ID          pgtype.UUID
+	ChatID      pgtype.UUID
+	CandidateID pgtype.UUID
+}
+
+// A message as this side may see it. No row also means an image of the other side that was not delivered.
+func (q *Queries) FindMessage(ctx context.Context, arg FindMessageParams) (Message, error) {
+	row := q.db.QueryRow(ctx, findMessage, arg.ID, arg.ChatID, arg.CandidateID)
+	var i Message
+	err := row.Scan(
+		&i.ID,
+		&i.ChatID,
+		&i.CandidateID,
+		&i.AccountID,
+		&i.Text,
+		&i.Position,
+		&i.CreatedAt,
+		&i.OpenedAt,
+		&i.Edited,
+	)
+	return i, err
+}
+
+const getChatOfImage = `-- name: GetChatOfImage :one
+SELECT messages.chat_id, sides.candidate_id, sides.other_candidate_id FROM chat_images AS images
+JOIN messages ON messages.id = images.message_id
+JOIN chat_sides AS sides ON sides.chat_id = messages.chat_id AND sides.candidate_id = messages.candidate_id
+WHERE images.message_id = $1
+`
+
+type GetChatOfImageRow struct {
+	ChatID           pgtype.UUID
+	CandidateID      pgtype.UUID
+	OtherCandidateID pgtype.UUID
+}
+
+func (q *Queries) GetChatOfImage(ctx context.Context, messageID pgtype.UUID) (GetChatOfImageRow, error) {
+	row := q.db.QueryRow(ctx, getChatOfImage, messageID)
+	var i GetChatOfImageRow
+	err := row.Scan(&i.ChatID, &i.CandidateID, &i.OtherCandidateID)
+	return i, err
 }
 
 const getChatReceipts = `-- name: GetChatReceipts :one
@@ -170,6 +256,18 @@ func (q *Queries) GetFirstText(ctx context.Context, messageID pgtype.UUID) (stri
 	var text string
 	err := row.Scan(&text)
 	return text, err
+}
+
+const getImageStatus = `-- name: GetImageStatus :one
+SELECT status FROM chat_images WHERE message_id = $1
+`
+
+// Read this after LockChatToSend, to see what happened while it waited.
+func (q *Queries) GetImageStatus(ctx context.Context, messageID pgtype.UUID) (string, error) {
+	row := q.db.QueryRow(ctx, getImageStatus, messageID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
 }
 
 const getMessage = `-- name: GetMessage :one
@@ -336,9 +434,9 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
     EXISTS (SELECT 1 FROM live_candidates AS live WHERE live.id = other.id) AS is_live,
     EXISTS (SELECT 1 FROM viewable_candidates AS viewable
         WHERE viewable.viewer_id = sides.candidate_id AND viewable.candidate_id = sides.other_candidate_id) AS is_viewable,
-    (SELECT count(*) FROM messages WHERE messages.chat_id = sides.chat_id
-        AND messages.candidate_id <> sides.candidate_id
-        AND messages.position > coalesce(mine.read_position, 0)) AS unread,
+    (SELECT count(*) FROM arrived_messages AS arrived WHERE arrived.chat_id = sides.chat_id
+        AND arrived.candidate_id <> sides.candidate_id
+        AND arrived.position > coalesce(mine.read_position, 0)) AS unread,
     newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
     newest.created_at AS message_created_at, newest.position AS message_position, newest.opened_at AS message_opened_at,
     newest.edited AS message_edited,
@@ -351,7 +449,10 @@ JOIN candidates AS other ON other.id = sides.other_candidate_id
 JOIN accounts ON accounts.id = other.account_id
 JOIN chat_receipts AS receipts ON receipts.chat_id = sides.chat_id AND receipts.candidate_id = sides.candidate_id
 LEFT JOIN messages AS newest ON newest.chat_id = sides.chat_id
-    AND newest.position = (SELECT max(messages.position) FROM messages WHERE messages.chat_id = sides.chat_id)
+    AND newest.position = greatest(
+        (SELECT max(messages.position) FROM messages
+            WHERE messages.chat_id = sides.chat_id AND messages.candidate_id = sides.candidate_id),
+        (SELECT max(arrived.position) FROM arrived_messages AS arrived WHERE arrived.chat_id = sides.chat_id))
 WHERE sides.candidate_id = $2::uuid
     AND CASE WHEN $3::uuid IS NULL THEN (mine.archived_at IS NOT NULL) = $4::boolean
         ELSE sides.chat_id = $3::uuid END
@@ -396,6 +497,7 @@ type ListChatsRow struct {
 // One page of the chats of this candidate, the newest activity first, or only the one with
 // this ID. They are those in the inbox of this account, or those that it archived, but the one
 // with an ID is found in both. An ended one stays. The last message is empty before the first one.
+// It is found in two steps, each with an index: the newest own message, and the newest that arrived.
 func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListChatsRow, error) {
 	rows, err := q.db.Query(ctx, listChats,
 		arg.AccountID,
@@ -435,6 +537,38 @@ func (q *Queries) ListChats(ctx context.Context, arg ListChatsParams) ([]ListCha
 			&i.OnlineStatus,
 			&i.LastSeenAt,
 			&i.IsArchived,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listImagesOfMessages = `-- name: ListImagesOfMessages :many
+SELECT message_id, file, status, sent_at, decided_by, decided_at FROM chat_images WHERE message_id = ANY($1::uuid[])
+`
+
+// The image of each of these messages. A text has no row.
+func (q *Queries) ListImagesOfMessages(ctx context.Context, ids []pgtype.UUID) ([]ChatImage, error) {
+	rows, err := q.db.Query(ctx, listImagesOfMessages, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChatImage
+	for rows.Next() {
+		var i ChatImage
+		if err := rows.Scan(
+			&i.MessageID,
+			&i.File,
+			&i.Status,
+			&i.SentAt,
+			&i.DecidedBy,
+			&i.DecidedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -494,19 +628,27 @@ func (q *Queries) ListMessageSenders(ctx context.Context, ids []pgtype.UUID) ([]
 
 const listMessages = `-- name: ListMessages :many
 SELECT id, chat_id, candidate_id, account_id, text, position, created_at, opened_at, edited FROM messages
-WHERE chat_id = $1 AND ($2::bigint IS NULL OR position < $2::bigint)
-ORDER BY position DESC LIMIT $3::bigint
+WHERE messages.chat_id = $1
+    AND (messages.candidate_id = $2 OR EXISTS (SELECT 1 FROM arrived_messages AS arrived WHERE arrived.id = messages.id))
+    AND ($3::bigint IS NULL OR messages.position < $3::bigint)
+ORDER BY messages.position DESC LIMIT $4::bigint
 `
 
 type ListMessagesParams struct {
-	ChatID   pgtype.UUID
-	Before   pgtype.Int8
-	PageSize int64
+	ChatID      pgtype.UUID
+	CandidateID pgtype.UUID
+	Before      pgtype.Int8
+	PageSize    int64
 }
 
-// The newest messages of a chat, or those before a position.
+// The newest messages of a chat that this side may see, or those before a position.
 func (q *Queries) ListMessages(ctx context.Context, arg ListMessagesParams) ([]Message, error) {
-	rows, err := q.db.Query(ctx, listMessages, arg.ChatID, arg.Before, arg.PageSize)
+	rows, err := q.db.Query(ctx, listMessages,
+		arg.ChatID,
+		arg.CandidateID,
+		arg.Before,
+		arg.PageSize,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -650,6 +792,17 @@ func (q *Queries) LockSender(ctx context.Context, accountID pgtype.UUID) error {
 	return err
 }
 
+const moveToEnd = `-- name: MoveToEnd :exec
+UPDATE messages SET position = DEFAULT, created_at = clock_timestamp() WHERE id = $1
+`
+
+// An approved image arrives now, so it becomes the newest message of its chat. DEFAULT gives the
+// next position. Nobody has read it, so no chat_members row points to the old one.
+func (q *Queries) MoveToEnd(ctx context.Context, id pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, moveToEnd, id)
+	return err
+}
+
 const openChat = `-- name: OpenChat :exec
 INSERT INTO chats (candidate_id_1, candidate_id_2)
 VALUES (least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid))
@@ -670,7 +823,9 @@ func (q *Queries) OpenChat(ctx context.Context, arg OpenChatParams) error {
 
 const openMessages = `-- name: OpenMessages :exec
 UPDATE messages SET opened_at = now()
-WHERE chat_id = $1 AND candidate_id <> $2 AND position <= $3::bigint AND opened_at IS NULL
+WHERE messages.chat_id = $1 AND messages.candidate_id <> $2 AND messages.position <= $3::bigint
+    AND messages.opened_at IS NULL
+    AND EXISTS (SELECT 1 FROM arrived_messages AS arrived WHERE arrived.id = messages.id)
 `
 
 type OpenMessagesParams struct {
@@ -685,13 +840,34 @@ func (q *Queries) OpenMessages(ctx context.Context, arg OpenMessagesParams) erro
 	return err
 }
 
+const saveChatImage = `-- name: SaveChatImage :exec
+INSERT INTO chat_images (message_id, file, status, sent_at) VALUES ($1, $2, $3, $4)
+`
+
+type SaveChatImageParams struct {
+	MessageID pgtype.UUID
+	File      pgtype.UUID
+	Status    string
+	SentAt    pgtype.Timestamptz
+}
+
+func (q *Queries) SaveChatImage(ctx context.Context, arg SaveChatImageParams) error {
+	_, err := q.db.Exec(ctx, saveChatImage,
+		arg.MessageID,
+		arg.File,
+		arg.Status,
+		arg.SentAt,
+	)
+	return err
+}
+
 const saveDelivered = `-- name: SaveDelivered :many
 INSERT INTO chat_members (chat_id, account_id, delivered_position, delivered_at)
 SELECT chats.id, $1::uuid, newest.position, now()
 FROM chats
-CROSS JOIN LATERAL (SELECT messages.position FROM messages
-    WHERE messages.chat_id = chats.id AND messages.candidate_id <> $2::uuid AND messages.position <= $3::bigint
-    ORDER BY messages.position DESC LIMIT 1) AS newest
+CROSS JOIN LATERAL (SELECT arrived.position FROM arrived_messages AS arrived
+    WHERE arrived.chat_id = chats.id AND arrived.candidate_id <> $2::uuid AND arrived.position <= $3::bigint
+    ORDER BY arrived.position DESC LIMIT 1) AS newest
 WHERE chats.id = ANY($4::uuid[])
 ORDER BY chats.id
 ON CONFLICT (chat_id, account_id) DO UPDATE
@@ -761,7 +937,7 @@ type SaveMessageParams struct {
 	ChatID      pgtype.UUID
 	CandidateID pgtype.UUID
 	AccountID   pgtype.UUID
-	Text        string
+	Text        pgtype.Text
 }
 
 // Returns no row when another message has this ID already. clock_timestamp is the time now:
@@ -814,9 +990,9 @@ func (q *Queries) SaveNotified(ctx context.Context, arg SaveNotifiedParams) (int
 
 const saveRead = `-- name: SaveRead :one
 UPDATE chat_members SET read_position = newest.position, read_at = now()
-FROM (SELECT messages.id, messages.position FROM messages
-    WHERE messages.chat_id = $1::uuid AND messages.candidate_id <> $2::uuid AND messages.position <= $3::bigint
-    ORDER BY messages.position DESC LIMIT 1) AS newest
+FROM (SELECT arrived.id, arrived.position FROM arrived_messages AS arrived
+    WHERE arrived.chat_id = $1::uuid AND arrived.candidate_id <> $2::uuid AND arrived.position <= $3::bigint
+    ORDER BY arrived.position DESC LIMIT 1) AS newest
 WHERE chat_members.chat_id = $1::uuid AND chat_members.account_id = $4::uuid
     AND coalesce(chat_members.read_position, 0) < newest.position
 RETURNING newest.id

@@ -17,6 +17,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/mabid-se/ejaab-api/internal/auth"
+	"github.com/mabid-se/ejaab-api/internal/chat"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/notify"
@@ -32,15 +33,16 @@ var (
 // database and its secret key, and what the identity checks and profile reviews use.
 type service struct {
 	auth.Service
-	photos, idImages storage.Bucket
-	fingerprintKey   []byte // empty: nobody can be approved
-	notifier         notify.Service
+	photos, idImages, chatImages storage.Bucket
+	fingerprintKey               []byte // empty: nobody can be approved
+	notifier                     notify.Service
+	live                         *chat.Live
 }
 
 // AddRoutes connects the admin endpoints to their handlers.
-func AddRoutes(mux *http.ServeMux, login auth.Service, photos, idImages storage.Bucket, fingerprintKey []byte, notifier notify.Service) {
+func AddRoutes(mux *http.ServeMux, login auth.Service, photos, idImages, chatImages storage.Bucket, fingerprintKey []byte, notifier notify.Service, live *chat.Live) {
 	login.ForAdmin = true // login is a copy, so the app login doesn't change
-	s := service{login, photos, idImages, fingerprintKey, notifier}
+	s := service{login, photos, idImages, chatImages, fingerprintKey, notifier, live}
 	mux.HandleFunc("POST /api/v1/admin/auth/email-code", s.RequestCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/email-code/verify", s.verifyEmailCode)
 	mux.HandleFunc("POST /api/v1/admin/auth/authenticator/verify", s.verifyAppCode)
@@ -65,6 +67,10 @@ func AddRoutes(mux *http.ServeMux, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("GET /api/v1/admin/profile-reviews/{id}", s.requires(reviewProfiles, s.getProfileReview))
 	mux.HandleFunc("POST /api/v1/admin/profile-reviews/{id}/approve", s.requires(reviewProfiles, s.approveProfileReview))
 	mux.HandleFunc("POST /api/v1/admin/profile-reviews/{id}/reject", s.requires(reviewProfiles, s.rejectProfileReview))
+	mux.HandleFunc("GET /api/v1/admin/chat-images", s.requires(reviewProfiles, s.listChatImages))
+	mux.HandleFunc("GET /api/v1/admin/chat-images/{id}", s.requires(reviewProfiles, s.getChatImage))
+	mux.HandleFunc("POST /api/v1/admin/chat-images/{id}/approve", s.requires(reviewProfiles, s.decideChatImage(true)))
+	mux.HandleFunc("POST /api/v1/admin/chat-images/{id}/reject", s.requires(reviewProfiles, s.decideChatImage(false)))
 	mux.HandleFunc("GET /api/v1/admin/users", s.requires(viewUsers, s.searchUsers))
 	mux.HandleFunc("GET /api/v1/admin/users/{id}", s.requires(viewUsers, s.getUser))
 }

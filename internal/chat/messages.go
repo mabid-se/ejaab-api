@@ -14,6 +14,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/matching"
 	"github.com/mabid-se/ejaab-api/internal/notify"
 	"github.com/mabid-se/ejaab-api/internal/profiles"
 	"github.com/mabid-se/ejaab-api/internal/verification"
@@ -35,6 +36,8 @@ var (
 	errUsedID  = errors.New("the ID belongs to another message")
 	errTooFast = errors.New("too many messages in a minute")
 	errTooMany = errors.New("too many messages in 24 hours")
+
+	errTooManyImages = errors.New("too many images in 24 hours")
 )
 
 // senders has the representative who wrote each message. One of the candidate is not in it.
@@ -52,10 +55,17 @@ func readSenders(ctx context.Context, queries *db.Queries, messageIDs ...pgtype.
 // details is what messageFor needs to know besides the message.
 type details struct {
 	wrote    senders
+	pictures map[pgtype.UUID]picture
 	receipts db.ChatReceipt // of the side that sees the message
 	status   string         // of the chat, for the member who sees it. readChats leaves it empty
 	canWrite bool           // the member who sees it may write in this chat now
 	now      time.Time
+}
+
+// hasArrived says if the other side gets this message: every text, and an image that was delivered.
+func (d details) hasArrived(messageID pgtype.UUID) bool {
+	image, isImage := d.pictures[messageID]
+	return !isImage || image.Status == imageDelivered
 }
 
 // readDetails reads the details of messages in the chat with this other person, for
@@ -71,6 +81,9 @@ func (l *Live) readDetails(ctx context.Context, queries *db.Queries, me member, 
 	if about.wrote, err = readSenders(ctx, queries, messageIDs...); err != nil {
 		return about, err
 	}
+	if about.pictures, err = l.readPictures(ctx, queries, messageIDs...); err != nil {
+		return about, err
+	}
 	about.receipts, err = queries.GetChatReceipts(ctx, db.GetChatReceiptsParams{ChatID: chatID, CandidateID: me.candidateID})
 	return about, err
 }
@@ -81,8 +94,15 @@ func (l *Live) readDetails(ctx context.Context, queries *db.Queries, me member, 
 func messageFor(me member, one db.Message, about details) map[string]any {
 	mine := one.CandidateID == me.candidateID
 	var receipt any // also null for the messages of the other side
-	if mine {
+	switch {
+	case mine && !about.hasArrived(one.ID): // also when later messages have arrived
+		receipt = "sent"
+	case mine:
 		receipt = receiptFor(one, about.receipts)
+	}
+	var image any // null for a text
+	if shown, found := about.pictures[one.ID]; found {
+		image = shown
 	}
 	var sentBy any // stays null in the JSON for the candidate
 	if sender, found := about.wrote[one.ID]; found {
@@ -98,7 +118,7 @@ func messageFor(me member, one db.Message, about details) map[string]any {
 	}
 	return map[string]any{
 		"id": one.ID, "mine": mine, "sentByMe": one.AccountID == me.accountID, "sentBy": sentBy,
-		"text": one.Text, "sentAt": one.CreatedAt.Time.UTC(), "receipt": receipt,
+		"text": one.Text, "image": image, "sentAt": one.CreatedAt.Time.UTC(), "receipt": receipt,
 		"edited": one.Edited, "editableUntil": editable,
 	}
 }
@@ -115,9 +135,9 @@ func ListMessages(live *Live) func(w http.ResponseWriter, r *http.Request, accou
 		if !ok {
 			return
 		}
-		which := db.ListMessagesParams{ChatID: id, PageSize: messagesPageSize}
+		which := db.ListMessagesParams{ChatID: id, CandidateID: me.candidateID, PageSize: messagesPageSize}
 		if before := r.URL.Query().Get("before"); before != "" {
-			message, ok := findMessage(w, r, queries, id, before)
+			message, ok := findMessage(w, r, queries, me, id, before)
 			if !ok {
 				return
 			}
@@ -134,7 +154,7 @@ func ListMessages(live *Live) func(w http.ResponseWriter, r *http.Request, accou
 		}
 		about, err := live.readDetails(r.Context(), queries, me, id, otherID, ids...)
 		if err != nil {
-			httpx.WriteServerError(w, "details of messages not read", err)
+			matching.WriteReadError(w, err) // it also knows when there is no link to an image
 			return
 		}
 		messages := []map[string]any{} // not nil, so the apps never receive null
@@ -148,21 +168,22 @@ func ListMessages(live *Live) func(w http.ResponseWriter, r *http.Request, accou
 	}
 }
 
-// findMessage returns the message of this chat with the ID that the app sent. If there is none,
-// it sends the error and returns false.
-func findMessage(w http.ResponseWriter, r *http.Request, queries *db.Queries, chatID pgtype.UUID, text string) (db.Message, bool) {
+// findMessage returns the message of this chat with the ID that the app sent. If there is none
+// that this member may see, it sends the error and returns false.
+func findMessage(w http.ResponseWriter, r *http.Request, queries *db.Queries, me member, chatID pgtype.UUID, text string) (message db.Message, ok bool) {
 	var id pgtype.UUID
-	var message db.Message
-	if id.Scan(text) == nil { // otherwise it is not written like an ID, so no message has it
-		var err error
-		message, err = queries.GetMessage(r.Context(), id)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			httpx.WriteServerError(w, "message not read", err)
-			return message, false
-		}
+	err := id.Scan(text)
+	if err != nil { // not written like an ID, so no message has it
+		err = pgx.ErrNoRows
+	} else {
+		message, err = queries.FindMessage(r.Context(), db.FindMessageParams{ID: id, ChatID: chatID, CandidateID: me.candidateID})
 	}
-	if message.ChatID != chatID { // also when there is no such message
+	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.WriteError(w, http.StatusNotFound, "Message not found.")
+		return message, false
+	}
+	if err != nil {
+		httpx.WriteServerError(w, "message not read", err)
 		return message, false
 	}
 	return message, true
@@ -228,6 +249,10 @@ func writeSaveError(w http.ResponseWriter, err error) {
 		httpx.WriteError(w, http.StatusTooManyRequests, "You are sending messages too fast. Please wait a moment.")
 	case errors.Is(err, errTooMany):
 		httpx.WriteError(w, http.StatusTooManyRequests, "You have sent too many messages today. Please try again later.")
+	case errors.Is(err, errTooManyImages):
+		httpx.WriteError(w, http.StatusTooManyRequests, "Too many images today. Please try again tomorrow.")
+	case errors.Is(err, matching.ErrNoLink):
+		profiles.WriteStorageError(w, "link to a chat image not made", err)
 	default:
 		httpx.WriteServerError(w, "message not saved", err)
 	}
@@ -255,26 +280,33 @@ func Send(live *Live, notifier notify.Service) func(w http.ResponseWriter, r *ht
 			writeSaveError(w, errUsedID)
 			return
 		}
-		saved, about, isNew, err := live.save(r.Context(), me, otherID, db.SaveMessageParams{
-			ID: id, ChatID: chatID, CandidateID: me.candidateID, AccountID: accountID, Text: text,
-		})
-		if err != nil {
-			writeSaveError(w, err)
-			return
-		}
-		status := http.StatusOK
-		if isNew {
-			status = http.StatusCreated
-			notifyMissed(r.Context(), notifier, chatID, live.messageSent(r.Context(), saved, about))
-		}
-		// After sending it live, because this answer can arrive later than the receipts event.
-		about.receipts, err = db.New(live.pool).GetChatReceipts(r.Context(), db.GetChatReceiptsParams{ChatID: chatID, CandidateID: me.candidateID})
-		if err != nil { // the app tries again, and the message is not saved twice
-			httpx.WriteServerError(w, "receipts not read", err)
-			return
-		}
-		httpx.WriteJSON(w, status, messageFor(me, saved, about))
+		live.answerSaved(w, r, notifier, me, otherID, db.SaveMessageParams{
+			ID: id, ChatID: chatID, CandidateID: me.candidateID, AccountID: accountID, Text: pgtype.Text{String: text, Valid: true},
+		}, nil)
 	}
+}
+
+// answerSaved saves a message, sends it to the others, and answers the request. The image is nil
+// for a text, and for an image that was saved before. isNew is false if nothing was saved now.
+func (l *Live) answerSaved(w http.ResponseWriter, r *http.Request, notifier notify.Service, me member, otherID pgtype.UUID, message db.SaveMessageParams, image *newImage) (isNew bool) {
+	saved, about, isNew, err := l.save(r.Context(), me, otherID, message, image)
+	if err != nil {
+		writeSaveError(w, err)
+		return false
+	}
+	status := http.StatusOK
+	if isNew {
+		status = http.StatusCreated
+		notifyMissed(r.Context(), notifier, saved.ChatID, l.messageSent(r.Context(), saved, about, "message"))
+	}
+	// After sending it live, because this answer can arrive later than the receipts event.
+	about.receipts, err = db.New(l.pool).GetChatReceipts(r.Context(), db.GetChatReceiptsParams{ChatID: saved.ChatID, CandidateID: me.candidateID})
+	if err != nil { // the app tries again, and the message is not saved twice
+		httpx.WriteServerError(w, "receipts not read", err)
+		return isNew
+	}
+	httpx.WriteJSON(w, status, messageFor(me, saved, about))
+	return isNew
 }
 
 // notifyMissed notifies the people without a connected phone of a new message: the candidate, and
@@ -299,37 +331,15 @@ func notifyMissed(ctx context.Context, notifier notify.Service, chatID pgtype.UU
 
 // save saves a message once. isNew is false if it was saved before: the app tries again when
 // it got no answer. Whoever ends the connection at the same moment waits, or this waits for them.
-func (l *Live) save(ctx context.Context, me member, otherID pgtype.UUID, message db.SaveMessageParams) (saved db.Message, about details, isNew bool, err error) {
+func (l *Live) save(ctx context.Context, me member, otherID pgtype.UUID, message db.SaveMessageParams, image *newImage) (saved db.Message, about details, isNew bool, err error) {
 	err = pgx.BeginFunc(ctx, l.pool, func(tx pgx.Tx) error {
 		queries := db.New(tx)
-		if err := queries.LockChatToSend(ctx, message.ChatID); err != nil {
+		var isSaved bool
+		if saved, isSaved, err = l.findOrCheck(ctx, queries, me, otherID, message); err != nil {
 			return err
 		}
-		saved, err = queries.GetMessage(ctx, message.ID)
-		if err == nil {
-			firstText := saved.Text
-			if saved.Edited { // since the app sent it for the first time
-				if firstText, err = queries.GetFirstText(ctx, saved.ID); err != nil {
-					return err
-				}
-			}
-			if saved.ChatID != message.ChatID || saved.AccountID != message.AccountID || firstText != message.Text {
-				return errUsedID
-			}
+		if isSaved {
 			about, err = l.readDetails(ctx, queries, me, saved.ChatID, otherID, saved.ID)
-			return err
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return err
-		}
-		other, err := queries.GetOtherState(ctx, db.GetOtherStateParams{CandidateID: me.candidateID, OtherID: otherID})
-		if err != nil {
-			return err
-		}
-		if err := checkOpen(statusOf(other)); err != nil {
-			return err
-		}
-		if err := checkLimits(ctx, queries, message.AccountID, l.Now()); err != nil {
 			return err
 		}
 		saved, err = queries.SaveMessage(ctx, message)
@@ -339,8 +349,18 @@ func (l *Live) save(ctx context.Context, me member, otherID pgtype.UUID, message
 		if err != nil {
 			return err
 		}
-		if err := queries.UnarchiveForEveryone(ctx, saved.ChatID); err != nil {
-			return err
+		if image != nil {
+			err := queries.SaveChatImage(ctx, db.SaveChatImageParams{
+				MessageID: saved.ID, File: image.file, Status: image.status, SentAt: saved.CreatedAt,
+			})
+			if err != nil {
+				return err
+			}
+		}
+		if image == nil || image.status == imageDelivered { // otherwise the other side must not notice
+			if err := queries.UnarchiveForEveryone(ctx, saved.ChatID); err != nil {
+				return err
+			}
 		}
 		isNew = true
 		// Here, because an error now also undoes the message. Otherwise it could be saved without
@@ -349,6 +369,44 @@ func (l *Live) save(ctx context.Context, me member, otherID pgtype.UUID, message
 		return err
 	})
 	return saved, about, isNew, err
+}
+
+// findOrCheck returns the message if it was saved before. Otherwise it returns an error if this
+// member can't send it now. Until the transaction ends, the other messages of the chat wait.
+func (l *Live) findOrCheck(ctx context.Context, queries *db.Queries, me member, otherID pgtype.UUID, message db.SaveMessageParams) (saved db.Message, isSaved bool, err error) {
+	if err := queries.LockChatToSend(ctx, message.ChatID); err != nil {
+		return saved, false, err
+	}
+	saved, err = queries.GetMessage(ctx, message.ID)
+	if err == nil {
+		firstText := saved.Text
+		if saved.Edited { // since the app sent it for the first time
+			if firstText.String, err = queries.GetFirstText(ctx, saved.ID); err != nil {
+				return saved, false, err
+			}
+		}
+		if saved.ChatID != message.ChatID || saved.AccountID != message.AccountID || firstText != message.Text {
+			return saved, false, errUsedID
+		}
+		return saved, true, nil
+	}
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return saved, false, err
+	}
+	other, err := queries.GetOtherState(ctx, db.GetOtherStateParams{CandidateID: me.candidateID, OtherID: otherID})
+	if err != nil {
+		return saved, false, err
+	}
+	if err := checkOpen(statusOf(other)); err != nil {
+		return saved, false, err
+	}
+	if err := checkLimits(ctx, queries, message.AccountID, l.Now()); err != nil {
+		return saved, false, err
+	}
+	if !message.Text.Valid { // an image
+		return saved, false, checkImageLimit(ctx, queries, message.AccountID, l.Now())
+	}
+	return saved, false, nil
 }
 
 // checkLimits returns an error if this account can't send or edit another message now. Call it in

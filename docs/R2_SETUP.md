@@ -1,6 +1,6 @@
 # Cloudflare R2 setup
 
-R2 stores the profile photos and the ID images. Both are private: only the API can open them.
+R2 stores the profile photos, the ID images and the chat images. All are private: only the API can open them.
 
 Never put a real key in this file, in Git or in a chat. Real values go only in `.env`.
 
@@ -14,9 +14,9 @@ Never put a real key in this file, in Git or in a chat. Real values go only in `
 
 Free each month: 10 GB of storage, 1 million writes and 10 million reads. Above that, Cloudflare charges you.
 
-## 2. Create two buckets
+## 2. Create three buckets
 
-A bucket is like a folder. Do this twice, once for each name: `ejaab-dev-photos` and `ejaab-dev-ids`.
+A bucket is like a folder. Do this three times, once for each name: `ejaab-dev-photos`, `ejaab-dev-ids` and `ejaab-dev-chat`.
 
 1. Click **Create bucket** and enter the name.
 2. Under **Location**, choose **Specify jurisdiction**, then **European Union**. This can't be changed later.
@@ -28,7 +28,7 @@ A bucket is like a folder. Do this twice, once for each name: `ejaab-dev-photos`
 1. On the R2 overview, next to **API Tokens**, click **Manage**.
 2. Click **Create Account API token**.
 3. Permission: **Object Read & Write**.
-4. Choose **Apply to specific buckets only** and select both buckets.
+4. Choose **Apply to specific buckets only** and select all three buckets.
 5. Create it, and keep the page open. The secret is shown only once.
 
 ## 4. Fill in `.env`
@@ -39,9 +39,19 @@ R2_ACCESS_KEY_ID=<Access Key ID>
 R2_SECRET_ACCESS_KEY=<Secret Access Key>
 R2_PHOTOS_BUCKET=ejaab-dev-photos
 R2_ID_BUCKET=ejaab-dev-ids
+R2_CHAT_BUCKET=ejaab-dev-chat
 ```
 
 The account ID is in the address at the bottom of the key page. It is the part between `https://` and the first dot.
+
+## If you already have the first two buckets
+
+The chat bucket came later, with M6-06:
+
+1. Create `ejaab-dev-chat` as in step 2.
+2. On the R2 overview, next to **API Tokens**, click **Manage** and edit your token.
+3. Add the new bucket to its list and save. If you can't, make a new key as in step 3.
+4. Add `R2_CHAT_BUCKET=ejaab-dev-chat` to `.env` and restart the API.
 
 ## 5. Test it
 
@@ -62,16 +72,22 @@ Then test the ID bucket. Use a made-up picture, never a real ID:
 3. Look in the bucket `ejaab-dev-ids` in Cloudflare: there is one file.
 4. Send another picture in the same way: there is still one file, with a new name.
 
+Then test the chat bucket, with two connected test people and the image model running (`docs/DOCKER_SETUP.md`):
+
+1. `GET /api/v1/chats`: copy the chat's ID.
+2. `PUT /api/v1/chats/{id}/images/{messageId}`: use a new random UUID as `messageId`, and choose a normal JPEG photo. The answer is `201` with the status `delivered`.
+3. Look in the bucket `ejaab-dev-chat` in Cloudflare: there is one file.
+
 ## Before launch
 
-Create two new buckets and a new key for real users, such as `ejaab-prod-photos` and `ejaab-prod-ids`. Never use the `dev` ones for real people.
+Create three new buckets and a new key for real users, such as `ejaab-prod-photos`, `ejaab-prod-ids` and `ejaab-prod-chat`. Never use the `dev` ones for real people.
 
 ## Problems
 
 | What you see | Cause and fix |
 |---|---|
-| `503` when adding a photo or ID image | A value in `.env` is missing or wrong. Check step 4 and restart the API |
-| The log says "access denied" | The key doesn't have both buckets, or not **Object Read & Write**. Make a new key |
+| `503` when adding a photo, ID image or chat image | A value in `.env` is missing or wrong. Check step 4 and restart the API |
+| The log says "access denied" | The key doesn't have all three buckets, or not **Object Read & Write**. Make a new key |
 | The log says "no such bucket" | The name is wrong, or the bucket was not created for the European Union. Create it again |
 
 ## Sources

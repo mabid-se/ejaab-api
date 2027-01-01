@@ -14,6 +14,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
+	"github.com/mabid-se/ejaab-api/internal/storage"
 )
 
 const (
@@ -28,7 +29,8 @@ const (
 // Go idea: many requests use the map at the same moment, and Go crashes when they change it
 // together. The mutex lets one in at a time.
 type Live struct {
-	pool *pgxpool.Pool
+	pool   *pgxpool.Pool
+	images storage.Bucket // the chat images
 	// Silence is how long a phone may stay silent before it is closed.
 	Silence time.Duration
 	// Now is the clock for the limits of messages and edits. Tests change it.
@@ -40,8 +42,8 @@ type Live struct {
 }
 
 // NewLive returns a Live without any connected phone.
-func NewLive(pool *pgxpool.Pool) *Live {
-	return &Live{pool: pool, Silence: time.Minute, Now: time.Now, phones: map[pgtype.UUID]map[chan []byte]bool{}}
+func NewLive(pool *pgxpool.Pool, images storage.Bucket) *Live {
+	return &Live{pool: pool, images: images, Silence: time.Minute, Now: time.Now, phones: map[pgtype.UUID]map[chan []byte]bool{}}
 }
 
 // upgrader turns a request into a WebSocket: a connection that stays open, over which the
@@ -189,10 +191,18 @@ func (l *Live) send(accountID pgtype.UUID, event []byte) (sent bool) {
 
 // messageSent sends a new message to everyone in its chat, also to the other phones of the
 // sender. It is delivered to whoever of the other side is connected now. Those of the other side
-// who are not are returned.
-func (l *Live) messageSent(ctx context.Context, message db.Message, about details) (missed []member) {
+// who are not are returned. The side of the sender gets this type of event: an image that waited
+// is not new for them. An image that is not delivered goes only to that side.
+func (l *Live) messageSent(ctx context.Context, message db.Message, about details, ownEvent string) (missed []member) {
 	reached, notReached := l.tell(ctx, message.ChatID, func(reader member) map[string]any {
-		return map[string]any{"type": "message", "message": messageFor(reader, message, about)}
+		eventType := ownEvent
+		if reader.candidateID != message.CandidateID {
+			if !about.hasArrived(message.ID) {
+				return nil
+			}
+			eventType = "message"
+		}
+		return map[string]any{"type": eventType, "message": messageFor(reader, message, about)}
 	})
 	for _, reader := range reached {
 		if reader.candidateID != message.CandidateID {

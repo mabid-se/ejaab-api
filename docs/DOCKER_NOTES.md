@@ -36,7 +36,7 @@ What they are, why we use them, and when Docker must run. To install them, see `
 
 - It doesn't start with Windows. Open Docker Desktop after a restart when it's needed.
 - To quit: right-click the whale icon near the clock, then **Quit Docker Desktop**. Closing the window may leave it running.
-- If the model is off, the API still works. Once M3-07 and M6-06 are built, new photos on live profiles and chat images then wait for a moderator.
+- If the model is off, the API still works, and every chat image waits for a moderator. Once M3-07 is built, new photos on live profiles do too.
 
 ## Useful commands
 

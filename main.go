@@ -51,9 +51,9 @@ func healthHandler(w http.ResponseWriter, r *http.Request) {
 //
 // Go idea: this router is called a "mux". The HTTP method is part of the
 // pattern, so "GET /health" does not answer POST requests.
-func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.Bucket, fingerprintKey []byte, wa whatsapp.Service, showDocs bool) http.Handler {
+func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages, chatImages storage.Bucket, imageModelURL string, fingerprintKey []byte, wa whatsapp.Service, showDocs bool) http.Handler {
 	notifier := notify.Service{Pool: pool, Email: login.Email, ExpoURL: notify.ExpoURL}
-	live := chat.NewLive(pool)
+	live := chat.NewLive(pool, chatImages)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", healthHandler)
 	mux.HandleFunc("GET /health/ready", health.Ready(pool))
@@ -137,6 +137,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("GET /api/v1/chats/{id}/messages", login.ForUser(chat.ListMessages(live)))
 	mux.HandleFunc("POST /api/v1/chats/{id}/messages", login.ForUser(chat.Send(live, notifier)))
 	mux.HandleFunc("PATCH /api/v1/chats/{id}/messages/{messageId}", login.ForUser(chat.Edit(live)))
+	mux.HandleFunc("PUT /api/v1/chats/{id}/images/{messageId}", login.ForUser(chat.SendImage(live, notifier, imageModelURL)))
 	mux.HandleFunc("POST /api/v1/chats/{id}/read", login.ForUser(chat.Read(live)))
 	mux.HandleFunc("PUT /api/v1/chats/{id}/archive", login.ForUser(chat.SetArchived(pool, true)))
 	mux.HandleFunc("DELETE /api/v1/chats/{id}/archive", login.ForUser(chat.SetArchived(pool, false)))
@@ -166,7 +167,7 @@ func newRouter(pool *pgxpool.Pool, login auth.Service, photos, idImages storage.
 	mux.HandleFunc("POST /api/v1/events", login.ForUserOrGuest(activity.Record(pool, login.Places)))
 	mux.HandleFunc("GET /api/v1/webhooks/whatsapp", wa.CheckWebhook)
 	mux.HandleFunc("POST /api/v1/webhooks/whatsapp", wa.ReceiveMessage)
-	admin.AddRoutes(mux, login, photos, idImages, fingerprintKey, notifier)
+	admin.AddRoutes(mux, login, photos, idImages, chatImages, fingerprintKey, notifier, live)
 	if showDocs {
 		apidocs.AddRoutes(mux, contract)
 	}
@@ -204,6 +205,7 @@ func main() {
 
 	photos := storage.NewBucket(storage.EUAddress(cfg.R2AccountID), cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2PhotosBucket)
 	idImages := storage.NewBucket(storage.EUAddress(cfg.R2AccountID), cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2IDBucket)
+	chatImages := storage.NewBucket(storage.EUAddress(cfg.R2AccountID), cfg.R2AccessKeyID, cfg.R2SecretAccessKey, cfg.R2ChatBucket)
 
 	wa := whatsapp.Service{
 		Pool: pool, Number: config.WhatsAppNumber, AppSecret: cfg.WhatsAppAppSecret, VerifyToken: cfg.WhatsAppVerifyToken,
@@ -226,5 +228,5 @@ func main() {
 
 	// ListenAndServe keeps running until something goes wrong. It then returns
 	// the error, and log.Fatal prints it and stops the program.
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, idImages, cfg.IDFingerprintKey, wa, cfg.APIDocs)))
+	log.Fatal(http.ListenAndServe(":"+cfg.Port, newRouter(pool, login, photos, idImages, chatImages, cfg.ImageModelURL, cfg.IDFingerprintKey, wa, cfg.APIDocs)))
 }

@@ -78,7 +78,7 @@ func newAppWith(t *testing.T, photos storage.Bucket) *app {
 	login := auth.Service{Pool: pool, Secret: []byte(testSecret)}
 	a := &app{pool: pool, notifier: notifier, sent: fake, now: time.Now()}
 	now := func() time.Time { return a.now }
-	live := chat.NewLive(pool)
+	live := chat.NewLive(pool, storage.Bucket{})
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+sendURL, login.ForUser(Send(notifier, photos, now)))
 	mux.HandleFunc("GET "+sentURL, login.ForUser(ListSent(pool, photos, now)))

@@ -66,6 +66,13 @@ type AdminUser struct {
 	Role         string
 }
 
+type ArrivedMessage struct {
+	ID          pgtype.UUID
+	ChatID      pgtype.UUID
+	CandidateID pgtype.UUID
+	Position    pgtype.Int8
+}
+
 type AuditLog struct {
 	ID        pgtype.UUID
 	AdminID   pgtype.UUID
@@ -146,6 +153,15 @@ type Chat struct {
 	CandidateID1 pgtype.UUID
 	CandidateID2 pgtype.UUID
 	OpenedAt     pgtype.Timestamptz
+}
+
+type ChatImage struct {
+	MessageID pgtype.UUID
+	File      pgtype.UUID
+	Status    string
+	SentAt    pgtype.Timestamptz
+	DecidedBy pgtype.UUID
+	DecidedAt pgtype.Timestamptz
 }
 
 type ChatMember struct {
@@ -364,7 +380,7 @@ type Message struct {
 	ChatID      pgtype.UUID
 	CandidateID pgtype.UUID
 	AccountID   pgtype.UUID
-	Text        string
+	Text        pgtype.Text
 	Position    pgtype.Int8
 	CreatedAt   pgtype.Timestamptz
 	OpenedAt    pgtype.Timestamptz

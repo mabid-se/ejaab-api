@@ -24,6 +24,7 @@ import (
 
 	"github.com/mabid-se/ejaab-api/internal/accounts"
 	"github.com/mabid-se/ejaab-api/internal/auth"
+	"github.com/mabid-se/ejaab-api/internal/chat"
 	"github.com/mabid-se/ejaab-api/internal/db"
 	"github.com/mabid-se/ejaab-api/internal/httpx"
 	"github.com/mabid-se/ejaab-api/internal/notify"
@@ -59,11 +60,11 @@ type api struct {
 	down    bool       // true makes the email server fail
 	bans    int        // how often the ban endpoint did its work
 
-	photos, idImages storage.Bucket // off, unless a test sets them
-	idFiles          *testr2.Fake   // the files behind idImages
-	fingerprintKey   []byte
-	notices          testnotify.Fake // the notifications that users got by email
-	expoURL          string          // a fake Expo, if a test sets it
+	photos, idImages, chatImages storage.Bucket // off, unless a test sets them
+	idFiles                      *testr2.Fake   // the files behind idImages
+	fingerprintKey               []byte
+	notices                      testnotify.Fake // the notifications that users got by email
+	expoURL                      string          // a fake Expo, if a test sets it
 }
 
 var sixDigits = regexp.MustCompile(`\b[0-9]{6}\b`)
@@ -103,7 +104,7 @@ func newAPIWith(t *testing.T, a *api) *api {
 	mux.HandleFunc("GET "+userListURL+"{list}", login.ForUser(options.Get(a.pool)))
 	notifier, notices := testnotify.New(t, a.pool)
 	notifier.ExpoURL, a.notices = a.expoURL, notices
-	AddRoutes(mux, login, a.photos, a.idImages, a.fingerprintKey, notifier)
+	AddRoutes(mux, login, a.photos, a.idImages, a.chatImages, a.fingerprintKey, notifier, chat.NewLive(a.pool, a.chatImages))
 	// Two endpoints that exist only here. The first needs a permission, because
 	// no real endpoint does yet. The second is for users of the app.
 	mux.HandleFunc("POST "+banURL, service{Service: login}.requires(banUsers,

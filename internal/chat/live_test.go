@@ -121,8 +121,12 @@ func eventOf(t *testing.T, eventType, chatID string, one message) string {
 	if !one.SentByMe {
 		one.EditableUntil = nil
 	}
+	var text any = one.Text
+	if one.Image != nil {
+		text = nil
+	}
 	data, err := json.Marshal(map[string]any{"type": eventType, "chatId": chatID, "message": map[string]any{
-		"id": one.ID, "mine": one.Mine, "sentByMe": one.SentByMe, "sentBy": one.SentBy, "text": one.Text, "sentAt": one.SentAt,
+		"id": one.ID, "mine": one.Mine, "sentByMe": one.SentByMe, "sentBy": one.SentBy, "text": text, "image": one.Image, "sentAt": one.SentAt,
 		"receipt": one.Receipt, "edited": one.Edited, "editableUntil": one.EditableUntil,
 	}})
 	if err != nil {

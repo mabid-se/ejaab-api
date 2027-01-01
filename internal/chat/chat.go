@@ -207,6 +207,10 @@ func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member
 	if err != nil {
 		return nil, err
 	}
+	pictures, err := live.readPictures(ctx, queries, messageIDs...)
+	if err != nil {
+		return nil, err
+	}
 	chats := []map[string]any{} // not nil, so the apps never receive null
 	for _, row := range rows {
 		status := statusOf(db.GetOtherStateRow{IsDeleted: row.IsDeleted, IsLive: row.IsLive, IsConnected: row.IsConnected})
@@ -223,10 +227,10 @@ func readChats(ctx context.Context, live *Live, bucket storage.Bucket, me member
 		if row.MessageID.Valid {
 			last = messageFor(me, db.Message{
 				ID: row.MessageID, CandidateID: row.MessageCandidateID, AccountID: row.MessageAccountID,
-				Text: row.MessageText.String, CreatedAt: row.MessageCreatedAt,
+				Text: row.MessageText, CreatedAt: row.MessageCreatedAt,
 				Position: row.MessagePosition, OpenedAt: row.MessageOpenedAt, Edited: row.MessageEdited.Bool,
 			}, details{
-				wrote: senders, receipts: db.ChatReceipt{DeliveredPosition: row.DeliveredPosition, ShowsRead: row.ShowsRead},
+				wrote: senders, pictures: pictures, receipts: db.ChatReceipt{DeliveredPosition: row.DeliveredPosition, ShowsRead: row.ShowsRead},
 				canWrite: canWrite, now: live.Now(),
 			})
 		}

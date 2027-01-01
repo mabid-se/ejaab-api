@@ -4359,10 +4359,11 @@ paths:
       operationId: sendChatImage
       summary: Send an image
       description: >-
-        Not built yet: it comes after the other chat endpoints. The body is the picture itself: an
-        upright JPEG of at most 2048 pixels and 3 MB, at least 400 pixels wide and high. It is checked
-        first, which can take 30 seconds. The other side gets it only when it is delivered. The same rules
-        as for sending a message. (M6-06)
+        The body is the picture itself: an upright JPEG of at most 2048 pixels and 3 MB, at least 400
+        pixels wide and high. It is checked first, which can take 30 seconds. The other side gets it only
+        when it is delivered. The same rules as for sending a message, and it counts as one. When a
+        moderator decides later, the side of the sender gets message_changed. An approved image then has a
+        new "sentAt" and is the newest message of the chat. (M6-06)
       security:
         - accessToken: []
       requestBody:
@@ -4387,7 +4388,8 @@ paths:
                 $ref: "#/components/schemas/Message"
         "400":
           description: >-
-            Not a JPEG, or too big or too small
+            Not a JPEG, or too big or too small, or the "messageId" was used for another message (field
+            "id", "Please send the message again.")
           content:
             application/json:
               schema:
@@ -4418,7 +4420,7 @@ paths:
                 errors: []
         "429":
           description: >-
-            30 images in 24 hours
+            30 images in 24 hours, or too many messages (the same two errors as for sending a message)
           content:
             application/json:
               schema:
@@ -7673,7 +7675,7 @@ components:
         receipt:
           description: >-
             Null for messages from the other side. Never read while one of the two has switched read
-            receipts off (M6-02)
+            receipts off (M6-02). Always sent for an image that is not delivered (M6-06)
           type: string
           nullable: true
           enum: [sent, delivered, read, null]
@@ -7704,7 +7706,7 @@ components:
       description: >-
         What arrives over /api/v1/live. Ignore a type that you don't know.
         message and message_changed have "message". receipts has "messageId" and "receipt": your
-        own messages up to this one are now delivered or read. presence has "presence". typing has
+        own messages up to this one are now delivered or read, except images that are not delivered. presence has "presence". typing has
         "sentBy"; hide it after 5 seconds. chat_changed means: load this chat again,
         for example because it ended or because others can read along now (M6)
       type: object

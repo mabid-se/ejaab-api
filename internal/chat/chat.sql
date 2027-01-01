@@ -38,6 +38,7 @@ WHERE other.id = @other_id;
 -- One page of the chats of this candidate, the newest activity first, or only the one with
 -- this ID. They are those in the inbox of this account, or those that it archived, but the one
 -- with an ID is found in both. An ended one stays. The last message is empty before the first one.
+-- It is found in two steps, each with an index: the newest own message, and the newest that arrived.
 SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::text AS first_name,
     EXISTS (SELECT 1 FROM connected_candidates AS connected
         WHERE connected.candidate_id = sides.candidate_id AND connected.other_candidate_id = sides.other_candidate_id) AS is_connected,
@@ -45,9 +46,9 @@ SELECT sides.chat_id, sides.other_candidate_id, coalesce(other.first_name, '')::
     EXISTS (SELECT 1 FROM live_candidates AS live WHERE live.id = other.id) AS is_live,
     EXISTS (SELECT 1 FROM viewable_candidates AS viewable
         WHERE viewable.viewer_id = sides.candidate_id AND viewable.candidate_id = sides.other_candidate_id) AS is_viewable,
-    (SELECT count(*) FROM messages WHERE messages.chat_id = sides.chat_id
-        AND messages.candidate_id <> sides.candidate_id
-        AND messages.position > coalesce(mine.read_position, 0)) AS unread,
+    (SELECT count(*) FROM arrived_messages AS arrived WHERE arrived.chat_id = sides.chat_id
+        AND arrived.candidate_id <> sides.candidate_id
+        AND arrived.position > coalesce(mine.read_position, 0)) AS unread,
     newest.id AS message_id, newest.candidate_id AS message_candidate_id, newest.account_id AS message_account_id, newest.text AS message_text,
     newest.created_at AS message_created_at, newest.position AS message_position, newest.opened_at AS message_opened_at,
     newest.edited AS message_edited,
@@ -60,7 +61,10 @@ JOIN candidates AS other ON other.id = sides.other_candidate_id
 JOIN accounts ON accounts.id = other.account_id
 JOIN chat_receipts AS receipts ON receipts.chat_id = sides.chat_id AND receipts.candidate_id = sides.candidate_id
 LEFT JOIN messages AS newest ON newest.chat_id = sides.chat_id
-    AND newest.position = (SELECT max(messages.position) FROM messages WHERE messages.chat_id = sides.chat_id)
+    AND newest.position = greatest(
+        (SELECT max(messages.position) FROM messages
+            WHERE messages.chat_id = sides.chat_id AND messages.candidate_id = sides.candidate_id),
+        (SELECT max(arrived.position) FROM arrived_messages AS arrived WHERE arrived.chat_id = sides.chat_id))
 WHERE sides.candidate_id = @candidate_id::uuid
     AND CASE WHEN sqlc.narg(id)::uuid IS NULL THEN (mine.archived_at IS NOT NULL) = @archived::boolean
         ELSE sides.chat_id = sqlc.narg(id)::uuid END
@@ -89,11 +93,19 @@ UPDATE chat_members SET archived_at = NULL WHERE chat_id = $1 AND archived_at IS
 -- name: GetMessage :one
 SELECT * FROM messages WHERE id = $1;
 
--- name: ListMessages :many
--- The newest messages of a chat, or those before a position.
+-- name: FindMessage :one
+-- A message as this side may see it. No row also means an image of the other side that was not delivered.
 SELECT * FROM messages
-WHERE chat_id = @chat_id AND (sqlc.narg(before)::bigint IS NULL OR position < sqlc.narg(before)::bigint)
-ORDER BY position DESC LIMIT @page_size::bigint;
+WHERE messages.id = @id AND messages.chat_id = @chat_id
+    AND (messages.candidate_id = @candidate_id OR EXISTS (SELECT 1 FROM arrived_messages AS arrived WHERE arrived.id = messages.id));
+
+-- name: ListMessages :many
+-- The newest messages of a chat that this side may see, or those before a position.
+SELECT * FROM messages
+WHERE messages.chat_id = @chat_id
+    AND (messages.candidate_id = @candidate_id OR EXISTS (SELECT 1 FROM arrived_messages AS arrived WHERE arrived.id = messages.id))
+    AND (sqlc.narg(before)::bigint IS NULL OR messages.position < sqlc.narg(before)::bigint)
+ORDER BY messages.position DESC LIMIT @page_size::bigint;
 
 -- name: ListMessageSenders :many
 -- The representative who wrote each of these messages. One that the candidate wrote has no row.
@@ -121,7 +133,7 @@ INSERT INTO message_versions (message_id, text, shown_until)
 SELECT id, text, clock_timestamp() FROM messages WHERE id = $1;
 
 -- name: EditMessage :one
-UPDATE messages SET text = $2, edited = true WHERE id = $1 RETURNING *;
+UPDATE messages SET text = @text::text, edited = true WHERE id = @id RETURNING *;
 
 -- name: GetFirstText :one
 -- The text that an edited message was sent with.
@@ -135,9 +147,12 @@ SELECT pg_advisory_xact_lock(hashtext('messages:' || sqlc.arg(account_id)::uuid:
 -- name: CountSentMessages :one
 -- How many messages this account sent since two moments, in all its chats. Each edit counts as one
 -- more. Only a message of the last 3 hours can be edited, so older ones are not searched for edits.
+-- An image counts when it was sent, not when a moderator approved it.
 SELECT count(*) AS since_day, count(*) FILTER (WHERE sent.at > @minute_ago::timestamptz) AS since_minute
 FROM (
-    SELECT messages.created_at AS at FROM messages WHERE messages.account_id = @account_id
+    SELECT coalesce(images.sent_at, messages.created_at) AS at FROM messages
+    LEFT JOIN chat_images AS images ON images.message_id = messages.id
+    WHERE messages.account_id = @account_id
     UNION ALL
     SELECT versions.shown_until FROM messages
     JOIN message_versions AS versions ON versions.message_id = messages.id
@@ -176,9 +191,9 @@ SELECT * FROM chat_receipts WHERE chat_id = $1 AND candidate_id = $2;
 INSERT INTO chat_members (chat_id, account_id, delivered_position, delivered_at)
 SELECT chats.id, @account_id::uuid, newest.position, now()
 FROM chats
-CROSS JOIN LATERAL (SELECT messages.position FROM messages
-    WHERE messages.chat_id = chats.id AND messages.candidate_id <> @candidate_id::uuid AND messages.position <= @position::bigint
-    ORDER BY messages.position DESC LIMIT 1) AS newest
+CROSS JOIN LATERAL (SELECT arrived.position FROM arrived_messages AS arrived
+    WHERE arrived.chat_id = chats.id AND arrived.candidate_id <> @candidate_id::uuid AND arrived.position <= @position::bigint
+    ORDER BY arrived.position DESC LIMIT 1) AS newest
 WHERE chats.id = ANY(@chat_ids::uuid[])
 ORDER BY chats.id
 ON CONFLICT (chat_id, account_id) DO UPDATE
@@ -191,9 +206,9 @@ RETURNING chat_id, (SELECT messages.id FROM messages
 -- Saves that this account read the messages of the other side up to this position, and returns
 -- the newest one. No row means that it read them before. SaveDelivered comes first.
 UPDATE chat_members SET read_position = newest.position, read_at = now()
-FROM (SELECT messages.id, messages.position FROM messages
-    WHERE messages.chat_id = @chat_id::uuid AND messages.candidate_id <> @candidate_id::uuid AND messages.position <= @position::bigint
-    ORDER BY messages.position DESC LIMIT 1) AS newest
+FROM (SELECT arrived.id, arrived.position FROM arrived_messages AS arrived
+    WHERE arrived.chat_id = @chat_id::uuid AND arrived.candidate_id <> @candidate_id::uuid AND arrived.position <= @position::bigint
+    ORDER BY arrived.position DESC LIMIT 1) AS newest
 WHERE chat_members.chat_id = @chat_id::uuid AND chat_members.account_id = @account_id::uuid
     AND coalesce(chat_members.read_position, 0) < newest.position
 RETURNING newest.id;
@@ -214,7 +229,9 @@ UPDATE chat_members SET notified_at = NULL WHERE chat_id = $1 AND account_id = $
 -- name: OpenMessages :exec
 -- Keeps the first time at which the candidate opened each message of the other side.
 UPDATE messages SET opened_at = now()
-WHERE chat_id = @chat_id AND candidate_id <> @candidate_id AND position <= @position::bigint AND opened_at IS NULL;
+WHERE messages.chat_id = @chat_id AND messages.candidate_id <> @candidate_id AND messages.position <= @position::bigint
+    AND messages.opened_at IS NULL
+    AND EXISTS (SELECT 1 FROM arrived_messages AS arrived WHERE arrived.id = messages.id);
 
 -- name: SaveLastSeen :exec
 UPDATE candidates SET last_seen_at = now() WHERE account_id = $1 AND deleted_at IS NULL;
@@ -252,3 +269,33 @@ LEFT JOIN representative_links AS links ON links.candidate_id = candidates.id AN
 LEFT JOIN representatives ON representatives.account_id = links.account_id AND representatives.verification_status = 'verified'
 WHERE sides.chat_id = @chat_id
     AND ((candidates.account_id = accounts.id AND candidates.online_status) OR representatives.account_id IS NOT NULL);
+
+-- name: SaveChatImage :exec
+INSERT INTO chat_images (message_id, file, status, sent_at) VALUES ($1, $2, $3, $4);
+
+-- name: CountSentImages :one
+-- How many images this account sent since this moment, in all its chats, also rejected ones.
+SELECT count(*) FROM chat_images AS images JOIN messages ON messages.id = images.message_id
+WHERE messages.account_id = @account_id AND images.sent_at > @since::timestamptz;
+
+-- name: ListImagesOfMessages :many
+-- The image of each of these messages. A text has no row.
+SELECT * FROM chat_images WHERE message_id = ANY(@ids::uuid[]);
+
+-- name: GetChatOfImage :one
+SELECT messages.chat_id, sides.candidate_id, sides.other_candidate_id FROM chat_images AS images
+JOIN messages ON messages.id = images.message_id
+JOIN chat_sides AS sides ON sides.chat_id = messages.chat_id AND sides.candidate_id = messages.candidate_id
+WHERE images.message_id = $1;
+
+-- name: GetImageStatus :one
+-- Read this after LockChatToSend, to see what happened while it waited.
+SELECT status FROM chat_images WHERE message_id = $1;
+
+-- name: DecideChatImage :exec
+UPDATE chat_images SET status = $2, decided_by = $3, decided_at = now() WHERE message_id = $1;
+
+-- name: MoveToEnd :exec
+-- An approved image arrives now, so it becomes the newest message of its chat. DEFAULT gives the
+-- next position. Nobody has read it, so no chat_members row points to the old one.
+UPDATE messages SET position = DEFAULT, created_at = clock_timestamp() WHERE id = $1;

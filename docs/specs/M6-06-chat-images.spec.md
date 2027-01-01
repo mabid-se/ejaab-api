@@ -1,8 +1,6 @@
 # M6-06: Chat images
 
-Status: approved
-
-**Needs M3-06 first**, which waits for Docker on the owner's computer. Both come after the ten other slices of M6 (owner, 2027-01-01).
+Status: implemented
 
 ## Goal
 
@@ -40,6 +38,7 @@ Connected people send images, and each one is checked before it arrives (DEC-018
 | `POST /api/v1/admin/chat-images/{id}/approve` and `/reject` | none | `204` |
 
 - A message gets `image`: `{ "url", "status" }` or `null`. `status` is `delivered`, `in_review` or `rejected`. Its `text` is then `null`. A rejected image has no link.
+- An image that was approved after the chat closed is `rejected` for the sender.
 - The sender's side sees all three. The other side only ever gets `delivered`.
 - The admin home page (M3-13) also counts the waiting images.
 
@@ -75,5 +74,12 @@ Log why the storage or the model failed. Never log an image, link, score or pers
 | AC-1 to AC-5, AC-7 to AC-10 | HTTP and WebSockets, a fake R2 and a fake model | `internal/chat` |
 | AC-4, AC-6 | HTTP | `internal/admin` |
 | Real use | Owner, with the real container and bucket | By hand |
+
+Results on 2027-01-02:
+
+- **AC-1 to AC-5, AC-7 to AC-10:** the tests first failed (`501`, not built yet), then passed.
+- **AC-6 and the home page:** the tests first failed (`404`, and no `chatImages`), then passed.
+- **Real image model:** a drawn picture of 4096 x 4096 was checked and delivered in 1.1 seconds, with a fake R2.
+- **Not tried:** the real R2, and pictures that the real model finds explicit or uncertain.
 
 Decided by the owner on 2027-01-01: Under 0.2 is delivered, 0.9 or more is rejected, and the rest waits for a moderator, who sees only the image. At most 30 images a day.

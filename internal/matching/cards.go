@@ -64,7 +64,7 @@ func cardsOf(ctx context.Context, bucket storage.Bucket, people []person) ([]map
 
 // WriteReadError answers when cards or a profile could not be read.
 func WriteReadError(w http.ResponseWriter, err error) {
-	if errors.Is(err, errNoLink) {
+	if errors.Is(err, ErrNoLink) {
 		profiles.WriteStorageError(w, "photos not shown", err)
 		return
 	}

@@ -21,7 +21,7 @@ const (
 // editableUntil returns until when this member can edit a message, or false if they can't now.
 // Only the account that sent it can, and not after it changed to the other side. When one of the
 // two switched read receipts off, the time must not show if the message was opened. So it is
-// then always the short one.
+// then always the short one. An image can't be edited.
 func editableUntil(me member, one db.Message, about details) (time.Time, bool) {
 	sentAt := one.CreatedAt.Time
 	until := sentAt.Add(editTime)
@@ -30,7 +30,7 @@ func editableUntil(me member, one db.Message, about details) (time.Time, bool) {
 	} else if opened := one.OpenedAt.Time.Add(editTimeOpened); one.OpenedAt.Valid && opened.Before(until) {
 		until = opened
 	}
-	return until, isSender(me, one) && about.canWrite && about.now.Before(until)
+	return until, one.Text.Valid && isSender(me, one) && about.canWrite && about.now.Before(until)
 }
 
 func isSender(me member, one db.Message) bool {
@@ -45,7 +45,7 @@ func Edit(live *Live) func(w http.ResponseWriter, r *http.Request, accountID pgt
 		if !ok {
 			return
 		}
-		message, ok := findMessage(w, r, db.New(live.pool), chatID, r.PathValue("messageId"))
+		message, ok := findMessage(w, r, db.New(live.pool), me, chatID, r.PathValue("messageId"))
 		if !ok {
 			return
 		}
@@ -90,7 +90,7 @@ func (l *Live) edit(ctx context.Context, me member, otherID pgtype.UUID, message
 		if about, err = l.readDetails(ctx, queries, me, message.ChatID, otherID, message.ID); err != nil {
 			return err
 		}
-		if edited.Text == text {
+		if edited.Text.String == text {
 			return nil
 		}
 		if err := checkOpen(about.status); err != nil { // readWriter has checked the rest
